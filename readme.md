@@ -110,8 +110,12 @@ not while you are still typing it.
   what you read is what you get. Choose **Exact** for no rounding.
 - **Saw kerf**: how thick your blade cuts (1/8″ to start with). Every cut allows for the wood the
   blade turns to dust.
-- **Thinnest strip**: the thinnest piece your planer or sander can handle. A step that needs
-  anything thinner is flagged. Set it to 0 to turn the check off.
+- **Thinnest strip**: the thinnest single piece of wood you can make, 1/8″ to start with.
+  A planer stops at about 1/4″, so raise it to 1/4″ if you would sooner not sand strips down from
+  there. A step that asks you to mill a piece thinner is flagged. It is about
+  loose pieces only: once a strip is glued to another it can be ripped or planed down further, so
+  a line thinner than this in the finished board is not flagged. Set it to 0 to turn the check
+  off.
 
 To change the board to a different pattern at the same size, pick another one from **Design** in
 the **Target board** card. **End grain / Edge grain** in the same card turns the board round: end
@@ -382,8 +386,14 @@ The sections above are the directions. This is the full list, for looking things
   - **Saw kerf**: how thick the blade cuts, 1/8 inch to start with. Every cut in the recipe uses
     it, the cutting steps have no kerf field of their own, and the stock is sized to allow for it
     (on the 3D board, the boards are also wide enough for the corner a bevel rip wastes).
-  - **Thinnest strip**: the thinnest the planer or sander can work, 1/8 inch to start with. A
-    step that mills anything thinner is flagged, and strip widths cannot be typed below it.
+  - **Thinnest strip**: the thinnest single piece the planer or sander can make, 1/8 inch to
+    start with. A step that mills anything thinner is
+    flagged, and strip widths cannot be typed below it. It is a limit on a loose piece: wood left
+    thinner after it is glued to another piece and ripped, trimmed or flattened is not flagged.
+    Every thin line in a starter design, and every accent strip, border line or glued-on face
+    added from the toolbar, starts at this size. The size is one value in the code,
+    `Defaults.ThinnestStrip` in `src/model/defaults.ts`; the size under which the cut list marks a
+    strip "rip thin", 3/8 inch, is another there, `Defaults.RipThinBelow`.
 
   Clicking either tile shows the finished board.
 - **Strips.** Step 1, "Mill strips for first glue-up": species, width, order, a repeat count, and
@@ -694,7 +704,7 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 547 tests: how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm test                                   # 566 tests: how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
 npm run smoke                              # builds, then 54 checks of the real window: Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
@@ -721,7 +731,17 @@ reachable there as `window.boardScene`.
 npm run installer                            # check, build, pack, verify
 node scripts/make-installer.mjs --no-check   # build, pack, verify: what the release workflow runs
 node scripts/make-installer.mjs --plan       # say what it would do, change nothing
+npm run install-app                          # all of the first, then install it on this machine
 ```
+
+`npm run install-app` is for trying the code in this folder as the installed app. It builds the
+installer as above, runs it, and then checks that the installed copy is the one that was packed,
+by SHA-256. Running the installer replaces the copy the Start Menu opens, closes it if it is
+open and opens the new one; your designs are left alone. `node scripts/install-app.mjs --no-check` skips the tests and window checks, and
+`node scripts/install-app.mjs --plan` says what it would do and changes nothing. Give a flag to
+the script like that, not through `npm run install-app -- --plan`: from PowerShell npm does not
+pass the flag on, and the real install runs. It is not called `install` because npm runs a script
+of that name by itself on every `npm install`.
 
 `npm run installer` runs `npm run check` first and stops on any failure. It then packs the build
 with electron-builder (settings in `electron-builder.json`) into
@@ -799,7 +819,7 @@ and to keep the hashed files under `assets/` for a year.
 
 ```sh
 npm run deploy                     # check, upload, verify
-npm run deploy -- --bump=patch     # the same, moving the version on first: patch, minor or major
+node scripts/deploy-azure.mjs --bump=patch   # the same, moving the version on first: patch, minor or major
 node scripts/deploy-azure.mjs --plan   # say what it would do, change nothing
 ```
 

@@ -1,7 +1,9 @@
 import { blockRecipe, reblock } from './blocks';
+import { Defaults } from './defaults';
 import { makeDesign, type Parts } from './design';
 import { DEFAULT_FINISH, NO_FINISH } from './finish';
 import { fitThickness, fitToTarget } from './fit';
+import { inches } from './fractions';
 import { withAutoName } from './naming';
 import { BUILTIN_SPECIES } from './species';
 import type { Design, Selector, Step, StripSpec } from './types';
@@ -13,6 +15,8 @@ export { newStep } from './pipeline';
 
 /** Shorthand for one strip in a preset. */
 const strip = (species: string, width: number): StripSpec => ({ id: newId(), species, width });
+/** The thinnest line of a contrasting wood a starter has in it: the default thinnest strip, the smallest single piece the app asks for. */
+const LINE = Defaults.ThinnestStrip;
 const ALL: Selector = { mode: 'all' };
 const everyOther: Selector = { mode: 'every', n: 2, offset: 1 };
 
@@ -108,7 +112,7 @@ const STARTERS: (Omit<Preset, 'make'> & { make: () => Parts | Design })[] = [
     key: 'edge-grain-border',
     style: 'stripes with a border',
     label: 'Stripes in a border',
-    blurb: '1″ maple strips with 1/8″ purpleheart lines, trimmed square, then a 1″ purpleheart border glued round it. The ends of the border cross the grain of the strips, so keep the board dry and oiled.',
+    blurb: `1″ maple strips with ${inches(LINE)} purpleheart lines, trimmed square, then a 1″ purpleheart border glued round it. The ends of the border cross the grain of the strips, so keep the board dry and oiled.`,
     make: () => ({
       version: 1,
       name: 'Edge grain with a border',
@@ -117,7 +121,7 @@ const STARTERS: (Omit<Preset, 'make'> & { make: () => Parts | Design })[] = [
         // 8 repeats of 1 1/8 plus the closing maple strip is 10″ wide; 14 1/2 stock trims to 14.
         // The 1″ border on every side makes it 16 × 12.
         length: 14.5, thickness: 1.25, repeat: 8, closeWithFirst: true,
-        strips: [strip('maple', 1), strip('purpleheart', 0.125)],
+        strips: [strip('maple', 1), strip('purpleheart', LINE)],
       },
       steps: steps(
         // The border needs square ends and flat faces to glue to, so true the panel first.
@@ -133,14 +137,14 @@ const STARTERS: (Omit<Preset, 'make'> & { make: () => Parts | Design })[] = [
     key: 'maple-purpleheart',
     style: 'grid',
     label: 'Grid',
-    blurb: '1″ maple squares with 1/8″ purpleheart lines both ways.',
+    blurb: `1″ maple squares with ${inches(LINE)} purpleheart lines both ways.`,
     make: () => ({
       version: 1,
       name: 'Maple blocks, purpleheart grid',
       target: { length: 16, width: 12, thickness: 1.125 },
       layup: {
         length: 20.5, thickness: 1.125, repeat: 10, closeWithFirst: true,
-        strips: [strip('maple', 1), strip('purpleheart', 0.125)],
+        strips: [strip('maple', 1), strip('purpleheart', LINE)],
       },
       steps: steps(
         // The first glue-up never comes out flat or square: plane it and true the ends first.
@@ -148,7 +152,7 @@ const STARTERS: (Omit<Preset, 'make'> & { make: () => Parts | Design })[] = [
         { type: 'trim', auto: false, x0: 0.25, x1: 0.25, z0: 0, z1: 0 },
         { type: 'crosscut', width: 1.25, kerf: 0.125, angle: 0 },
         { type: 'turn', sel: ALL },
-        { type: 'insert', species: 'purpleheart', thickness: 0.125, every: 1 },
+        { type: 'insert', species: 'purpleheart', thickness: LINE, every: 1 },
         { type: 'glue' },
         { type: 'flatten', top: 0.0625, bottom: 0.0625 },
       ),
@@ -504,7 +508,7 @@ export function doubleBorderCount(size: number, block: number, line: number): nu
 export interface BasketWeaveOptions {
   /** Width of a bar. A bar is a little over twice as long as this. */
   bar?: number;
-  /** Thickness of the line round every bar and square: one saw kerf, so 1/8. */
+  /** Thickness of the line round every bar and square: the default thinnest strip if not given. */
   line?: number;
   /** Wood ids: the bars, the small squares where four bars meet, and the lines. */
   bars?: string;
@@ -547,7 +551,7 @@ export interface BasketWeaveOptions {
  * the middle of a row of squares, before the border goes on.
  */
 export function basketWeave(o: BasketWeaveOptions = {}): Design {
-  const W = o.bar ?? 1.5, t = o.line ?? 0.125, h = W / 4;
+  const W = o.bar ?? 1.5, t = o.line ?? LINE, h = W / 4;
   const bars = o.bars ?? 'walnut', squares = o.squares ?? 'maple', lines = o.lines ?? 'cherry';
   const across = Math.max(1, Math.floor(o.across ?? 4)), along = Math.max(1, Math.floor(o.along ?? 5));
   const thickness = o.thickness ?? 1.25;
@@ -621,7 +625,7 @@ export interface Offer {
 
 /** The woods and sizes a chess board and a double border board start with; all can be changed once the board is open. */
 const CHESS = { dark: 'walnut', light: 'maple' };
-const DOUBLE = { block: 1.5, line: 0.125, field: 'maple', inner: 'walnut', outer: 'white-oak', spacer: 'poplar' };
+const DOUBLE = { block: 1.5, line: LINE, field: 'maple', inner: 'walnut', outer: 'white-oak', spacer: 'poplar' };
 
 /** The square that makes an eight-square chess board as wide as the board asked for, to the nearest 1/8 inch. */
 const chessSquare = (target: Design['target']) => Math.max(0.5, Math.round(Math.min(target.length, target.width)) / CHESS_SQUARES);

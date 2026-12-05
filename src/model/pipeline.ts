@@ -1,3 +1,4 @@
+import { Defaults } from './defaults';
 import { BEVEL_TITLE, BOARDS_TITLE, EMPTY, act, failed, type Action, type Names } from './actions';
 import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, type Sizing } from './design';
 import { inches, roundTo } from './fractions';
@@ -65,13 +66,13 @@ const STEPS: { [K in Step['type']]: StepDef<K> } = {
   flip: { title: 'Flip', needs: 'slices', actions: (s) => [{ type: 'rotate', axis: s.how === 'end' ? 'y' : 'z', angle: 180, sel: s.sel }], start: () => ({ sel: EVERY_OTHER, how: 'end' }) },
   // A slide is measured across the strips, so it keeps its proportion to them when they are scaled.
   shift: { title: 'Offset', needs: 'slices', actions: (s, z) => [{ type: 'shift', sel: s.sel, amount: s.amount * z.scale }], start: () => ({ sel: EVERY_OTHER, amount: 0.5 }) },
-  insert: { title: 'Insert accent strips', needs: 'slices', actions: (s) => [{ type: 'millAccents', spec: s }, { type: 'addStrips', spec: s }], start: () => ({ species: 'walnut', thickness: 0.125, every: 1 }) },
+  insert: { title: 'Insert accent strips', needs: 'slices', actions: (s) => [{ type: 'millAccents', spec: s }, { type: 'addStrips', spec: s }], start: () => ({ species: 'walnut', thickness: Defaults.ThinnestStrip, every: 1 }) },
   glue: { title: 'Glue up', needs: 'slices', orStrips: true, actions: () => [{ type: 'glue' }], start: () => ({}) },
   trim: { title: 'Trim', needs: 'panel', actions: (s) => [{ type: 'trim', auto: s.auto, x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1 }], start: () => ({ auto: true, x0: 0, x1: 0, z0: 0, z1: 0 }) },
   // The flattening that mills the board to its final thickness is told the thickness wanted.
   flatten: { title: 'Flatten', needs: 'panel', actions: (s, sizing) => [{ type: 'flatten', top: s.top, bottom: s.bottom, ...(sizing.millTo?.step === s.id ? { want: sizing.millTo.want } : {}) }], start: () => ({ top: 0.0625, bottom: 0.0625 }) },
   rotate: { title: 'Quarter-turn panel', needs: 'panel', actions: () => [{ type: 'rotate', axis: 'y', angle: 90 }], start: () => ({}) },
-  frame: { title: 'Add a border', needs: 'panel', actions: (s) => [{ type: 'millBorder', spec: s }, { type: 'borderPanels' }, { type: 'borderCut' }, { type: 'borderEnds' }, { type: 'borderSides' }], start: () => ({ species: 'walnut', width: 1.5, lineSpecies: 'maple', line: 0.125, block: 3 }) },
+  frame: { title: 'Add a border', needs: 'panel', actions: (s) => [{ type: 'millBorder', spec: s }, { type: 'borderPanels' }, { type: 'borderCut' }, { type: 'borderEnds' }, { type: 'borderSides' }], start: () => ({ species: 'walnut', width: 1.5, lineSpecies: 'maple', line: Defaults.ThinnestStrip, block: 3 }) },
   // A second panel is the first two steps over again, once the slices are out of the way.
   panel: {
     title: 'Start another panel', needs: 'slices',
@@ -444,9 +445,10 @@ function warnUnflattened(design: Design, stages: Stage[]) {
 
 /**
  * Add a warning to each step that mills a piece thinner than the design's minimum: the thinnest
- * the planer or sander can work. It reads the stock each stage asks for, so it covers the strips,
- * a second panel and inserted accent strips alike. Existing warnings are kept, and a step with an
- * error is left alone.
+ * single piece the planer or sander can make. It reads the stock each stage asks for, so it covers
+ * the strips, a second panel and inserted accent strips alike, and only those: wood that a later
+ * trim, rip or flattening leaves thinner is part of a bigger piece by then, and is not flagged.
+ * Existing warnings are kept, and a step with an error is left alone.
  */
 function warnTooThin(design: Design, stages: Stage[], names: Names) {
   const min = dimensionsOf(design).minWidth;

@@ -1,5 +1,6 @@
 // One test at least for each feature that pipeline.test.ts does not already cover: the individual
 // steps, selectors, step errors, design files, the cut list's arithmetic, and the wizard's resizing.
+import { Defaults } from './defaults';
 import { describe, expect, it } from 'vitest';
 import { accentStrips, withAccentStrips } from './accent';
 import { buildCutList, THIN } from './cutlist';
@@ -8,8 +9,8 @@ import { woodsOf } from './naming';
 import { NO_FINISH } from './finish';
 import { fitThickness, fitToTarget } from './fit';
 import { bbox, volume } from './geometry';
-import { layupOf, makeDesign, withLayup } from './design';
-import { describeSelector, expandStrips, matches, stepNeeds } from './pipeline';
+import { DEFAULT_DIMENSIONS, layupOf, makeDesign, withLayup } from './design';
+import { describeSelector, expandStrips, matches, run as runStages, stepNeeds } from './pipeline';
 import { run } from './test-helpers';
 import { CHESS_SQUARES, PRESETS, basketWeave, chessBoard, doubleBorder, doubleBorderCount, insertStep, newStep } from './presets';
 import { allSpecies, speciesById } from './species';
@@ -495,6 +496,32 @@ describe('cut list', () => {
     expect(list.lines.some((l) => !l.ripped && l.rough.thickness > l.thickness)).toBe(true);
   });
 
+  it('the thinnest strip is about what is typed in, not the cut list: a 1/32 strip builds and is listed the same whatever the setting', () => {
+    const grid = preset('maple-purpleheart');
+    const fine = withLayup(grid, { strips: layupOf(grid).strips.map((s) => (s.species === 'purpleheart' ? { ...s, width: 1 / 32 } : s)) });
+    const at = (minWidth: number) => ({ ...fine, autoFit: false, dimensions: { ...DEFAULT_DIMENSIONS, minWidth } });
+    const lists = [0, 1 / 32, Defaults.ThinnestStrip, 1 / 4].map((minWidth) => {
+      const stages = runStages(at(minWidth));
+      expect(stages.filter((s) => s.error).map((s) => s.error)).toEqual([]);
+      // The setting does one thing: it flags the step that asks for a piece thinner than it.
+      expect(stages.some((s) => s.warning?.includes('purpleheart at 1/32″')), `at ${minWidth}`).toBe(minWidth > 1 / 32);
+      return buildCutList(stages, at(minWidth));
+    });
+    for (const list of lists) expect(list.lines).toEqual(lists[0].lines);
+    expect(lists[0].lines.some((l) => l.thickness === 1 / 32 && l.ripped)).toBe(true);
+  });
+
+  it.each(PRESETS.map((p) => p.key))('%s: as it opens, no piece to be made is thinner than the default thinnest strip', (key) => {
+    const stages = run(preset(key));
+    for (const l of stages.flatMap((s) => s.stock ?? [])) expect(Math.min(l.thickness, l.width)).toBeGreaterThanOrEqual(Defaults.ThinnestStrip - 1e-9);
+  });
+
+  it('steps added from the toolbar start their thin strips at the default thinnest strip', () => {
+    expect(newStep('insert')).toMatchObject({ thickness: Defaults.ThinnestStrip });
+    expect(newStep('frame')).toMatchObject({ line: Defaults.ThinnestStrip });
+    expect(DEFAULT_DIMENSIONS.minWidth).toBe(Defaults.ThinnestStrip);
+  });
+
   it('board feet add up from the rough sizes, and the yield is the finished board over that', () => {
     const stages = run(preset('maple-purpleheart'));
     const list = buildCutList(stages);
@@ -672,8 +699,9 @@ describe('double border board', () => {
 
 describe('basket weave board', () => {
   // Bars 1 1/2 wide, 1/8 lines: half a square is 3/8, a bar spacing is 2 1/2, a bar is 3 1/4 long.
-  // Without its border, so that positions can be read straight off the weave.
-  const stages = run({ ...basketWeave({ across: 4, along: 4, border: false }), finish: NO_FINISH });
+  // The line is given, not left to its default, so the positions below hold whatever the default
+  // thinnest strip is. Without its border, so that positions can be read straight off the weave.
+  const stages = run({ ...basketWeave({ across: 4, along: 4, border: false, line: 0.125 }), finish: NO_FINISH });
   const last = stages[stages.length - 1];
   /** The wood at a point on a board, looking down: x along the board, z across it. */
   const woodAt = (x: number, z: number, board = last) => board.slices[0].pieces.find((p) => {
@@ -767,7 +795,7 @@ describe('basket weave board', () => {
   });
 
   it('by default has a walnut border with a cherry line inside it, end grain like the rest', () => {
-    const bordered = run({ ...basketWeave({ across: 4, along: 4 }), finish: NO_FINISH });
+    const bordered = run({ ...basketWeave({ across: 4, along: 4, line: 0.125 }), finish: NO_FINISH });
     const board = bordered[bordered.length - 1];
     expect(bordered.filter((s) => s.error || s.warning)).toEqual([]);
     // 1 1/2 of walnut and a 1/8 line on every side of the 10 × 10 weave.
@@ -778,5 +806,18 @@ describe('basket weave board', () => {
     expect(woodAt(1.625 + 1.25, 1.625 + 1.25, board)).toBe('walnut');
     expect(woodAt(1.625 + 2.5, 1.625 + 2.5, board)).toBe('maple');
     expect(bordered.find((s) => s.title === 'Add a border')!.summary).toMatch(/Mill walnut strips 1 1\/2″ thick and .* long for them.* Glue the strips edge to edge into two panels/);
+  });
+
+  it('left to itself its lines are the default thinnest strip, and the weave grows by them: every bar spacing is two lines wider', () => {
+    const t = Defaults.ThinnestStrip, T = 1.5 + 2 * t + 0.75;
+    const own = run({ ...basketWeave({ across: 4, along: 4, border: false }), finish: NO_FINISH });
+    expect(own.filter((s) => s.error || s.warning)).toEqual([]);
+    expect(own.at(-1)!.size.map((n) => +n.toFixed(6))).toEqual([4 * T, 1.25, 4 * T]);
+    // The lines are that thick in the wood: in the first glue-up as strips, in the second as strips and as the planed-down faces.
+    const lines = own.flatMap((s) => s.stock ?? []).filter((l) => l.species === 'cherry').map((l) => Math.min(l.thickness, l.width));
+    expect(Math.min(...lines)).toBe(t);
+    const face = own.find((s) => s.title === 'Flatten' && s.slices[0].pieces.some((p) => p.species === 'cherry' && bbox([p]).max[2] - bbox([p]).min[2] > 3))!
+      .slices[0].pieces.find((p) => p.species === 'cherry' && bbox([p]).max[2] - bbox([p]).min[2] > 3)!;
+    expect(+(bbox([face]).max[1] - bbox([face]).min[1]).toFixed(4)).toBe(t);
   });
 });

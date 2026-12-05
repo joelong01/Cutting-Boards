@@ -1,5 +1,7 @@
+import { Defaults } from './defaults';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, milledStrips, sizingOf } from './design';
+import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, milledStrips, sizingOf, withLayup } from './design';
+import { NO_FINISH } from './finish';
 import { fitToTarget, withAutoFit } from './fit';
 import { roundTo } from './fractions';
 import { bbox, boxSize } from './geometry';
@@ -15,6 +17,10 @@ const preset = (key: string): Design => PRESETS.find((p) => p.key === key)!.make
 const withDims = (d: Design, dims: Partial<Dimensions>): Design =>
   fitToTarget({ ...d, dimensions: { ...DEFAULT_DIMENSIONS, ...dims } });
 
+/** A design with its first strip milled at this width. */
+const withLayupStrip = (d: Design, width: number): Design =>
+  withLayup(d, { strips: layupOf(d).strips.map((s, i) => (i === 0 ? { ...s, width } : s)) });
+
 /** Whether a length is a whole number of steps. */
 const onGrid = (v: number, step: number) => Math.abs(v / step - Math.round(v / step)) < 1e-6;
 
@@ -24,7 +30,9 @@ describe('dimensions: notation, rounding and the thinnest strip', () => {
     expect(d.dimensions).toBeUndefined();
     expect(dimensionsOf(d)).toEqual({ notation: 'fraction', rounding: 0, minWidth: 0 });
     expect(unitsOf(d)).toEqual({ imperial: true, metric: false, decimal: false, step: undefined });
-    expect(DEFAULT_DIMENSIONS).toEqual({ notation: 'fraction', rounding: 1 / 16, minWidth: 1 / 8, kerf: 1 / 8 });
+    expect(DEFAULT_DIMENSIONS).toEqual({ notation: 'fraction', rounding: 1 / 16, minWidth: Defaults.ThinnestStrip, kerf: 1 / 8 });
+    // Some patterns need lines this fine; a board can raise its own Thinnest strip.
+    expect(Defaults.ThinnestStrip).toBe(1 / 8);
   });
 
   it('rounds to the nearest step, keeps anything smaller than a step, and never rounds to nothing', () => {
@@ -79,7 +87,7 @@ describe('dimensions: notation, rounding and the thinnest strip', () => {
       const stages = run(d);
       expect(stages.filter((s) => s.error).map((s) => s.error)).toEqual([]);
       for (const line of stages.flatMap((s) => s.stock ?? [])) {
-        // A strip thinner than one step is kept as it is: the 1/8 lines at a 1/4 step.
+        // A strip thinner than one step is kept as it is.
         for (const v of [line.thickness, line.width, line.length]) expect(v < step || onGrid(v, step)).toBe(true);
       }
       for (const s of stages[0].slices) expect(onGrid(boxSize(bbox(s.pieces))[2], Math.min(step, 1 / 8))).toBe(true);
@@ -108,13 +116,31 @@ describe('dimensions: notation, rounding and the thinnest strip', () => {
   });
 
   it('flags a strip thinner than the minimum on the step that mills it, and nothing when there is no minimum', () => {
+    // The grid board's lines are the default thinnest strip, 1/8: a minimum of 1/4 is over them.
     const d = withDims(preset('maple-purpleheart'), { rounding: 0, minWidth: 0.25 });
     const stages = run(d, (id) => id);
     expect(stages[0].warning).toBe('Thinner than the 1/4″ minimum: purpleheart at 1/8″. Make it at least that, or lower the minimum under Dimensions.');
     // The purpleheart put between the slices later is flagged on its own step.
     expect(stages.filter((s) => s.warning?.includes('Thinner than')).map((s) => s.title)).toEqual(['Rip the strips', 'Mill the accent strips']);
-    expect(run(withDims(preset('maple-purpleheart'), { rounding: 0, minWidth: 0.125 })).some((s) => s.warning?.includes('Thinner than'))).toBe(false);
+    // At the minimum a new board starts with, the lines it starts with are not flagged.
+    expect(run(withDims(preset('maple-purpleheart'), { rounding: 0 })).some((s) => s.warning?.includes('Thinner than'))).toBe(false);
     expect(run(preset('maple-purpleheart')).some((s) => s.warning?.includes('Thinner than'))).toBe(false);
+  });
+
+  it('the minimum is for a single piece being made: wood left thinner once it is glued up and cut down is not flagged', () => {
+    // Stripes: 1 1/2 maple at each edge. Trimming all but half the minimum off one edge leaves a
+    // sliver of that strip in the board, but it was milled at 1 1/2 and is part of the panel when cut.
+    // No finishing cuts: a chamfer or a round-over is drawn as slivers of its own, which are not strips.
+    const stripes = { ...preset('edge-grain-stripes'), autoFit: false, finish: NO_FINISH, dimensions: { ...DEFAULT_DIMENSIONS, rounding: 0 } };
+    const trimmed = { ...stripes, steps: stripes.steps.map((s) => (s.type === 'trim' ? { ...s, auto: false, z0: 1.5 - Defaults.ThinnestStrip / 2 } : s)) };
+    const stages = run(trimmed);
+    expect(stages.filter((s) => s.error).map((s) => s.error)).toEqual([]);
+    const widths = stages.at(-1)!.slices[0].pieces.map((p) => boxSize(bbox([p]))[2]);
+    expect(Math.min(...widths)).toBeCloseTo(Defaults.ThinnestStrip / 2, 9);
+    expect(stages.some((s) => s.warning?.includes('Thinner than'))).toBe(false);
+    // The same sliver asked for as a strip of its own is a piece to be made, and is flagged.
+    const milled = withLayupStrip(stripes, Defaults.ThinnestStrip / 2);
+    expect(run(milled)[0].warning).toMatch(/^Thinner than the 1\/8″ minimum: .* at 1\/16″\./);
   });
 
   it('the 3D board still has all its pieces at every rounding, and lands on its target thickness', () => {
@@ -149,12 +175,14 @@ describe('dimensions: notation, rounding and the thinnest strip', () => {
 
   it('a spacer strip is never thinner than the saw kerf, and the cut that removes it takes all of it, in two passes of a thin blade', () => {
     const double = catalog({ length: 16, width: 12, thickness: 1.5 }).find((o) => o.key === 'double')!.make();
+    // The spacers are as thick as the board's lines: the default thinnest strip, 1/8.
+    const spacer = Defaults.ThinnestStrip;
     for (const kerf of [3 / 32, 1 / 8, 3 / 16]) {
       const d = { ...double, dimensions: { ...DEFAULT_DIMENSIONS, rounding: 0, kerf } };
       const stages = run(d, (id) => id);
       expect(stages.filter((s) => s.error).map((s) => s.error)).toEqual([]);
-      // The spacers stay the 1/8 typed for them under a thinner blade, and grow to the kerf under a thicker one.
-      expect(stages[0].stock!.find((l) => l.species === 'poplar')!.width).toBeCloseTo(Math.max(1 / 8, kerf), 12);
+      // The spacers stay the size typed for them under a thinner blade, and grow to the kerf under a thicker one.
+      expect(stages[0].stock!.find((l) => l.species === 'poplar')!.width).toBeCloseTo(Math.max(spacer, kerf), 12);
       // Sawn out, none of the spacer wood is left in the board, and none of the walnut beside it is lost.
       const last = stages.at(-1)!.slices[0].pieces;
       expect(last.some((p) => p.species === 'poplar')).toBe(false);
@@ -163,7 +191,7 @@ describe('dimensions: notation, rounding and the thinnest strip', () => {
       expect(walnut(stages[cutAt])).toBeGreaterThan(0);
       expect(stages[cutAt].slices.flatMap((sl) => sl.pieces).some((p) => p.species === 'poplar')).toBe(false);
       // A blade thinner than the spacer says how many passes; otherwise it is an ordinary cut.
-      if (kerf < 1 / 8) expect(stages[cutAt].summary).toContain('sawing out the 1/8″ spacer between each pair in 2 passes of the blade (kerf 3/32″).');
+      if (kerf < spacer) expect(stages[cutAt].summary).toContain('sawing out the 1/8″ spacer between each pair in 2 passes of the blade (kerf 3/32″).');
       else expect(stages[cutAt].summary).toContain(`(kerf ${kerf === 1 / 8 ? '1/8″' : '3/16″'}).`);
     }
   });

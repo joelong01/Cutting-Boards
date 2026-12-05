@@ -365,7 +365,8 @@ export interface Design {
    * inch, decimal inches or millimetres, like the modes of a caliper. `rounding` is a step in
    * inches (0 for none): every length shown is rounded to it, and the board is built from the
    * rounded sizes, so what is read is what is cut and the board drawn is the one that results.
-   * `minWidth` is the thinnest strip the planer or sander can work; anything thinner is flagged.
+   * `minWidth` is the thinnest single piece the planer or sander can make; a step that mills one
+   * thinner is flagged. It says nothing of wood left thinner after it is glued on and cut down.
    * Absent means fractions, no rounding and no minimum, which is how designs were before this.
    */
   dimensions?: Dimensions;

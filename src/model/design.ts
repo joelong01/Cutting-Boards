@@ -1,3 +1,4 @@
+import { Defaults } from './defaults';
 import { roundTo } from './fractions';
 import { newId } from './ids';
 import type { Design, Dimensions, Layup, Step, StripSpec } from './types';
@@ -57,8 +58,8 @@ export function milledStrips(layup: Pick<Layup, 'strips' | 'scale'>, grid = 0): 
   return layup.strips.map((s) => ({ ...s, width: roundTo(isLocked(s) ? s.width : s.width * scale, grid) }));
 }
 
-/** What a new board starts with: fractions to the nearest 1/16 inch, nothing thinner than 1/8, and a saw blade 1/8 thick. */
-export const DEFAULT_DIMENSIONS: Dimensions = { notation: 'fraction', rounding: 1 / 16, minWidth: 1 / 8, kerf: 1 / 8 };
+/** What a new board starts with: fractions, and the rounding, thinnest strip and saw kerf in `Defaults`. */
+export const DEFAULT_DIMENSIONS: Dimensions = { notation: 'fraction', rounding: Defaults.Rounding, minWidth: Defaults.ThinnestStrip, kerf: Defaults.SawKerf };
 
 /** A design's dimension settings; one saved before there were any writes fractions, rounds nothing and has no minimum. */
 export const dimensionsOf = (design: Pick<Design, 'dimensions'>): Dimensions =>

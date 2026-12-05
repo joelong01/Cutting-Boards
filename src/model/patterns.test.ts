@@ -1,3 +1,4 @@
+import { Defaults } from './defaults';
 import { describe, expect, it } from 'vitest';
 import { NO_FINISH } from './finish';
 import { withGrain } from './grain';
@@ -213,18 +214,24 @@ describe('every design has the pattern it is named for', () => {
     for (const x of [0.4, t.length - 0.4]) {
       const end = runs(t.at, 'z', x, 0.02, t.width - 0.02);
       expect(end.map((r) => r.wood)).toEqual(['walnut', 'cherry', 'walnut', 'cherry', 'walnut']);
-      expect(end[1].len).toBeLessThan(0.2);
-      expect(end[3].len).toBeLessThan(0.2);
+      // Each line is the default thinnest strip thick, give or take the probe's step.
+      expect(Math.abs(end[1].len - Defaults.ThinnestStrip)).toBeLessThan(0.075);
+      expect(Math.abs(end[3].len - Defaults.ThinnestStrip)).toBeLessThan(0.075);
     }
     // Inside the border the three woods all show, and the pattern is the same turned half round:
-    // a weave has no top or bottom.
+    // a weave has no top or bottom. That holds when the rows of bars and the bars in a row are
+    // both even or both odd (turned half round, an odd one out puts an across bar where an along
+    // bar was), so it is checked on a board asked for at a size that gives six rows of four.
+    const even = topOf(catalog({ length: 18, width: 12, thickness: 1.5 }).find((o) => o.key === 'basket-weave')!.make());
+    const spacing = 1.5 + 2 * Defaults.ThinnestStrip + 0.75, border = 2 * (1.5 + Defaults.ThinnestStrip);
+    expect([even.length, even.width].map((v) => +v.toFixed(6))).toEqual([6 * spacing + border, 4 * spacing + border]);
     const woods = new Set<string>();
     let same = 0, n = 0;
-    for (let x = 2.05; x < t.length - 2; x += 0.23) {
-      for (let z = 2.05; z < t.width - 2; z += 0.19) {
-        woods.add(t.at(x, z));
+    for (let x = 2.05; x < even.length - 2; x += 0.23) {
+      for (let z = 2.05; z < even.width - 2; z += 0.19) {
+        woods.add(even.at(x, z));
         n++;
-        if (t.at(x, z) === t.at(t.length - x, t.width - z)) same++;
+        if (even.at(x, z) === even.at(even.length - x, even.width - z)) same++;
       }
     }
     expect(woods).toEqual(new Set(['walnut', 'maple', 'cherry']));

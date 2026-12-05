@@ -41,6 +41,7 @@ import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { commandLine } from './command-line.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const release = join(root, 'release');
@@ -78,16 +79,19 @@ async function phase(name, fn) {
 /**
  * Run a command and throw if it exits non-zero, cannot be started, or (given `timeout`
  * milliseconds) does not finish in time, in which case it is stopped. With `capture` its output
- * is returned instead of shown. Through a shell unless `direct`, which is for a program whose
- * path has spaces in it.
+ * is returned instead of shown. On Windows it goes through a shell, which is the only thing that
+ * can start `npm` and `npx` there, as one command line (see command-line.mjs); `direct` starts a
+ * program itself with no shell, which an .exe does not need.
  */
 function run(cmd, args, { capture = false, direct = false, env = process.env, timeout = 0 } = {}) {
-  const r = spawnSync(cmd, args, {
+  const options = {
     cwd: root, encoding: 'utf8', env,
-    shell: !direct && process.platform === 'win32',
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     ...(timeout ? { timeout, killSignal: 'SIGKILL' } : {}),
-  });
+  };
+  const r = !direct && process.platform === 'win32'
+    ? spawnSync(commandLine(cmd, args), { ...options, shell: true })
+    : spawnSync(cmd, args, options);
   if (r.error?.code === 'ETIMEDOUT') throw new Error(`${cmd} did not finish in ${timeout / 1000} s and was stopped`);
   if (r.error) throw new Error(`${cmd} could not be run: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`${cmd} ${args[0] ?? ''} exited with ${r.status}${capture ? `: ${`${r.stdout}${r.stderr}`.trim().slice(-400)}` : ''}`);
