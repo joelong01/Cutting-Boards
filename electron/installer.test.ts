@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -65,6 +66,30 @@ describe('the Windows installer\'s settings', () => {
 
   it('is made by npm run installer', () => {
     expect(pkg.scripts.installer).toBe('node scripts/make-installer.mjs');
+  });
+
+  it('is built and installed by npm run install-app, and by nothing npm runs by itself', () => {
+    expect(pkg.scripts['install-app']).toBe('node scripts/install-app.mjs');
+    // npm runs scripts with these names on every `npm install` and `npm ci`: an installer under
+    // one of them would be built and run on every machine that only wanted the packages.
+    for (const name of ['preinstall', 'install', 'postinstall', 'prepare', 'prepublish']) expect(pkg.scripts[name], name).toBeUndefined();
+    // The script that only builds the installer still does not run it.
+    expect(project('scripts/make-installer.mjs')).not.toMatch(/run\(installer\b/);
+    expect(project('scripts/install-app.mjs')).toMatch(/run\(installer, \[\]\)/);
+  });
+
+  it('npm run install-app says what it would do with --plan, and refuses a flag it does not know before doing anything', () => {
+    const script = fileURLToPath(new URL('../scripts/install-app.mjs', import.meta.url));
+    const planned = spawnSync(process.execPath, [script, '--plan'], { encoding: 'utf8' });
+    expect(planned.status).toBe(0);
+    expect(planned.stdout).toMatch(/^Plan: build the installer/m);
+    // A mistyped --plan is not the real install.
+    for (const flag of ['--paln', '--dry-run', '-plan']) {
+      const refused = spawnSync(process.execPath, [script, flag], { encoding: 'utf8' });
+      expect(refused.status, flag).toBe(2);
+      expect(refused.stderr, flag).toContain('Nothing was built or installed.');
+      expect(refused.stdout, flag).toBe('');
+    }
   });
 });
 

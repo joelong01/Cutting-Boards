@@ -1,3 +1,4 @@
+import { Defaults } from './defaults';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FINISH, NO_FINISH, alignGroove, finishOf, patternLines, subtractConvex } from './finish';
 import { bbox, box, clip, dot, faceNormal, volume } from './geometry';
@@ -60,13 +61,14 @@ describe('presets', () => {
 
   it('maple and purpleheart grid has the expected size and block count', () => {
     const stages = run(preset('maple-purpleheart'));
-    // 10 x (1 + 1/8) + 1 = 12 1/4 wide; 20 / 1 3/8 -> 14 slices.
-    expect(stages[0].size[2]).toBeCloseTo(12.25, 9);
+    // Lines the default thinnest strip thick, 1/8: 10 x (1 + 1/8) + 1 = 12 1/4 wide; 20 / 1 3/8 -> 14 slices.
+    const line = Defaults.ThinnestStrip;
+    expect(stages[0].size[2]).toBeCloseTo(10 * (1 + line) + 1, 9);
     expect(titled(stages, 'Cross cut').slices.length).toBe(14);
     const last = stages[stages.length - 1];
-    expect(last.size[0]).toBeCloseTo(14 * 1 + 13 * 0.125, 9);
+    expect(last.size[0]).toBeCloseTo(14 * 1 + 13 * line, 9);
     expect(last.size[1]).toBeCloseTo(1.125, 9);
-    expect(last.size[2]).toBeCloseTo(12.25, 9);
+    expect(last.size[2]).toBeCloseTo(10 * (1 + line) + 1, 9);
     expect(pieceCount(last)).toBe(14 * 21 + 13);
   });
 
@@ -259,10 +261,10 @@ describe('accent strips follow the strip they match', () => {
 
   it('widening the accent strip widens the lines both ways', () => {
     const d = preset('maple-purpleheart');
-    const { design, followed } = changeStrip(d, layupOf(d).strips[1].id, { width: 0.25 });
+    const { design, followed } = changeStrip(d, layupOf(d).strips[1].id, { width: 0.375 });
     expect(followed).toEqual({ species: false, width: true });
-    expect(insert(design).thickness).toBe(0.25);
-    expect(accentSizes(design, 'purpleheart')).toEqual({ inserted: [0.25], strips: [0.25] });
+    expect(insert(design).thickness).toBe(0.375);
+    expect(accentSizes(design, 'purpleheart')).toEqual({ inserted: [0.375], strips: [0.375] });
   });
 
   it('changing the accent wood changes the lines both ways', () => {
@@ -270,7 +272,7 @@ describe('accent strips follow the strip they match', () => {
     const { design, followed } = changeStrip(d, layupOf(d).strips[1].id, { species: 'walnut' });
     expect(followed).toEqual({ species: true, width: false });
     expect(accentSizes(design, 'purpleheart')).toEqual({ inserted: [], strips: [] });
-    expect(accentSizes(design, 'walnut')).toEqual({ inserted: [0.125], strips: [0.125] });
+    expect(accentSizes(design, 'walnut')).toEqual({ inserted: [Defaults.ThinnestStrip], strips: [Defaults.ThinnestStrip] });
   });
 
   it('changing the block strip leaves the accent strips alone', () => {
@@ -336,10 +338,11 @@ describe('room to flatten and mill', () => {
   it('the cut list gives a rough size bigger than the glue-up size by the allowance', () => {
     const d = preset('maple-purpleheart');
     const list = buildCutList(run(d), d);
+    const line = Defaults.ThinnestStrip;
     for (const l of list.lines) {
       // A dimension too thin to mill is ripped to size and gets no allowance.
-      expect(l.rough.thickness).toBeCloseTo(l.thickness + (l.thickness < 0.375 ? 0 : DEFAULT_ALLOWANCE.thickness), 9);
-      expect(l.rough.width).toBeCloseTo(l.width + (l.width < 0.375 ? 0 : DEFAULT_ALLOWANCE.width), 9);
+      expect(l.rough.thickness).toBeCloseTo(l.thickness + (l.thickness < Defaults.RipThinBelow ? 0 : DEFAULT_ALLOWANCE.thickness), 9);
+      expect(l.rough.width).toBeCloseTo(l.width + (l.width < Defaults.RipThinBelow ? 0 : DEFAULT_ALLOWANCE.width), 9);
       expect(l.rough.length).toBeCloseTo(l.length + DEFAULT_ALLOWANCE.length, 9);
     }
     // The grid board needs its accent wood twice: lines one way in the first glue-up, the other way in the second.
@@ -347,8 +350,8 @@ describe('room to flatten and mill', () => {
     expect(accents.map((l) => l.use)).toEqual(['First glue-up: runs the length of the panel', 'Second glue-up: between the cross-cut slices']);
     expect(accents.every((l) => l.ripped)).toBe(true);
     // Both read thickness x width x length with the thin dimension first, whichever way they lie in the glue-up.
-    expect(accents.map((l) => [l.thickness, l.width])).toEqual([[0.125, 1.125], [0.125, 1.25]]);
-    expect(accents.map((l) => l.rough.thickness)).toEqual([0.125, 0.125]);
+    expect(accents.map((l) => [l.thickness, l.width])).toEqual([[line, 1.125], [line, 1.25]]);
+    expect(accents.map((l) => l.rough.thickness)).toEqual([line, line]);
     for (const l of list.lines) expect(l.thickness).toBeLessThanOrEqual(l.width);
     expect(list.lines.find((l) => l.species === 'maple')!.ripped).toBe(false);
     const bigger = buildCutList(run(d), { allowance: { thickness: 0.25, width: 0.25, length: 2 } });
@@ -597,8 +600,8 @@ describe('lining the groove up with the pattern', () => {
   it('finds the lines of a grid and none across a brick pattern', () => {
     const grid = run(preset('maple-purpleheart')).at(-1)!;
     const zs = patternLines(grid.slices[0].pieces, 2, grid.size[2], grid.size[0]);
-    // Maple 1, purpleheart 1/8, repeating: lines at 0, 1, 1 1/8, 2 1/8, ...
-    expect(zs.slice(0, 4)).toEqual([0, 1, 1.125, 2.125]);
+    // Maple 1, then a purpleheart line, repeating: with 1/8 lines, at 0, 1, 1 1/8, 2 1/8, ...
+    expect(zs.slice(0, 4)).toEqual([0, 1, 1 + Defaults.ThinnestStrip, 2 + Defaults.ThinnestStrip]);
     const brick = run(preset('brick')).at(-1)!;
     // Slices run straight across; the joints within each slice are staggered.
     expect(patternLines(brick.slices[0].pieces, 0, brick.size[0], brick.size[2]).length).toBeGreaterThan(4);

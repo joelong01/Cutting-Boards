@@ -1,11 +1,12 @@
+import { Defaults } from './defaults';
 import { volume } from './geometry';
 import type { Allowance, Design, Stage, StockLine } from './types';
 
 /** What to leave on rough stock when the design does not say: enough to joint and plane clean. */
 export const DEFAULT_ALLOWANCE: Allowance = { thickness: 0.125, width: 0.125, length: 1 };
 
-/** Below this, a strip is too thin to joint or plane: it is ripped straight to size. */
-export const THIN = 0.375;
+/** Below this, a strip is too thin to joint or plane: it is ripped straight to size. Set in `Defaults`. */
+export const THIN = Defaults.RipThinBelow;
 
 export interface CutLine extends StockLine {
   /**

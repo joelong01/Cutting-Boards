@@ -677,7 +677,7 @@ export function App() {
                   onLeave label="Thinnest strip"
                   value={dims.minWidth}
                   min={0}
-                  title="The thinnest strip your planer or sander can work. Anything thinner in the recipe is flagged. 0 turns the check off."
+                  title="The thinnest single piece of wood you can make: what your planer or sander can work. A step that asks you to mill a piece thinner is flagged. Wood left thinner once it is glued to something and cut down is not. 0 turns the check off."
                   onChange={(minWidth) => setDims({ minWidth })}
                 />
               </div>

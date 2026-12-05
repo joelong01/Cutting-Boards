@@ -1,7 +1,7 @@
 {
   "name": "cutting-boards",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.11.0",
   "description": "Design a cutting board before you cut any wood: every stage in 3D, with a cut list and instructions.",
   "author": "Joe Long",
   "homepage": "https://boards.longshotsw.com",
@@ -20,6 +20,7 @@
     "web": "vite --open",
     "deploy": "node scripts/deploy-azure.mjs",
     "installer": "node scripts/make-installer.mjs",
+    "install-app": "node scripts/install-app.mjs",
     "icon": "node scripts/run.mjs --icon",
     "shortcut": "tsc -p electron && node scripts/run.mjs --shortcut-only"
   },

@@ -1,3 +1,4 @@
+import { Defaults } from '../model/defaults';
 import { useState, type ReactNode } from 'react';
 import { accentStrips, patternPeriod, withAccentStrips } from '../model/accent';
 import { dimensionsOf, layupOf, withLayup } from '../model/design';
@@ -268,7 +269,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                                   <input
                                     type="checkbox"
                                     checked={!!st.faces}
-                                    onChange={(e) => editStrip(n, { faces: e.target.checked ? { species: pattern.find((x) => x.species !== st.species)?.species ?? st.species, thickness: 0.125 } : undefined })}
+                                    onChange={(e) => editStrip(n, { faces: e.target.checked ? { species: pattern.find((x) => x.species !== st.species)?.species ?? st.species, thickness: Defaults.ThinnestStrip } : undefined })}
                                   />
                                   Faced both sides
                                 </label>

@@ -48,6 +48,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { commandLine } from './command-line.mjs';
 
 const GROUP = 'rg-cutting-boards';
 const APP = 'cuttingboard';
@@ -90,10 +91,13 @@ async function phase(name, fn) {
 /**
  * Run a command, inheriting the console unless `capture`; throw if it exits non-zero. `env` adds
  * to the environment the command sees. An error names the command and its first argument only,
- * so nothing passed to it (a token, say) can end up in a message.
+ * so nothing passed to it (a token, say) can end up in a message. On Windows it goes through a
+ * shell, which is the only thing that can start `npm`, `npx` and `az` there, as one command line
+ * (see command-line.mjs).
  */
 function run(cmd, args, { capture = false, cwd = root, env = {} } = {}) {
-  const r = spawnSync(cmd, args, { cwd, shell: process.platform === 'win32', encoding: 'utf8', stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', env: { ...process.env, ...env } });
+  const options = { cwd, encoding: 'utf8', stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', env: { ...process.env, ...env } };
+  const r = process.platform === 'win32' ? spawnSync(commandLine(cmd, args), { ...options, shell: true }) : spawnSync(cmd, args, options);
   if (r.status !== 0) throw new Error(`${cmd} ${args[0]} exited with ${r.status}${capture ? `: ${(r.stderr || '').trim().slice(-400)}` : ''}`);
   return capture ? r.stdout.trim() : '';
 }
@@ -187,7 +191,7 @@ async function main() {
   if (!built) await phase('test and build', () => run('npm', ['run', 'check']));
   await phase('deploy', () => {
     // The token goes to the upload in its environment: not on its command line, not in any output.
-    run('npx', ['swa', 'deploy', '"./dist"', '--env', 'production', '--no-use-keychain'], { env: { SWA_CLI_DEPLOYMENT_TOKEN: deploymentToken() } });
+    run('npx', ['swa', 'deploy', './dist', '--env', 'production', '--no-use-keychain'], { env: { SWA_CLI_DEPLOYMENT_TOKEN: deploymentToken() } });
   });
   await phase('verify', () => verify(site));
   console.log(`Deployed: ${site} (version ${version()})`);

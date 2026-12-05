@@ -103,6 +103,7 @@ npm run smoke    # build, then check the real window feature by feature
 npm run check    # both: run this before every commit
 npx tsc --noEmit # types only, for a quick look while editing
 npm run installer # check, then build and verify the Windows installer in release/
+npm run install-app # the owner's: the same, then install it on this machine
 ```
 
 - Run `npm run check` before committing, and read its result.
@@ -155,6 +156,12 @@ the live files against the build by hash. See `readme.md` for what it needs.
 - **Never run the installer or the uninstaller on the owner's machine to test it.** It writes a
   Start Menu entry and an uninstall record. Test the packed app in `release/win-unpacked/` with
   its `--selftest` or `--screenshot` flags, which run off the screen in a throwaway folder.
+- **`npm run install-app` is the owner's command**: it builds the installer, runs it and checks
+  the installed copy against the packed one by hash, which closes and replaces the app the owner
+  has installed. Run it only when the owner asks for it in so many words. `node scripts/install-app.mjs --plan` is safe;
+  `npm run install-app -- --plan` is not, because from PowerShell npm drops the flag and the real
+  install runs. Give a flag to any script here through `node scripts/...`, never after `npm run`. It is
+  not named `install` because npm runs a script of that name on every `npm install`.
 - Releases on GitHub, with the installer attached, are published by the release workflow.
   Publishing one by hand, or changing or deleting one, needs the owner's yes.
 - An installed copy obeys no switch that runs code or writes a file where it is told. A new
