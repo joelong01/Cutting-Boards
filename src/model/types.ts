@@ -47,6 +47,16 @@ export interface StockLine {
   width: number;
   length: number;
   use: string;
+  /** True for a strip that only holds a place and is sawn out again (see `StripSpec.spacer`): any scrap will do for it. */
+  spacer?: boolean;
+  /**
+   * The thickness of the wood the piece is ripped from, where the recipe says so: for the strips
+   * of a glue-up (the first, whose thickness is the starting thickness, and a second panel's),
+   * the thickness they are glued up at. The cut list
+   * names a piece's smaller side its thickness, so without this a strip taller than it is wide
+   * would be bought as thinner lumber stood on edge.
+   */
+  wood?: number;
 }
 
 export interface Stage {
@@ -90,6 +100,17 @@ export interface Stage {
      * pieces cross cut from those, with the sentence for each. Gone once the pieces are cut.
      */
     making?: { panels: Slice[]; panelsText: string; pieces: Slice[]; piecesText: string };
+    /**
+     * Set on a border with a line, until each line is glued to its border piece: the pieces as
+     * they lie in pairs, and the sentence for gluing them. Gone once they are glued.
+     */
+    lined?: { pieces: Slice[]; text: string };
+    /**
+     * Set on a border with mitred corners while its pieces are still square at the ends: the
+     * pieces as they lie once a mitre is cut on both ends of each, and the sentence for cutting
+     * them. Gone once they are cut.
+     */
+    mitre?: { pieces: Slice[]; text: string };
   };
   /**
    * Set on milled strips some of which are planks still waiting for a face of another wood on
@@ -254,7 +275,12 @@ export type StepKind =
   /** Stand the chosen slices up on end: a turn of `angle` degrees about each one's length, a quarter turn (90) unless given. */
   | { id: string; type: 'turn'; sel: Selector; angle?: number }
   | { id: string; type: 'flip'; sel: Selector; how: 'end' | 'face' }
-  | { id: string; type: 'shift'; sel: Selector; amount: number }
+  /**
+   * Slide the chosen slices along their length by `amount`. With `half` the slide is worked out
+   * instead: half of one repeat of the first step's strips as they are milled (a brick and the
+   * line beside it), so that it stays half a brick when a strip's width is changed or fitted.
+   */
+  | { id: string; type: 'shift'; sel: Selector; amount: number; half?: boolean }
   | { id: string; type: 'insert'; species: string; thickness: number; every: number; more?: AccentStrip[]; ends?: boolean; pattern?: AccentStrip['pattern']; offset?: number; stagger?: number }
   | { id: string; type: 'glue' }
   | { id: string; type: 'trim'; auto: boolean; x0: number; x1: number; z0: number; z1: number }
@@ -274,7 +300,13 @@ export type StepKind =
    * `species`, `width` wide, made up of blocks about `block` long. The two ends go on first and
    * the two long sides cover them.
    */
-  | { id: string; type: 'frame'; species: string; width: number; lineSpecies: string; line: number; block: number };
+  | { id: string; type: 'frame'; species: string; width: number; lineSpecies: string; line: number; block: number; mitre?: boolean;
+    /**
+     * Worked out by the fit, not typed: what is added to `width` (less than a rounding step or
+     * two, either way) on a board that holds both its size and its number of squares, so that
+     * what rounding the squares puts on or takes off the board is taken up by the border.
+     */
+    give?: number };
 
 export type StepType = Step['type'];
 
@@ -336,12 +368,53 @@ export interface Dimensions {
    * means each cutting step's own kerf is used, which is how designs were before this.
    */
   kerf?: number;
+  /**
+   * The lumber the person buys and what each thickness of it mills to in their shop, from the
+   * Starting wood tile: see `LumberSize`. Absent means every thickness sold, each milling to its
+   * rough thickness less the allowance for planing.
+   */
+  lumber?: LumberSize[];
+}
+
+/**
+ * One thickness of rough lumber: `quarters` of an inch as it is sold (8 for 8/4), whether the
+ * person buys it (`use`), and the thickness it comes to once jointed and planed (`milled`),
+ * which is theirs to say: it depends on the yard and on how much their boards need to come flat.
+ */
+export interface LumberSize {
+  quarters: number;
+  use: boolean;
+  milled: number;
+}
+
+/** What a rough board on hand is to be used for: left to the app, the board's main wood, its accent, or left out. */
+export type StockUse = 'auto' | 'main' | 'accent' | 'out';
+
+/** One row of the wood on hand: `count` rough boards of one wood, all the same size, as they come off the rack. */
+export interface RoughBoard {
+  id: string;
+  species: string;
+  thickness: number;
+  width: number;
+  length: number;
+  count: number;
+  /** Absent means left to the app. */
+  use?: StockUse;
+}
+
+/** See `Design.stock`. */
+export interface Stock {
+  boards: RoughBoard[];
+  /** The deepest cut the saw makes; see `Defaults.DeepestCut`. */
+  deepestCut: number;
+  /** How many boards like this one the wood is to make. */
+  copies: number;
 }
 
 export interface Design {
   version: 2;
   name: string;
-  /** The pattern, in the words used in the name: "grid", "checkerboard", "brick". */
+  /** The pattern, in the words used in the name: "grid", "checkered squares", "brick". */
   style?: string;
   /**
    * True while the app owns the name and keeps it in step with the woods. False once the user
@@ -354,6 +427,13 @@ export interface Design {
    * steps, the repeat count and stock length are found again. Absent means on.
    */
   autoFit?: boolean;
+  /**
+   * Set on a pattern that is a fixed number of pieces whatever its size: a chess board is eight
+   * squares by eight. `repeat` is how many times the strips repeat and `slices` how many slices
+   * the first cross cut makes. A fit to the target then leaves both alone and changes only the
+   * sizes: add a border and the squares get smaller, never fewer.
+   */
+  counts?: { repeat: number; slices: number };
   /**
    * Extra to leave on each strip when breaking down rough lumber, before it is jointed and planed
    * to the size the glue-up needs. Thickness and width are totals, not per face. Absent means the
@@ -370,6 +450,12 @@ export interface Design {
    * Absent means fractions, no rounding and no minimum, which is how designs were before this.
    */
   dimensions?: Dimensions;
+  /**
+   * The rough wood this board was started from, when it was started from the wood on hand: the
+   * cut list then says how each rough board is broken down into the pieces the recipe mills, and
+   * what is left over. Absent on a board started from a size, which is how designs were before this.
+   */
+  stock?: Stock;
   /** Juice groove, chamfer, rounded corners and rounded top edge. Absent means the defaults in finish.ts: all on. */
   finish?: Finish;
   /** Everything done to the wood, in order, starting with ripping the strips. */

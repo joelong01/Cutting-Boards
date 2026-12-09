@@ -35,6 +35,18 @@ export const Defaults = {
   RipThinBelow: 3 / 8,
   /** The saw kerf a new board's Dimensions start with: a full-kerf table saw blade. */
   SawKerf: 1 / 8,
+  /**
+   * The deepest cut the saw makes, which a board started from the wood on hand begins with: a
+   * 10 inch table saw. Wood thicker than this is ripped in two passes, turning it over between
+   * them; wood more than twice as thick cannot be ripped.
+   */
+  DeepestCut: 3,
+  /**
+   * How much thinner than asked a board started from the wood on hand may have its strips, when
+   * that is what lets a thick plank be resawn into two: a 3 1/8 inch plank resawn down the
+   * middle and planed flat gives two boards of 1 3/8, not the 1 1/2 asked for, and twice the wood.
+   */
+  ResawGive: 1 / 4,
   /** The step a new board's sizes are rounded to. */
   Rounding: 1 / 16,
 } as const;

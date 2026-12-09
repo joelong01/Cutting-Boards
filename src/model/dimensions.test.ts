@@ -210,12 +210,12 @@ describe('dimensions: notation, rounding and the thinnest strip', () => {
     const offers = catalog({ length: 16, width: 12, thickness: 1.5 });
     // Easiest first, a level at a time.
     expect(offers.map((o) => `${o.level}: ${o.label}`)).toEqual([
-      'beginner: Single wood', 'beginner: Stripes', 'beginner: Stripes in a border', 'beginner: Checkerboard', 'beginner: Chess board',
-      'intermediate: Brick (running bond)', 'intermediate: Grid', 'intermediate: Chevron',
+      'beginner: Single wood', 'beginner: Stripes', 'beginner: Stripes in a border', 'beginner: Checkered squares', 'beginner: Chess board',
+      'intermediate: Brick (running bond)', 'intermediate: Grid', 'intermediate: Bordered brick', 'intermediate: Chevron',
       'advanced: Double border', 'advanced: Basket weave', 'advanced: 3D Board',
     ]);
     expect(LEVELS.map((l) => l.label)).toEqual(['Beginner', 'Intermediate', 'Advanced']);
-    expect(designs().map((p) => p.key)).toEqual(['single-end-grain', 'edge-grain-stripes', 'edge-grain-border', 'checkerboard', 'brick', 'maple-purpleheart', 'chevron', 'basket-weave', 'tumbling-blocks']);
+    expect(designs().map((p) => p.key)).toEqual(['single-end-grain', 'edge-grain-stripes', 'edge-grain-border', 'checkerboard', 'brick', 'maple-purpleheart', 'brick-grid', 'chevron', 'basket-weave', 'tumbling-blocks']);
     expect(levelOf('something new')).toBe('advanced');
     for (const o of offers) expect(offerOf(o.make())).toBe(o.key);
     // The same single-wood board in the other grain is still that design.

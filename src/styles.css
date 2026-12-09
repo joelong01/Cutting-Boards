@@ -180,8 +180,9 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .strips.accents { margin-top: 0; }
 .step header { display: flex; align-items: center; gap: 8px; }
 .step header em {
-  font-style: normal; font-size: 12px; width: 20px; height: 20px; border-radius: 50%;
-  background: var(--ink); color: #fff; display: inline-grid; place-items: center; flex: none;
+  /* A round badge for one number; it widens to a pill for a step of several operations, "9–11". */
+  font-style: normal; font-size: 12px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px;
+  background: var(--ink); color: #fff; display: inline-grid; place-items: center; flex: none; white-space: nowrap;
 }
 .step .params { margin-top: 8px; cursor: default; }
 .step .params:empty { display: none; }
@@ -477,3 +478,36 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .modal.about header { justify-content: space-between; }
 .modal.about p { margin: 10px 0 0; line-height: 1.45; }
 .modal.about .version { color: var(--dim); margin-top: 2px; }
+
+/* The wizard's two ways in, and the page that lists the wood on hand. */
+.wizard-start { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+.wizard-start button { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; white-space: normal; }
+.wizard-start .on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.wizard-wood table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.wizard-wood th { text-align: left; font-size: 12px; color: var(--dim); font-weight: 600; padding: 2px 4px; }
+.wizard-wood td { padding: 3px 4px; }
+.wizard-wood .wizard-add { margin: 6px 0 12px; }
+.wizard-wood .row { margin-top: 8px; }
+.wizard-cannot { margin-top: 14px; }
+.wizard-cannot ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--dim); line-height: 1.5; }
+/* A board started from the wood on hand: how each rough board is broken down, in the cut list. */
+.cutlist .from-wood h4 { margin: 8px 0 4px; font-size: 13px; }
+.cutlist .from-wood ol { margin-bottom: 6px; }
+/* What to ask for, and under it, without a rule between, what is cut from that board. */
+.cutlist .buy-list tr.buy td { border-bottom: none; padding-bottom: 0; font-weight: 600; }
+.cutlist .buy-list tr.cut td { padding-top: 2px; }
+/* The rule comes after the last line about a board, not between its lines. */
+.cutlist .buy-list tr.cut:has(+ tr.cut) td { border-bottom: none; padding-bottom: 0; }
+
+/* Text for a screen reader only: the heading of a column whose cells are buttons. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A button inside a sentence that does what the sentence suggests: it reads as a link. */
+button.link { background: none; border: 0; padding: 0; font: inherit; color: #1d5fbf; text-decoration: underline; cursor: pointer; }
+
+/* The Starting wood tile: one row for each thickness of lumber, the ones not bought greyed. */
+.lumber-sizes { width: 100%; border-collapse: collapse; }
+.lumber-sizes th { text-align: left; font-weight: 500; font-size: 12px; color: #7a6a5a; padding: 0 6px 4px 0; }
+.lumber-sizes td { padding: 2px 6px 2px 0; vertical-align: middle; }
+.lumber-sizes tr.off td { opacity: 0.55; }
+.lumber-sizes .len input { width: 64px; }

@@ -80,11 +80,25 @@ describe('one operation at the bench is one stage: a picture, an instruction', (
     expect(sides.size).toEqual(runSteps(d)[d.steps.findIndex((s) => s.type === 'frame')].size);
   });
 
-  it('an end-grain border is five operations: strips, two small panels, the pieces cut from them, ends, sides', () => {
+  it('an end-grain border with a line is six operations: strips, two small panels, the pieces cut from them, a line glued to each, ends, sides', () => {
     const d = plain('basket-weave');
     const stages = stagesOf(d, 'frame');
-    expect(stages.map((s) => s.title)).toEqual(['Mill the border', 'Glue up the border panels', 'Cut the border pieces', 'Glue on the border ends', 'Glue on the border sides']);
-    const [mill, panels, cut, ends] = stages;
+    expect(stages.map((s) => s.title)).toEqual(['Mill the border', 'Glue up the border panels', 'Cut the border pieces', 'Glue the lines to the border pieces', 'Glue on the border ends', 'Glue on the border sides']);
+    const [mill, panels, cut, lined, ends] = stages;
+    // A border of two woods is made up before it goes on: the board is still untouched, and the four pairs lie beside it.
+    expect(lined.size).toEqual(mill.size);
+    expect(lined.beside).toHaveLength(4);
+    expect(lined.summary).toMatch(/^Glue a \S.* line to one long face of each walnut border piece, their ends flush, .*the line on the side that meets the board\.$/);
+    expect(ends.summary).toMatch(/^Glue a border piece, its line against the board, to each end of the board/);
+    // With no line there is nothing to glue first, and no such operation.
+    const bare = { ...d, steps: d.steps.map((s) => (s.type === 'frame' ? { ...s, line: 0 } : s)) };
+    expect(stagesOf(bare, 'frame').map((s) => s.title)).toEqual(['Mill the border', 'Glue up the border panels', 'Cut the border pieces', 'Glue on the border ends', 'Glue on the border sides']);
+    // Mitred, the lines are glued on before the mitres are cut, so each pair is mitred as one piece.
+    const mitred = { ...d, steps: d.steps.map((s) => (s.type === 'frame' ? { ...s, mitre: true } : s)) };
+    const m = stagesOf(mitred, 'frame');
+    expect(m.map((s) => s.title)).toEqual(['Mill the border', 'Glue up the border panels', 'Cut the border pieces', 'Glue the lines to the border pieces', 'Mitre the border pieces', 'Glue on the border ends', 'Glue on the border sides']);
+    expect(m[3].summary).toMatch(/centred along it.*ready to be mitred as one\.$/);
+    expect(m[4].summary).toMatch(/^Cut a 45° mitre on both ends of each border piece, through its line as well,/);
     // The board waits untouched while the pieces are made beside it.
     expect(panels.size).toEqual(mill.size);
     expect(cut.size).toEqual(mill.size);

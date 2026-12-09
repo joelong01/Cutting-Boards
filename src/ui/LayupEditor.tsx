@@ -11,6 +11,8 @@ import { useShow } from './show';
 
 interface Props {
   design: Design;
+  /** The card's number: 1, or the operations it covers when the wood on hand is resawn and planed before the strips are ripped. */
+  number?: string;
   species: Species[];
   onChange: (d: Design) => void;
   /** Tell the user about a change they did not make directly. */
@@ -32,7 +34,7 @@ interface Props {
  * all one size: the thickness of the boards they are ripped from, which sets the size of the
  * blocks, how long they are, and the three woods.
  */
-export function LayupEditor({ design, species, onChange, onNotice, selected, onSelect, warning }: Props) {
+export function LayupEditor({ design, number = '1', species, onChange, onNotice, selected, onSelect, warning }: Props) {
   const layup = layupOf(design);
   const { len: inches, text } = useShow();
   /** Change some of the first step's settings, leaving the rest of the design alone. */
@@ -81,7 +83,7 @@ export function LayupEditor({ design, species, onChange, onNotice, selected, onS
   if (layup.blocks) {
     return (
       <section className={`step first${selected ? ' selected' : ''}`} onClick={onSelect}>
-        <header title={layup.blocks.flat ? 'Show the strips, ripped and ready to glue' : 'Show the three boards, milled'}><em>1</em><strong>{layup.blocks.flat ? 'Rip the strips' : 'Mill the boards'}</strong></header>
+        <header title={layup.blocks.flat ? 'Show the strips, ripped and ready to glue' : 'Show the three boards, milled'}><em>{number}</em><strong>{layup.blocks.flat ? 'Rip the strips' : 'Mill the boards'}</strong></header>
         <div className="row">
           {layup.blocks.flat ? (
             <Len
@@ -149,7 +151,7 @@ export function LayupEditor({ design, species, onChange, onNotice, selected, onS
 
   return (
     <section className={`step first${selected ? ' selected' : ''}`} onClick={onSelect}>
-      <header title="Show the strips, ripped and ready to glue"><em>1</em><strong>Rip the strips</strong></header>
+      <header title="Show the strips, ripped and ready to glue"><em>{number}</em><strong>Rip the strips</strong></header>
       <div className="row">
         <Len
           label="Stock length"

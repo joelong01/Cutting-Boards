@@ -1,5 +1,5 @@
 import {
-  bbox, box, boxCenter, boxSize, clipAxis, rotateY, rotateZ, toOrigin, translate, volume,
+  bbox, box, boxCenter, boxSize, clip, clipAxis, rotateY, rotateZ, toOrigin, translate, volume,
 } from './geometry';
 import { accentStrips, patternPeriod } from './accent';
 import { blockBoards, blockLogs, blockRow, blockSide, blockStrips, boardWidth, post } from './blocks';
@@ -69,6 +69,10 @@ export type Action =
   | { type: 'borderPanels' }
   /** Cross cut those panels into the border's pieces and stand them on end. Nothing to do for a border of single strips. */
   | { type: 'borderCut' }
+  /** Glue each line of a border with a line to its border piece, before the mitres are cut or the pieces go on. Nothing to do for a border of one wood. */
+  | { type: 'borderGlue' }
+  /** Cut a mitre on both ends of each piece of a border with mitred corners; nothing to do for any other border. */
+  | { type: 'borderMitre' }
   /** Glue the border's two end pieces to the panel. */
   | { type: 'borderEnds' }
   /** Glue the border's two side pieces on, covering the ends of the first two. */
@@ -116,6 +120,8 @@ const TITLES: Record<ActionType, string> = {
   millBorder: 'Mill the border',
   borderPanels: 'Glue up the border panels',
   borderCut: 'Cut the border pieces',
+  borderGlue: 'Glue the lines to the border pieces',
+  borderMitre: 'Mitre the border pieces',
   borderEnds: 'Glue on the border ends',
   borderSides: 'Glue on the border sides',
   glue: 'Glue up',
@@ -235,17 +241,17 @@ function buildStrips(strips: StripSpec[], length: number, thickness: number, nam
   });
   const groups = new Map<string, StockLine>();
   /** Count one more piece of this size, starting its stock line if it is the first. */
-  const need = (species: string, thick: number, width: number, use: string, count = 1) => {
-    const key = `${species}|${thick}|${width}|${use}`;
+  const need = (species: string, thick: number, width: number, use: string, count = 1, spacer = false) => {
+    const key = `${species}|${thick}|${width}|${use}|${spacer}`;
     const line = groups.get(key);
     if (line) line.count += count;
-    else groups.set(key, { species, count, thickness: thick, width, length, use });
+    else groups.set(key, { species, count, thickness: thick, width, length, use, ...(spacer ? { spacer: true } : { wood: thick }) });
   };
   const faced = new Map<string, { strip: StripSpec; count: number }>();
   for (const s of strips) {
     const f = s.faces && s.faces.thickness > 0 && 2 * s.faces.thickness < thickness ? s.faces : undefined;
     if (!f) {
-      need(s.species, thickness, s.width, `${which}: runs the length of the panel`);
+      need(s.species, thickness, s.width, `${which}: runs the length of the panel`, 1, !!s.spacer);
       continue;
     }
     need(s.species, thickness - 2 * f.thickness, s.width, `${which}: a plank that gets a face glued to each side`);
@@ -785,6 +791,10 @@ function addStrips(prev: Stage, step: Extract<Step, { type: 'insert' }>, names: 
  * ends of those as well. The frame is drawn as blocks about `block` long. On an end-grain panel
  * the frame is end grain too, so it moves with the board: each side is a slice cross cut from a
  * panel of its own and stood on end. On a face-grain panel each side is one strip, grain along it.
+ *
+ * With `mitre` the four sides all run from corner to corner of the finished board and meet at
+ * 45 degrees, so no end of a piece shows. They are milled square at that length, long point to
+ * long point; cutting the mitres is an operation of its own (`borderMitre`).
  */
 function millBorder(prev: Stage, step: Extract<Step, { type: 'frame' }>, names: Names, grid = 0): Stage {
   const title = TITLES.millBorder;
@@ -792,20 +802,24 @@ function millBorder(prev: Stage, step: Extract<Step, { type: 'frame' }>, names: 
   const [sx, sy, sz] = prev.size;
   const w = step.width, lt = Math.max(0, step.line);
   const end = endGrainUp(prev.slices[0].pieces);
+  const mitre = !!step.mitre;
   const endPieces: Piece[][] = [[], []], sidePieces: Piece[][] = [[], []];
   const x0 = -lt - w, x1 = sx + lt + w;
+  // Where an end piece and its line run from and to across the board: its width, or, mitred, out to the corners.
+  const [e0, e1] = mitre ? [-lt - w, sz + lt + w] : [0, sz];
+  const [l0, l1] = mitre ? [-lt, sz + lt] : [0, sz];
   /** How many blocks make up a side this long, and how long each is. */
   const blocks = (span: number) => {
     const n = end ? Math.max(1, Math.round(span / Math.max(step.block, 0.5))) : 1;
     return { n, each: span / n };
   };
-  const ends = blocks(sz), sides = blocks(x1 - x0);
+  const ends = blocks(e1 - e0), sides = blocks(x1 - x0);
   let shade = 5000;
   [[-lt, -lt - w], [sx, sx + lt]].forEach(([lineAt, frameAt], k) => {
     const pieces = endPieces[k];
-    if (lt) pieces.push(box([lineAt, 0, 0], [lineAt + lt, sy, sz], step.lineSpecies, [0, 0, 1], tone(shade++)));
+    if (lt) pieces.push(box([lineAt, 0, l0], [lineAt + lt, sy, l1], step.lineSpecies, [0, 0, 1], tone(shade++)));
     for (let i = 0; i < ends.n; i++) {
-      pieces.push(box([frameAt, 0, i * ends.each], [frameAt + w, sy, (i + 1) * ends.each], step.species, end ? [0, 1, 0] : [0, 0, 1], tone(shade++)));
+      pieces.push(box([frameAt, 0, e0 + i * ends.each], [frameAt + w, sy, e0 + (i + 1) * ends.each], step.species, end ? [0, 1, 0] : [0, 0, 1], tone(shade++)));
     }
   });
   [[-lt, -lt - w], [sz, sz + lt]].forEach(([lineAt, frameAt], k) => {
@@ -815,8 +829,20 @@ function millBorder(prev: Stage, step: Extract<Step, { type: 'frame' }>, names: 
       pieces.push(box([x0 + i * sides.each, 0, frameAt], [x0 + (i + 1) * sides.each, sy, frameAt + w], step.species, end ? [0, 1, 0] : [1, 0, 0], tone(shade++)));
     }
   });
+  // Mitred, each piece keeps only what is nearer its own edge of the board than either edge beside it: a cut at 45 degrees from each corner.
+  const square = [...endPieces, ...sidePieces].map((pieces) => ({ pieces: [...pieces] }));
+  if (mitre) {
+    const [zA, zB] = [-lt - w, sz + lt + w];
+    /** The pieces cut by planes, each given as its normal and the most a point may measure along it. */
+    const cut = (pieces: Piece[], planes: [Vec3, number][]) =>
+      pieces.flatMap((p) => { const left = planes.reduce<Piece | null>((q, [n, d]) => q && clip(q, n, d), p); return left ? [left] : []; });
+    endPieces[0] = cut(endPieces[0], [[[1, 0, -1], x0 - zA], [[1, 0, 1], x0 + zB]]);
+    endPieces[1] = cut(endPieces[1], [[[-1, 0, -1], -x1 - zA], [[-1, 0, 1], zB - x1]]);
+    sidePieces[0] = cut(sidePieces[0], [[[-1, 0, 1], zA - x0], [[1, 0, 1], x1 + zA]]);
+    sidePieces[1] = cut(sidePieces[1], [[[-1, 0, -1], -x0 - zB], [[1, 0, -1], x1 - zB]]);
+  }
   const stock: StockLine[] = [];
-  const long = x1 - x0;
+  const long = x1 - x0, across = e1 - e0;
   // The border has to fit the board, whose size rarely lands on the rounding step. So its stock
   // is milled to the next step up, a little over, and trimmed to fit: rounded to the nearest, it
   // could come up short.
@@ -842,34 +868,48 @@ function millBorder(prev: Stage, step: Extract<Step, { type: 'frame' }>, names: 
     making = {
       panels: [{ pieces: forEnds }, { pieces: forSides }],
       panelsText: over(ends.each) || over(sides.each)
-        ? `Glue the strips edge to edge into two panels, which come out a little wide, and trim them to width: ${inches(sz)} for the ends, and ${inches(long)} for the sides.`
-        : `Glue the strips edge to edge into two panels: one ${inches(sz)} wide for the ends, and one ${inches(long)} wide for the sides.`,
+        ? `Glue the strips edge to edge into two panels, which come out a little wide, and trim them to width: ${inches(across)} for the ends, and ${inches(long)} for the sides.`
+        : `Glue the strips edge to edge into two panels: one ${inches(across)} wide for the ends, and one ${inches(long)} wide for the sides.`,
       pieces: [],
       piecesText: `Cross cut two slices ${inches(sy)} wide from each panel (kerf ${inches(PANEL_KERF)}) and stand them end grain up: those are the two end pieces and the two side pieces.`,
     };
   } else {
-    stock.push({ species: step.species, count: 2, thickness: sy, width: w, length: up(sz), use: 'Border: the two end pieces' });
+    stock.push({ species: step.species, count: 2, thickness: sy, width: w, length: up(across), use: 'Border: the two end pieces' });
     stock.push({ species: step.species, count: 2, thickness: sy, width: w, length: up(long), use: 'Border: the two side pieces' });
-    how = `Mill four ${names(step.species)} border pieces ${inches(sy)} thick and ${inches(w)} wide: two ${inches(up(sz))} long for the ends and two ${inches(up(long))} long for the sides`
-      + `${over(sz) || over(long) ? ', a little over, to be trimmed flush' : ''}. `;
+    how = `Mill four ${names(step.species)} border pieces ${inches(sy)} thick and ${inches(w)} wide: two ${inches(up(across))} long for the ends and two ${inches(up(long))} long for the sides`
+      + `${over(across) || over(long) ? `, a little over, to be ${mitre ? 'cut to length by the mitres' : 'trimmed flush'}` : ''}. `;
   }
   if (lt) {
-    stock.push({ species: step.lineSpecies, count: 2, thickness: lt, width: sy, length: sz, use: 'Border: the line at each end' });
-    stock.push({ species: step.lineSpecies, count: 2, thickness: lt, width: sy, length: long, use: 'Border: the line along each side' });
-    how += `Mill four ${names(step.lineSpecies)} lines ${inches(lt)} × ${inches(sy)}: two ${inches(sz)} long and two ${inches(long)} long. `;
+    stock.push({ species: step.lineSpecies, count: 2, thickness: lt, width: sy, length: l1 - l0, use: 'Border: the line at each end' });
+    // Mitred, a line is as long as the inside edge of its border piece: shorter than the piece by the border's width at each end.
+    const sideLine = mitre ? long - 2 * w : long;
+    stock.push({ species: step.lineSpecies, count: 2, thickness: lt, width: sy, length: sideLine, use: 'Border: the line along each side' });
+    how += `Mill four ${names(step.lineSpecies)} lines ${inches(lt)} × ${inches(sy)}: two ${inches(l1 - l0)} long and two ${inches(sideLine)} long. `;
   }
-  const each = lt ? 'a line and then a border piece' : 'a border piece';
+  const each = lt ? 'a border piece, its line against the board,' : 'a border piece';
   // The board is not touched yet: the pieces lie beside it, the ends and then the sides. For an
   // end-grain border what lies there first is the strips those pieces will be made from.
+  // Mitred, they lie there square at the ends until the mitres are cut.
   const finished = [...endPieces, ...sidePieces].map((pieces) => ({ pieces }));
+  const mitres = `Cut a 45° mitre on both ends of each border piece${lt ? ', through its line as well' : ''}, the two cuts leaning in towards the board: `
+    + `the outer edge of each end piece stays ${inches(across)} long and of each side piece ${inches(long)}, corner to corner of the finished board. Cut a hair long and creep up on the fit.`;
+  // A border of two woods is made up before it goes near the board: each line is glued to the face of its border piece that will meet the board.
+  const lines = `Glue a ${names(step.lineSpecies)} line to one long face of each ${names(step.species)} border piece, ${mitre ? 'centred along it' : 'their ends flush'}, and clamp them flat so the pair stays straight. `
+    + `That makes four pieces ${inches(w + lt)} wide, the line on the side that meets the board${mitre ? ', ready to be mitred as one' : ''}.`;
   return stage('panel', [{ pieces: prev.slices[0].pieces }], title, how.trim(), {
     stock,
-    beside: strips ?? finished,
+    beside: strips ?? (mitre ? square : finished),
     frame: {
-      ...(making ? { making: { ...making, pieces: finished } } : {}),
+      ...(making ? { making: { ...making, pieces: mitre ? square : finished } } : {}),
+      ...(lt ? { lined: { pieces: mitre ? square : finished, text: lines } } : {}),
+      ...(mitre ? { mitre: { pieces: finished, text: mitres } } : {}),
       ends: endPieces.flat(), sides: sidePieces.flat(),
-      endsText: `Glue ${each} to each end of the board, flush with its long edges. Leave the border a hair proud of both faces.`,
-      sidesText: `Glue ${each} along each long edge of the board, covering the ends of the two end pieces. Leave the border a hair proud of both faces.`,
+      endsText: mitre
+        ? `Glue ${each} to each end of the board, its mitres running out to the corners. Leave the border a hair proud of both faces.`
+        : `Glue ${each} to each end of the board, flush with its long edges. Leave the border a hair proud of both faces.`,
+      sidesText: mitre
+        ? `Glue ${each} along each long edge of the board, closing the mitres at the four corners with glue in each. Leave the border a hair proud of both faces.`
+        : `Glue ${each} along each long edge of the board, covering the ends of the two end pieces. Leave the border a hair proud of both faces.`,
     },
   });
 }
@@ -892,10 +932,32 @@ function borderCut(prev: Stage): Stage {
   return stage('panel', [{ pieces: prev.slices[0].pieces }], TITLES.borderCut, making.piecesText, { beside: making.pieces, frame: { ...prev.frame!, making: undefined } });
 }
 
+/**
+ * Glue each line of a border to its border piece, so that the two are mitred and glued on as one
+ * piece. The pieces lie beside the board as before, now in pairs. Nothing to do for a border of
+ * one wood: the stage is returned as it is, which adds no stage.
+ */
+function borderGlue(prev: Stage): Stage {
+  const lined = prev.frame?.lined;
+  if (!lined || prev.frame?.making) return prev;
+  return stage('panel', [{ pieces: prev.slices[0].pieces }], TITLES.borderGlue, lined.text, { beside: lined.pieces, frame: { ...prev.frame!, lined: undefined } });
+}
+
+/**
+ * Cut the mitres of a border with mitred corners: its pieces, milled or cut square, now lie
+ * beside the board with a 45 degree cut at each end. Nothing to do for a border whose sides
+ * cover its ends: the stage is returned as it is, which adds no stage.
+ */
+function borderMitre(prev: Stage): Stage {
+  const mitre = prev.frame?.mitre;
+  if (!mitre || prev.frame?.making || prev.frame?.lined) return prev;
+  return stage('panel', [{ pieces: prev.slices[0].pieces }], TITLES.borderMitre, mitre.text, { beside: mitre.pieces, frame: { ...prev.frame!, mitre: undefined } });
+}
+
 /** Glue the two end pieces of a border to the panel they were milled for. The side pieces wait, moved with the panel. */
 function borderEnds(prev: Stage): Stage {
   const title = TITLES.borderEnds;
-  if (prev.kind !== 'panel' || !prev.frame?.ends.length || prev.frame.making) return failed(prev, title, 'The border pieces are made first.');
+  if (prev.kind !== 'panel' || !prev.frame?.ends.length || prev.frame.making || prev.frame.lined || prev.frame.mitre) return failed(prev, title, 'The border pieces are made first.');
   const pieces = [...prev.slices[0].pieces, ...prev.frame.ends];
   // Back to the origin, and the sides with it, so they still line up.
   const min = bbox(pieces).min;
@@ -1230,6 +1292,8 @@ export const ACTIONS: { [K in ActionType]: Apply<K> } = {
   millBorder: (prev, a, names) => millBorder(prev, a.spec, names, a.grid),
   borderPanels,
   borderCut,
+  borderGlue,
+  borderMitre,
   borderEnds,
   borderSides,
   glue,

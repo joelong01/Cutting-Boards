@@ -1,5 +1,7 @@
 import { currentBlocks } from './blocksFlat';
-import type { Design } from './types';
+import { Defaults } from './defaults';
+import { newId } from './ids';
+import type { Design, RoughBoard, Stock } from './types';
 
 /** What the desktop shell exposes (electron/preload.cts). Absent when run in a plain browser. */
 interface BoardsApi {
@@ -24,9 +26,45 @@ const CURRENT_KEY = 'cutting-boards.current.v1';
 
 export const desktop: BoardsApi | undefined = typeof window !== 'undefined' ? window.boards : undefined;
 
+/** A number from a file when it is one, finite and more than nothing; otherwise `or`. */
+const positive = (v: unknown, or: number): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : or);
+
+/** The most a file may say of the wood on hand: a board 24 inches thick, 10 feet wide and 40 feet long, and a saw that cuts 12 inches deep. */
+const MOST = { thickness: 24, width: 120, length: 480, deepestCut: 12 };
+
+/**
+ * The wood on hand as a file gives it, with only what can be used kept: rows that name a wood
+ * and have a real thickness, width and length, no bigger than any board is (`MOST`: a file that
+ * says a board is a mile wide would be sawn into millions of pieces), and at least one board, a
+ * whole count of up to 999; a use the app knows; and the saw's deepest cut and the number of
+ * boards set to the usual when they are missing or are not sizes. Undefined when no row is left,
+ * which makes the board one started from a size.
+ */
+export function validStock(raw: unknown): Stock | undefined {
+  const st = raw as Partial<Stock> | null;
+  if (!st || typeof st !== 'object' || !Array.isArray(st.boards)) return undefined;
+  const boards: RoughBoard[] = [];
+  for (const b of st.boards as unknown[]) {
+    const row = b as Partial<RoughBoard> | null;
+    if (!row || typeof row !== 'object' || typeof row.species !== 'string') continue;
+    const [thickness, width, length] = [row.thickness, row.width, row.length].map((v) => positive(v, 0));
+    const count = Math.min(999, Math.floor(positive(row.count, 0)));
+    if (!thickness || !width || !length || count < 1 || thickness > MOST.thickness || width > MOST.width || length > MOST.length) continue;
+    const use = row.use === 'main' || row.use === 'accent' || row.use === 'out' || row.use === 'auto' ? row.use : undefined;
+    boards.push({
+      id: typeof row.id === 'string' && row.id ? row.id : newId(), species: row.species, thickness, width, length,
+      count, ...(use ? { use } : {}),
+    });
+  }
+  if (!boards.length) return undefined;
+  return { boards, deepestCut: Math.min(MOST.deepestCut, positive(st.deepestCut, Defaults.DeepestCut)), copies: Math.max(1, Math.min(99, Math.floor(positive(st.copies, 1)))) };
+}
+
 /**
  * Throws with a readable message when the object is not a design this version can open. Designs
  * saved before ripping the strips was a step (version 1) are not converted: they are refused.
+ * Wood on hand that is damaged is mended or dropped (`validStock`), not refused. A chess board
+ * saved before designs kept their counts (`Design.counts`) is given eight by eight.
  */
 export function validateDesign(raw: unknown): Design {
   const d = raw as Partial<Design> | null;
@@ -37,6 +75,11 @@ export function validateDesign(raw: unknown): Design {
   if (!first || first.type !== 'strips' || !Array.isArray(first.strips)) {
     throw new Error('The design is missing its first step, the strips.');
   }
+  const stock = validStock(d.stock);
+  // A chess board saved before its counts were kept has as many squares each way as it has strips: eight, unless its repeat was changed.
+  const whole = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 200;
+  const counts = d.counts && whole(d.counts.repeat) && whole(d.counts.slices) ? { repeat: d.counts.repeat, slices: d.counts.slices }
+    : d.style === 'chess board' && whole(first.repeat) ? { repeat: first.repeat, slices: 2 * first.repeat } : undefined;
   // A 3D board from before its recipes were split into single operations is brought up to date.
   return currentBlocks({
     version: 2,
@@ -45,9 +88,11 @@ export function validateDesign(raw: unknown): Design {
     autoName: typeof d.autoName === 'boolean' ? d.autoName : undefined,
     target: d.target ?? { length: 16, width: 12, thickness: 1.25 },
     autoFit: d.autoFit !== false,
+    ...(counts ? { counts } : {}),
     allowance: d.allowance,
     dimensions: d.dimensions,
     finish: d.finish,
+    ...(stock ? { stock } : {}),
     steps: d.steps!,
     customSpecies: Array.isArray(d.customSpecies) ? d.customSpecies : [],
   });

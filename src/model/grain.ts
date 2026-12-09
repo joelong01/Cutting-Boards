@@ -1,7 +1,7 @@
 import { isBlocks } from './blocks';
 import { turnedBlocks } from './blocksFlat';
 import { OPENING_STEPS, layupOf, unfitted, withLayup } from './design';
-import { fitThickness, fitToTarget } from './fit';
+import { fitThickness, fitToTarget, withCounts } from './fit';
 import { newId } from './ids';
 import type { Design, Step } from './types';
 
@@ -17,6 +17,23 @@ export function grainOf(design: Design): Grain {
 const flatOff = (s: Step) => (s.type === 'flatten' ? s.top + s.bottom : 0);
 
 /**
+ * For a board that does not hold a target size, the length of stock that gives as many slices
+ * `width` wide as its first cross cut, the step at `cutAt`, gives now: the stock is as long as
+ * its slices, the kerfs between them and what is trimmed off its ends, so it changes by the
+ * change in a slice's width for each slice. Nothing for a board that is fitted to its size, whose
+ * fit works the length out afresh.
+ */
+function sameSlices(design: Design, cutAt: number, width: number): { length?: number } {
+  const cut = design.steps[cutAt];
+  if (design.autoFit !== false || cut?.type !== 'crosscut') return {};
+  const length = layupOf(design).length;
+  const trimmed = design.steps.slice(0, cutAt).reduce((t, s) => t + (s.type === 'trim' && !s.auto ? s.x0 + s.x1 : 0), 0);
+  const kerf = design.dimensions?.kerf ?? cut.kerf;
+  const slices = Math.floor((length - trimmed + kerf + 1e-9) / (cut.width + kerf));
+  return slices > 0 ? { length: length + slices * (width - cut.width) } : {};
+}
+
+/**
  * The same pattern built the other way up, or null when this recipe cannot be turned round.
  *
  * The pattern comes from the strips, the cuts, the flips and the offsets; the grain comes only
@@ -28,6 +45,11 @@ const flatOff = (s: Step) => (s.type === 'flatten' ? s.top + s.bottom : 0);
  * - **Edge to end**: a turn goes in after the first cross cut, with the same swap. A recipe with
  *   no cross cut (stripes, a bordered board) gets one, with a turn and a glue-up, after the
  *   panel is first trued: cut it into slices as wide as the stock is thick and stand them up.
+ *
+ * A board that does not hold a target size (a chess board, whose eight squares each way are its
+ * pattern) keeps its number of slices: its stock is made longer or shorter by what the slices
+ * gained or lost in width (`sameSlices`). Otherwise eight slices as wide as the board is thick
+ * would be cut again as eleven the width of a square.
  *
  * Either way the sizes are only a starting point: fit the result to its target, and its thickness
  * with `fitThickness`, before using it. Returns null for recipes this does not understand: ones
@@ -56,7 +78,7 @@ export function convertGrain(asFitted: Design, to: Grain): Design | null {
     return withLayup({
       ...design,
       steps: steps.filter((s) => s.type !== 'turn').map((s) => (s === cut ? { ...cut, width } : s)),
-    }, { thickness: stock });
+    }, { thickness: stock, ...sameSlices(design, cutAt, width) });
   }
 
   const turn: Step = { id: newId(), type: 'turn', sel: { mode: 'all' } };
@@ -66,7 +88,7 @@ export function convertGrain(asFitted: Design, to: Grain): Design | null {
     return withLayup({
       ...design,
       steps: [...steps.slice(0, cutAt), { ...cut, width }, turn, ...steps.slice(cutAt + 1)],
-    }, { thickness: stock });
+    }, { thickness: stock, ...sameSlices(design, cutAt, width) });
   }
   // No cross cut: true the panel as it was, then cut it up, stand the slices on end and glue
   // them back together before anything else (a border, say) goes on.
@@ -88,5 +110,5 @@ export function withGrain(design: Design, grain: Grain): Design | null {
   if (grainOf(design) === grain) return design;
   const turned = convertGrain(design, grain);
   if (!turned) return null;
-  return fitThickness(design.autoFit === false ? turned : fitToTarget(turned));
+  return withCounts(fitThickness(design.autoFit === false ? turned : fitToTarget(turned)));
 }

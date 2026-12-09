@@ -18,13 +18,13 @@ const ON_THE_CARD: Record<Step['type'], string[]> = {
   rip: ['width', 'kerf', 'tilt'],
   turn: ['sel'],
   flip: ['sel', 'how'],
-  shift: ['sel', 'amount'],
+  shift: ['sel', 'amount', 'half'],
   insert: ['species', 'thickness', 'every', 'more', 'ends', 'pattern', 'offset', 'stagger'],
   glue: [],
   trim: ['auto', 'x0', 'x1', 'z0', 'z1'],
   flatten: ['top', 'bottom'],
   rotate: [],
-  frame: ['species', 'width', 'lineSpecies', 'line', 'block'],
+  frame: ['species', 'width', 'lineSpecies', 'line', 'block', 'mitre'],
   panel: ['strips', 'thickness', 'extra', 'repeat', 'length'],
   combine: [],
 };
@@ -92,8 +92,8 @@ describe('a custom board: start from the first two tiles and add the rest', () =
     const beyond: string[] = [];
     for (const [label, sample] of samples) {
       sample.steps.forEach((step, i) => {
-        // `scale` and `along` are worked out by the fit, and `blocks` from the steps: none is typed.
-        const known = [...ON_THE_CARD[step.type], 'id', 'type', 'note', 'scale', 'along', 'blocks'];
+        // `scale`, `along` and a border's `give` are worked out by the fit, and `blocks` from the steps: none is typed.
+        const known = [...ON_THE_CARD[step.type], 'id', 'type', 'note', 'scale', 'along', 'blocks', 'give'];
         for (const key of Object.keys(step)) if (!known.includes(key) && (step as Record<string, unknown>)[key] !== undefined) beyond.push(`${label}, step ${i + 1} (${step.type}): ${key}`);
         if (step.type === 'strips') {
           for (const s of step.strips) for (const key of Object.keys(s)) if (![...ON_A_STRIP, 'id'].includes(key)) beyond.push(`${label}, a strip: ${key}`);

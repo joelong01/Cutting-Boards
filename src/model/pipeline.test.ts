@@ -671,7 +671,8 @@ describe('designs name themselves from their woods', () => {
       'edge-grain-stripes': 'Hard maple, cherry and black walnut stripes',
       'edge-grain-border': 'Hard maple and purpleheart stripes with a border',
       'maple-purpleheart': 'Hard maple and purpleheart grid',
-      checkerboard: 'Black walnut and hard maple checkerboard',
+      'brick-grid': 'Hard maple and purpleheart bordered brick',
+      checkerboard: 'Black walnut and hard maple checkered squares',
       brick: 'Hard maple brick',
       'basket-weave': 'Black walnut, hard maple and cherry basket weave',
       chevron: 'Four-wood chevron',
@@ -713,6 +714,16 @@ describe('designs name themselves from their woods', () => {
   it('nothing changes when the name is already right', () => {
     const d = PRESETS[0].make();
     expect(withAutoName(d, BUILTIN_SPECIES)).toBe(d);
+  });
+
+  it('a board saved as a "checkerboard", which is a board for a game, is named for what it is: checkered squares; a name the user typed is kept', () => {
+    const saved: Design = { ...preset('checkerboard'), style: 'checkerboard', name: 'Black walnut and hard maple checkerboard', autoName: true };
+    const opened = withAutoName(saved, BUILTIN_SPECIES);
+    expect([opened.name, opened.style]).toEqual(['Black walnut and hard maple checkered squares', 'checkered squares']);
+    // The starter's name from before designs named themselves is recognised too.
+    expect(autoName({ ...saved, style: undefined, name: 'Walnut and maple checkerboard' }, BUILTIN_SPECIES)).toBe('Black walnut and hard maple checkered squares');
+    const typed: Design = { ...saved, name: 'My checkerboard', autoName: false };
+    expect(withAutoName(typed, BUILTIN_SPECIES)).toBe(typed);
   });
 });
 

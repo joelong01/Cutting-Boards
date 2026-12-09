@@ -125,8 +125,11 @@ the live files against the build by hash. See `readme.md` for what it needs.
 - **A change that lands on `main` is released by the workflow** (`.github/workflows/release.yml`):
   it works out the new version, runs the unit tests, builds the installer, tags the commit
   `v<version>`, uploads the site and verifies it by hash, and publishes the installer as a
-  release. The version is the tag: nothing is committed to `main`, and `package.json` is not
-  bumped, in a pull request or anywhere else. Do not also deploy by hand.
+  release. The version is the tag: nothing is committed to `main` by the workflow, which works
+  the number out from the last tag and not from `package.json`. A pull request sets
+  `package.json` to the version its merge will release (the last tag moved on by the kind of
+  its subject), so the file and a build from source say the same as the release; it is not
+  bumped anywhere else. Do not also deploy by hand.
 - **The workflow does not run the window checks**: GitHub's machines have no desktop to run them
   on. Run `npm run check` and read its result before opening a pull request; nothing after
   that will catch a broken window.

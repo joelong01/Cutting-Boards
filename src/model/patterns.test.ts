@@ -1,6 +1,8 @@
 import { Defaults } from './defaults';
 import { describe, expect, it } from 'vitest';
+import { layupOf, unfitted, withLayup } from './design';
 import { NO_FINISH } from './finish';
+import { fitThickness, fitToTarget } from './fit';
 import { withGrain } from './grain';
 import { run } from './pipeline';
 import { catalog } from './presets';
@@ -149,6 +151,71 @@ describe('every design has the pattern it is named for', () => {
         at += r.len;
       }
     }
+  });
+
+  it('bordered brick: a line runs unbroken between every two rows, and the lines between bricks fall on the middle of the bricks in the next row', () => {
+    const t = topOf(designs['brick-grid']);
+    // Across the rows, away from any line between bricks, it is brick, line, brick, line: every row the same height.
+    const col = [0.5, 0.9, 1.3].map((z) => runs(t.at, 'x', t.width / 2 + z, 0.02, t.length - 0.02)).find((r) => r.filter((x) => x.wood === 'purpleheart').every((x) => x.len < 0.5))!;
+    expect(new Set(col.map((r) => r.wood))).toEqual(new Set(['maple', 'purpleheart']));
+    const heights = col.slice(1, -1).filter((r) => r.wood === 'maple').map((r) => r.len);
+    expect(heights.length).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.03);
+    // Each line between rows is the accent wood from edge to edge; each row is bricks with a line between them.
+    const rows: number[][] = [];
+    let x = 0.02;
+    for (const r of col) {
+      const along = runs(t.at, 'z', x + r.len / 2, 0.02, t.width - 0.02);
+      if (r.wood === 'purpleheart') expect(along.map((a) => a.wood)).toEqual(['purpleheart']);
+      else {
+        // Where this row's lines between bricks are.
+        const lines: number[] = [];
+        let z = 0.02;
+        for (const a of along) {
+          if (a.wood === 'purpleheart') lines.push(z + a.len / 2);
+          z += a.len;
+        }
+        rows.push(lines);
+      }
+      x += r.len;
+    }
+    expect(rows.every((lines) => lines.length >= 3)).toBe(true);
+    const period = rows[0][1] - rows[0][0];
+    expect(period).toBeGreaterThan(1.2);
+    for (let r = 1; r < rows.length; r++) {
+      for (const z of rows[r]) {
+        const nearest = Math.min(...rows[r - 1].map((other) => Math.abs(other - z)));
+        expect(nearest, `row ${r + 1}, line at ${z.toFixed(2)}`).toBeCloseTo(period / 2, 1);
+      }
+    }
+  });
+
+  it('bordered brick stays brickwork when a brick or a line is made a different width, at any size and with or without rounding: the slide follows the strips', () => {
+    /** How far the second row is slid past the first where the rows are offset, as a part of one brick and its line. */
+    const slid = (d: Design) => {
+      const offset = run(d, (id) => id).find((st) => st.title === 'Offset')!;
+      const lines = (row: number) => offset.slices[row].pieces.filter((p) => p.species === 'purpleheart').map((p) => Math.min(...p.faces.flat().map((v) => v[2]))).sort((a, b) => a - b);
+      const period = lines(0)[1] - lines(0)[0];
+      return { part: (((lines(1)[0] - lines(0)[0]) / period) % 1 + 1) % 1, period };
+    };
+    const base = designs['brick-grid'];
+    const [brick, line] = layupOf(base).strips;
+    for (const [bw, lw] of [[2, 0.125], [3, 0.125], [1.5, 0.125], [2, 0.375], [2.5, 0.25]]) {
+      for (const [length, width] of [[16, 12], [20, 16]]) {
+        const edited = withLayup(unfitted(base), { strips: [{ ...brick, width: bw }, { ...line, width: lw }] });
+        const sized = { ...edited, target: { length, width, thickness: 1.5 } };
+        // With no rounding the slide is half a brick and half a line exactly; the line does not scale with the fit, so a fixed proportion would be off.
+        const exact = slid(fitThickness(fitToTarget({ ...sized, dimensions: { ...sized.dimensions!, rounding: 0 } })));
+        expect(exact.part, `${bw} and ${lw} at ${length} x ${width}, exact`).toBeCloseTo(0.5, 6);
+        // Rounded to sixteenths it is within half a step of it.
+        const rounded = slid(fitThickness(fitToTarget(sized)));
+        expect(Math.abs(rounded.part - 0.5) * rounded.period, `${bw} and ${lw} at ${length} x ${width}`).toBeLessThanOrEqual(1 / 32 + 1e-9);
+      }
+    }
+    // Unmarked, the slide is the size typed.
+    const typed = { ...base, steps: base.steps.map((st) => (st.type === 'shift' ? { ...st, half: false, amount: 0.25 } : st)) };
+    const t = slid({ ...unfitted(typed), autoFit: false, dimensions: { ...typed.dimensions!, rounding: 0 } });
+    expect(t.part * t.period).toBeCloseTo(0.25, 6);
   });
 
   it('chevron: every stripe carries on across the glue line into the next slice, leaning the other way', () => {

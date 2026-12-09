@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildCutList } from './model/cutlist';
-import { fitToTarget, withAutoFit } from './model/fit';
+import { boardFrom, lumberFor, lumberSizes } from './model/buylist';
+import { DEFAULT_ALLOWANCE, buildCutList } from './model/cutlist';
+import { breakdownOf, withPrep } from './model/stock';
+import { fitToTarget, withAutoFit, withCounts } from './model/fit';
 import { convertGrain, grainOf, withGrain, type Grain } from './model/grain';
 import { withAutoName } from './model/naming';
 import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, withLayup, woodSetsThickness } from './model/design';
@@ -10,7 +12,7 @@ import { allSpecies, speciesById } from './model/species';
 import {
   desktop, download, exportDesign, fileSafe, library as store, loadCurrent, saveCurrent, validateDesign, type LibraryEntry,
 } from './model/storage';
-import type { Design, Dimensions, Notation, Selector, Stage, Step } from './model/types';
+import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } from './model/types';
 import { About } from './ui/About';
 import { BoardWizard } from './ui/BoardWizard';
 import { CutListPanel } from './ui/CutListPanel';
@@ -33,7 +35,7 @@ const params = new URLSearchParams(location.search);
 const held = (d: Design): Design => {
   // One saved with some settings but not the newer ones gets those at their usual values.
   const set = { ...d, dimensions: { ...DEFAULT_DIMENSIONS, ...d.dimensions } };
-  return withAutoName(set.autoFit === false ? set : fitToTarget(set), allSpecies(set));
+  return withAutoName(set.autoFit === false ? withCounts(set) : fitToTarget(set), allSpecies(set));
 };
 
 function initialDesign(): Design {
@@ -107,10 +109,17 @@ export function App() {
     ? { past: [...h.past, h.now], now: h.future[0], future: h.future.slice(1) } : h)), []);
 
   const species = useMemo(() => allSpecies(design), [design.customSpecies]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stages = useMemo(
+  const recipe = useMemo(
     () => run(design, (id) => speciesById(species, id).name),
     // The dimensions are in the list because the board is built from the rounded sizes and flags strips under the minimum.
     [design.steps, design.finish, design.dimensions, species], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  // How the wood a board was started from is sawn into what its recipe asks for now: null for a board started from a size.
+  const breakdown = useMemo(() => breakdownOf(design, recipe), [recipe, design.allowance, design.stock]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What is drawn and written out: the recipe, with resawing and planing the wood on hand to thickness put first where a board needs them.
+  const stages = useMemo(
+    () => withPrep(design, recipe, breakdown, (id) => speciesById(species, id).name),
+    [recipe, breakdown, species], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const cutList = useMemo(() => buildCutList(stages, design), [stages, design.allowance]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -398,6 +407,19 @@ export function App() {
   // And how much thicker, on a board whose wood sets its thickness: there the flattenings take only
   // their allowances, and the rest is the person's to take off.
   const thicker = !errors && woodSetsThickness(design) && -short > Math.max(dims.rounding / 2, 1 / 64) + 1e-6 ? -short : 0;
+  // The lumber a board lying flat starts from, and what the next thinner lumber would make: not for wood already on hand.
+  const sizes = lumberSizes(dims, (design.allowance ?? DEFAULT_ALLOWANCE).thickness);
+  // Whether the wood's thickness is the board's, less the flattening: then each lumber has a thickest board it makes.
+  const flat = !errors && woodSetsThickness(design);
+  const lumber = flat && !design.stock ? lumberFor(layupOf(design).thickness, final.size[1], sizes, dims.rounding) : null;
+  /** The thickest board a lumber makes with this board's flattenings. */
+  const most = (l: LumberSize) => boardFrom(l.milled, layupOf(design).thickness, final.size[1], dims.rounding);
+  /** Change one thickness of lumber in the Starting wood tile: whether it is bought, or what it mills to. */
+  const setLumber = (quarters: number, patch: Partial<LumberSize>) => {
+    // Only the rows that have been set are kept, so the rest go on following the allowance for planing.
+    const row = { ...sizes.find((l) => l.quarters === quarters)!, ...patch };
+    setDims({ lumber: [...(dims.lumber ?? []).filter((l) => l.quarters !== quarters), row].sort((a, b) => a.quarters - b.quarters) });
+  };
   const offers = catalog(design.target);
   const offer = offerOf(design);
 
@@ -421,7 +443,7 @@ export function App() {
                   setMenu(null);
                   setWizard(true);
                 }}
-              ><strong>Board wizard…</strong><small>Choose a size, then pick from the designs.</small></button>
+              ><strong>Board wizard…</strong><small>Choose a size, or list the wood you have, then pick from the designs.</small></button>
               <hr />
               <button onClick={() => load(customDesign(design.target))}>
                 <strong>Custom</strong><small>Start with the strips and their glue-up, and build the rest by adding steps.</small>
@@ -595,7 +617,10 @@ export function App() {
                     if (!pick) return;
                     setDesign({ ...pick.make(), dimensions: design.dimensions });
                     setSelected(9999);
-                    setMessage(`Now ${pick.label}. Ctrl+Z brings the old board back.`);
+                    // Another design is not cut from the wood this one was started from: it is a board to buy wood for.
+                    setMessage(design.stock
+                      ? `Now ${pick.label}, as a board to buy wood for: it is no longer worked out from the wood you have. Ctrl+Z brings the old board back.`
+                      : `Now ${pick.label}. Ctrl+Z brings the old board back.`);
                   }}
                 >
                   {!offer && <option value="">Your own design</option>}
@@ -631,6 +656,32 @@ export function App() {
                   );
                 })}
               </div>
+            </section>
+            <section className="card lumber" title="The rough lumber you buy and what it comes to once you have jointed and planed it. The buy list asks only for what is ticked.">
+              <h3>Starting wood</h3>
+              <table className="lumber-sizes">
+                <thead><tr><th>Lumber</th><th>Mills to</th>{flat && <th>Board up to</th>}</tr></thead>
+                <tbody>
+                  {sizes.map((l) => (
+                    <tr key={l.quarters} className={l.use ? '' : 'off'}>
+                      <td>
+                        <label className="check">
+                          <input type="checkbox" aria-label={`Buy ${l.quarters}/4`} checked={l.use} onChange={(e) => setLumber(l.quarters, { use: e.target.checked })} />
+                          {l.quarters}/4
+                        </label>
+                      </td>
+                      <td><Len onLeave name={`${l.quarters}/4 mills to`} value={l.milled} min={0.125} disabled={!l.use} onChange={(milled) => setLumber(l.quarters, { milled })} /></td>
+                      {/* The thickest board this lumber makes: its milled thickness less what this board's flattenings allow for. */}
+                      {flat && <td className="most">{l.use ? (most(l) > 0 ? inches(most(l)) : 'none') : ''}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <small className="hint">
+                {flat
+                  ? 'Tick the lumber you buy and say what each mills to in your shop. "Board up to" is the thickest this board can finish from it.'
+                  : 'Tick the lumber you buy and say what each mills to in your shop. On an end-grain board the thickness is the width of the cross cut, so no lumber limits it.'}
+              </small>
             </section>
             <section className="card target" onClick={() => setSelected(stages.length - 1)} title="Shows the finished board">
               <h3>Dimensions</h3>
@@ -690,7 +741,7 @@ export function App() {
                   min={0.125}
                   title={grainOf(design) === 'end'
                     ? 'How thick you want the finished board. On an end-grain board this is how wide the slices are cut, less the flattening.'
-                    : 'How thick you want the finished board. It is made from wood of the starting thickness, and each flattening allows for one rounding step off it. The instructions say where that leaves the board against this thickness.'}
+                    : 'How thick you want the finished board. Typing it sets the Starting thickness to the wood that finishes there, each flattening allowing for one rounding step, and the buy list follows. A board started from the wood you have keeps its wood.'}
                   onChange={(thickness) => setDesign({ ...design, target: { ...design.target, thickness } })}
                 />
                 <Len
@@ -699,7 +750,7 @@ export function App() {
                   min={0.125}
                   title={grainOf(design) === 'end'
                     ? 'How thick your wood is when it goes into the first glue-up. On an end-grain board the slices are stood on end, so this becomes the length of each block, not the thickness of the board.'
-                    : 'How thick your wood is when it goes into the first glue-up. The board finishes thinner by what the flattening takes off. This is the wood you have: the app does not change it.'}
+                    : 'How thick your wood is when it goes into the first glue-up. The board finishes thinner by what the flattening takes off. It follows the Desired thickness when you type that; type it here and it is kept as the wood you have.'}
                   onChange={(thickness) => setDesign(withLayup(design, { thickness }))}
                 />
               </div>
@@ -721,22 +772,54 @@ export function App() {
                   Finishes at {inches(Math.max(final.size[0], final.size[2]))} × {inches(Math.min(final.size[0], final.size[2]))} × {inches(final.size[1])}.
                 </p>
               </div>
+              {lumber && (
+                <p className={lumber.quarters ? 'note lumber' : 'warning lumber'}>
+                  {lumber.quarters
+                    ? `This wood comes from ${lumber.quarters}/4 lumber.`
+                    : `Wood ${inches(layupOf(design).thickness)} thick is more than any lumber ticked under Starting wood mills to.`}
+                  {lumber.thinner && (
+                    <>
+                      {' '}
+                      <button className="link" title="Sets the Desired thickness to the thickest board the thinner lumber makes; the Starting thickness and the buy list follow." onClick={() => setDesign({ ...design, target: { ...design.target, thickness: lumber.thinner!.finishes } })}>
+                        Finish at {inches(lumber.thinner.finishes)} to use {lumber.thinner.quarters}/4
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
               {thinner > 0 && (
                 <p className="warning thinner">
                   If every flattening takes all it allows for, this wood finishes {inches(final.size[1])} thick, {inches(thinner)} under the {inches(design.target.thickness)} wanted. Take less wherever a glue-up comes out flat, or start from thicker wood.
+                  {/* Only where the wood's thickness is the board's, and the wood is not already on hand. */}
+                  {flat && !design.stock && (
+                    <>
+                      {' '}
+                      <button className="link" title="Sets the Starting thickness to what finishes at the Desired thickness. The buy list follows it." onClick={() => setDesign(withLayup(design, { thickness: layupOf(design).thickness + thinner }))}>
+                        Start from wood {inches(layupOf(design).thickness + thinner)} thick
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
               {thicker > 0 && (
                 <p className="note over">
                   With every flattening taken in full this wood is {inches(final.size[1])} thick, {inches(thicker)} over the {inches(design.target.thickness)} wanted. The last flattening's instruction says to keep going down to it.
+                  {!design.stock && (
+                    <>
+                      {' '}
+                      <button className="link" title="Sets the Starting thickness to what finishes at the Desired thickness. The buy list follows it." onClick={() => setDesign(withLayup(design, { thickness: layupOf(design).thickness - thicker }))}>
+                        Start from wood {inches(layupOf(design).thickness - thicker)} thick
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
             </section>
-            <LayupEditor warning={cards.whole[0]?.error ? undefined : cards.whole[0]?.warning} design={design} species={species} onChange={setDesign} onNotice={setMessage} selected={cards.cardOf(index) === 0} onSelect={() => setWantCard(0)} />
+            <LayupEditor number={cards.numberOf(0)} warning={cards.whole[0]?.error ? undefined : cards.whole[0]?.warning} design={design} species={species} onChange={setDesign} onNotice={setMessage} selected={cards.cardOf(index) === 0} onSelect={() => setWantCard(0)} />
             <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(index)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} />
           </>
         ) : (
-          <CutListPanel design={design} cutList={cutList} species={species} onChange={setDesign} units={units} />
+          <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={setDesign} units={units} />
         )}
       </aside>
 
@@ -867,6 +950,10 @@ export function App() {
         <BoardWizard
           initial={design.target}
           startAtDesigns={wizardParam === 'designs'}
+          startFromWood={wizardParam === 'wood'}
+          stock={design.stock}
+          dimensions={design.dimensions}
+          species={species}
           snapshot={(s) => viewport.current?.snapshot(s, [560, 340], 'top') ?? ''}
           onClose={() => setWizard(false)}
           onCreate={(d) => {
@@ -890,7 +977,7 @@ export function App() {
         </div>
         <div className="print-sheet" onClick={(e) => e.stopPropagation()}>
           <h1>{design.name}</h1>
-          <CutListPanel design={design} cutList={cutList} species={species} steps={!withPictures} units={units} />
+          <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} steps={!withPictures} units={units} />
           {withPictures && (
             <div className="print-steps">
               <h3>Order of operations</h3>
