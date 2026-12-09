@@ -65,14 +65,15 @@ const STEPS: { [K in Step['type']]: StepDef<K> } = {
   turn: { title: 'Turn to end grain', needs: 'slices', actions: (s) => [{ type: 'rotate', axis: 'z', angle: s.angle ?? 90, sel: s.sel }], start: () => ({ sel: { mode: 'all' } }) },
   flip: { title: 'Flip', needs: 'slices', actions: (s) => [{ type: 'rotate', axis: s.how === 'end' ? 'y' : 'z', angle: 180, sel: s.sel }], start: () => ({ sel: EVERY_OTHER, how: 'end' }) },
   // A slide is measured across the strips, so it keeps its proportion to them when they are scaled.
-  shift: { title: 'Offset', needs: 'slices', actions: (s, z) => [{ type: 'shift', sel: s.sel, amount: s.amount * z.scale }], start: () => ({ sel: EVERY_OTHER, amount: 0.5 }) },
+  // One marked `half` is half a repeat of the strips as milled: locked lines do not scale, so the proportion alone would drift.
+  shift: { title: 'Offset', needs: 'slices', actions: (s, z) => [{ type: 'shift', sel: s.sel, amount: s.half && z.period > 0 ? z.period / 2 : s.amount * z.scale }], start: () => ({ sel: EVERY_OTHER, amount: 0.5 }) },
   insert: { title: 'Insert accent strips', needs: 'slices', actions: (s) => [{ type: 'millAccents', spec: s }, { type: 'addStrips', spec: s }], start: () => ({ species: 'walnut', thickness: Defaults.ThinnestStrip, every: 1 }) },
   glue: { title: 'Glue up', needs: 'slices', orStrips: true, actions: () => [{ type: 'glue' }], start: () => ({}) },
   trim: { title: 'Trim', needs: 'panel', actions: (s) => [{ type: 'trim', auto: s.auto, x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1 }], start: () => ({ auto: true, x0: 0, x1: 0, z0: 0, z1: 0 }) },
   // The flattening that mills the board to its final thickness is told the thickness wanted.
   flatten: { title: 'Flatten', needs: 'panel', actions: (s, sizing) => [{ type: 'flatten', top: s.top, bottom: s.bottom, ...(sizing.millTo?.step === s.id ? { want: sizing.millTo.want } : {}) }], start: () => ({ top: 0.0625, bottom: 0.0625 }) },
   rotate: { title: 'Quarter-turn panel', needs: 'panel', actions: () => [{ type: 'rotate', axis: 'y', angle: 90 }], start: () => ({}) },
-  frame: { title: 'Add a border', needs: 'panel', actions: (s) => [{ type: 'millBorder', spec: s }, { type: 'borderPanels' }, { type: 'borderCut' }, { type: 'borderEnds' }, { type: 'borderSides' }], start: () => ({ species: 'walnut', width: 1.5, lineSpecies: 'maple', line: Defaults.ThinnestStrip, block: 3 }) },
+  frame: { title: 'Add a border', needs: 'panel', actions: (s) => [{ type: 'millBorder', spec: s.give ? { ...s, width: s.width + s.give } : s }, { type: 'borderPanels' }, { type: 'borderCut' }, { type: 'borderGlue' }, { type: 'borderMitre' }, { type: 'borderEnds' }, { type: 'borderSides' }], start: () => ({ species: 'walnut', width: 1.5, lineSpecies: 'maple', line: Defaults.ThinnestStrip, block: 3 }) },
   // A second panel is the first two steps over again, once the slices are out of the way.
   panel: {
     title: 'Start another panel', needs: 'slices',
@@ -333,8 +334,10 @@ export function run(design: Design, names: Names = (id) => id): Stage[] {
 }
 
 /**
- * The stages of `run` gathered step by step, without running the design again: each step whole
- * (see `whole`), then the finishing stages as they are. The same as `runSteps` gives.
+ * Stages gathered step by step, without running the design again: each step whole (see
+ * `whole`), then the finishing stages as they are. For the stages of `run` that is what
+ * `runSteps` gives; operations put before the recipe that belong to its first step (the wood on
+ * hand being resawn and planed, see `withPrep`) are gathered into that step with the rest.
  */
 export function wholeSteps(design: Design, stages: Stage[]): Stage[] {
   const out: Stage[] = [];

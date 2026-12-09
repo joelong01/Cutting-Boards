@@ -126,12 +126,15 @@ describe('the board finishes at the size asked for', () => {
     }
   });
 
-  it('on an edge-grain board every flattening takes its allowance, one rounding step, and neither the wood nor the flattening gives way to the thickness wanted', () => {
+  it('on an edge-grain board every flattening takes its allowance, one rounding step; a thickness wanted that is typed sets the wood to start from, and wood that is typed after it is kept, over or under', () => {
     /** An edge-grain brick board rounding to `rounding`, from wood `start` thick, wanted `want` thick. */
     const board = (rounding: number, start: number, want: number) => {
       const edge = withGrain({ ...fitted(preset('brick'), 16, 12, 2), dimensions: { notation: 'fraction' as const, rounding, minWidth: 0.125 } }, 'edge')!;
-      const wood = withAutoFit(edge, withLayup(edge, { thickness: start }));
-      return withAutoFit(wood, { ...wood, target: { ...wood.target, thickness: want } });
+      const asked = withAutoFit(edge, { ...edge, target: { ...edge.target, thickness: want } });
+      // Asking for a thickness sets the wood to what finishes there: two flattenings of one step each over it.
+      expect(layupOf(asked).thickness).toBeCloseTo(want + 2 * (rounding || 0.0625), 9);
+      expect(finished(asked).thick).toBeCloseTo(want, 9);
+      return withAutoFit(asked, withLayup(asked, { thickness: start }));
     };
     /** What each flattening takes off the top and the bottom. */
     const passes = (d: Design) => d.steps.filter((s) => s.type === 'flatten').map((s) => { const f = s as { top: number; bottom: number }; return [f.top, f.bottom]; });
@@ -216,7 +219,9 @@ describe('the board finishes at the size asked for', () => {
     const cuts = (d: Design) => d.steps.filter((s) => s.type === 'crosscut').map((s) => (s as { width: number }).width);
     const nudged = withAutoFit(chevron, { ...chevron, target: { ...chevron.target, thickness: finished(chevron).thick + 0.02 } });
     expect(cuts(nudged)).toEqual(cuts(fitToTarget(chevron)));
-    expect(layupOf(nudged).thickness).toBe(layupOf(chevron).thickness);
+    // Its wood follows the thickness asked for instead, on the rounding step, so the board finishes within half a step of it.
+    expect(Math.abs(layupOf(nudged).thickness * 16 - Math.round(layupOf(nudged).thickness * 16))).toBeLessThan(1e-9);
+    expect(Math.abs(finished(nudged).thick - nudged.target.thickness)).toBeLessThan(1 / 32 + 1e-6);
     const thick = finished(nudged).thick;
     expect(Math.abs(thick * 16 - Math.round(thick * 16))).toBeLessThan(1e-9);
   });

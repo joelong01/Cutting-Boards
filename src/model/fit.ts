@@ -45,6 +45,30 @@ function shortestStock(d: Design, axis: 0 | 2, goal: number): Design {
   return withLayup(d, { length: hi / 4 });
 }
 
+/** How many slices a design's first cross cut makes, or 0 when it has none or cannot make it. */
+function slicesIn(d: Design): number {
+  const cut = run({ ...d, finish: NO_FINISH }).find((s) => s.kind === 'slices');
+  return !cut || cut.error ? 0 : cut.slices.length;
+}
+
+/**
+ * The same design with the shortest stock, to the next 1/4 inch, that its first cross cut makes
+ * `slices` slices from. The design comes back unchanged when it has no cross cut, or when no
+ * stock up to 12 feet gives that many.
+ */
+function stockFor(d: Design, slices: number): Design {
+  /** Whether stock of this length gives at least that many slices. */
+  const gives = (length: number) => slicesIn(withLayup(d, { length })) >= slices;
+  let lo = 4, hi = 576; // quarters of an inch: 1″ to 144″
+  if (!(slices > 0) || !gives(hi / 4)) return d;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (gives(mid / 4)) hi = mid;
+    else lo = mid + 1;
+  }
+  return withLayup(d, { length: hi / 4 });
+}
+
 /** Which finished side the strip count moves, and which the stock length: a quarter-turn step can swap them. */
 function axesOf(design: Design, base: readonly number[]): { repeatAxis: 0 | 2; lengthAxis: 0 | 2 } {
   const withRepeat = finalSize(withLayup(design, { repeat: layupOf(design).repeat + 1 }));
@@ -78,18 +102,24 @@ export function fitToTarget(asGiven: Design, orientation: Design = asGiven): Des
   const design = inferBlocks(asGiven);
   if (isBlocks(design)) return layupOf(design).blocks?.flat ? fitFlatBlocks(design) : reblock(design);
   const grid = dimensionsOf(design).rounding;
-  if (!(grid > 0)) return exactly(fitCounts(unfitted(design), unfitted(orientation)));
+  // A pattern of a fixed number of pieces keeps them: only its sizes are fitted.
+  const slices = design.counts?.slices ?? 0;
+  /** The repeats and stock for the target: the design's own counts when it holds them, else the fewest that cover it. */
+  const counted = (d: Design, lie: Design): Design => (design.counts ? stockFor(withLayup(d, { repeat: design.counts.repeat }), slices) : fitCounts(d, lie));
+  if (!(grid > 0)) return exactly(counted(unfitted(design), unfitted(orientation)), slices);
   // A design that rounds its sizes is fitted as if it did not, which finds the exact answer, and
   // is then built from that answer rounded: its stock is a whole number of steps long, and the
   // board finishes as near its target as sizes on that step allow.
   const plain = (d: Design): Design => ({ ...unfitted(d), dimensions: { ...dimensionsOf(d), rounding: 0 } });
-  const fitted = exactly(fitCounts(plain(design), plain(orientation)));
+  const fitted = exactly(counted(plain(design), plain(orientation)), slices);
   const built = withLayup({ ...fitted, dimensions: design.dimensions }, { length: Math.ceil(layupOf(fitted).length / grid - 1e-6) * grid });
   // Rounding can make every slice a little wider, and then the stock found for the exact slices
   // is one slice short and the board a whole block under its target. Lengthen the stock until the
   // board has as many pieces as the exact one: by whole rounding steps of about 1/16 inch, so a
   // fine step (a thousandth) does not mean thousands of trials, and by no more than 4 inches.
   const wanted = piecesIn(fitted);
+  // A board that holds its counts has its stock found from the rounded sizes, and its border takes up what rounding did to its size.
+  if (design.counts) return takeUp(stockFor(built, slices));
   if (!wanted || piecesIn(built) >= wanted) return built;
   const by = grid * Math.max(1, Math.round(0.0625 / grid));
   for (let more = by; more <= 4 + 1e-9; more += by) {
@@ -97,6 +127,31 @@ export function fitToTarget(asGiven: Design, orientation: Design = asGiven): Des
     if (piecesIn(longer) >= wanted) return longer;
   }
   return built;
+}
+
+/**
+ * A board that holds its size and its number of squares, built from rounded sizes, is over or
+ * under its target by what rounding did to each square, times the squares: a quarter inch on a
+ * chess board. Where it has a border, the border takes that up: its last border step is made
+ * narrower or wider by half of it (`give`), so the squares stay sizes that can be cut and the
+ * board comes out the size asked for, to within a rounding step. The design comes back as it is
+ * when it has no border, when the two sides are off by different amounts, or when the border
+ * would be left under 1/4 inch.
+ */
+function takeUp(d: Design): Design {
+  const at = d.steps.map((s) => s.type).lastIndexOf('frame');
+  const size = finalSize(d);
+  const frame = d.steps[at];
+  if (!size || frame?.type !== 'frame') return d;
+  const long = Math.max(d.target.length, d.target.width), short = Math.min(d.target.length, d.target.width);
+  const over0 = size[0] - (size[0] >= size[2] ? long : short), over2 = size[2] - (size[2] > size[0] ? long : short);
+  const grid = dimensionsOf(d).rounding;
+  if (Math.abs(over0 - over2) > 1e-6 || Math.abs(over0) < 1e-9) return d;
+  const give = -over0 / 2;
+  if (frame.width + give < 0.25) return d;
+  const given: Design = { ...d, steps: d.steps.map((s, i) => (i === at ? { ...frame, give } : s)) };
+  const after = finalSize(given);
+  return after && Math.abs(after[0] - (size[0] - over0)) <= grid + 1e-9 ? given : d;
 }
 
 /** How many pieces of wood a design's finished board is made of, or 0 when the design cannot be built. */
@@ -120,8 +175,12 @@ function canGiveWay(design: Design): boolean {
  * least that: see `fitToTarget`. Each adjustment is found by running the recipe, so it follows
  * whatever steps are in it. One that cannot be found is left off, and the board stays a little
  * over that way; so does a recipe whose pattern would not survive it (`canGiveWay`).
+ *
+ * `slices` is given for a design that holds its counts (`Design.counts`). Its sizes may have far
+ * to go, a border taking inches off a board of the same size, so they are let give way further;
+ * and its stock is whatever makes that many slices, not whatever reaches the target.
  */
-function exactly(d: Design): Design {
+function exactly(d: Design, slices = 0): Design {
   const base = finalSize(d);
   if (!base || !canGiveWay(d)) return d;
   const long = Math.max(d.target.length, d.target.width), short = Math.min(d.target.length, d.target.width);
@@ -154,13 +213,16 @@ function exactly(d: Design): Design {
   // Across the board: the strips that are not locked share the change evenly.
   if (layupOf(out).strips.some((s) => !isLocked(s))) {
     const from = out;
-    out = solve(1, 0.5, 1.5, (scale) => withLayup(from, { scale })) ?? out;
+    out = solve(1, slices ? 0.1 : 0.5, slices ? 4 : 1.5, (scale) => withLayup(from, { scale })) ?? out;
   }
   // Along the board: the length of a block, or with no cross cut the length of the stock itself.
   const from = out;
-  const { alongOn } = sizingOf(from);
+  const { alongOn, cut } = sizingOf(from);
   if (alongOn === 'thickness') {
-    out = solve(0, 0.25 - layupOf(from).thickness, 2, (along) => withLayup(from, { along })) ?? out;
+    out = solve(0, 0.25 - layupOf(from).thickness, slices ? 12 : 2, (along) => withLayup(from, { along })) ?? out;
+  } else if (alongOn === 'crosscut' && slices) {
+    // The same number of slices, each wider or narrower, from stock found again each time.
+    out = solve(0, 0.25 - cut, 12, (along) => stockFor(withLayup(from, { along }), slices)) ?? out;
   } else if (alongOn === 'crosscut') {
     // A narrower cut makes more slices from the same stock, so the stock is found again each time.
     const { lengthAxis } = axesOf(from, base);
@@ -270,7 +332,8 @@ export function fitThickness(design: Design): Design {
     const candidate = { ...design, steps: design.steps.map((s) => (s.type === 'crosscut' && Math.abs(s.width - step.width) < 1e-9 ? { ...s, width } : s)) };
     // The cut got wider or narrower, so the stock length has to be found again. The board keeps
     // lying the way it did: a much wider cut must not turn it round.
-    if (hits(candidate)) return fitToTarget(candidate, design);
+    // A board that does not hold its size keeps its strips and its slices: only its stock is found again.
+    if (hits(candidate)) return design.autoFit === false ? stockFor(candidate, slicesIn(design)) : fitToTarget(candidate, design);
     break;
   }
   const thickness = layupOf(design).thickness + delta;
@@ -280,19 +343,93 @@ export function fitThickness(design: Design): Design {
 }
 
 /**
+ * A design that holds its counts (`Design.counts`), with stock long enough for its first cross
+ * cut to make as many slices as it counts: a chess board whose cut rounds up to the next
+ * sixteenth would otherwise come out a slice short. Any other design comes back as it is, and
+ * so does one that already makes that many or more.
+ */
+export function withCounts(design: Design): Design {
+  const counts = design.counts;
+  if (!counts || isBlocks(design)) return design;
+  return slicesIn(design) < counts.slices ? stockFor(design, counts.slices) : design;
+}
+
+/**
+ * A board whose slices lie flat, with the wood it starts from made as thick as finishes at the
+ * thickness wanted once every flattening has taken its allowance. This is what typing a new
+ * thickness wanted does: the board is not made yet, so the wood to buy follows what is asked for.
+ * A board started from wood on hand (`Design.stock`) keeps its wood, which is what the person
+ * has; there only the flattenings are set to their allowances, and the window says where that
+ * leaves the board.
+ */
+function woodFor(design: Design): Design {
+  const allowed = withAllowances(design);
+  const size = finalSize(allowed);
+  if (design.stock || !size) return allowed;
+  // Wood is a size like any other: it is rounded to the design's step.
+  const grid = dimensionsOf(design).rounding;
+  const exact = layupOf(allowed).thickness + design.target.thickness - size[1];
+  const thickness = grid > 0 ? Math.round(exact / grid) * grid : exact;
+  if (!(thickness > 0) || Math.abs(thickness - layupOf(allowed).thickness) < 1e-9) return allowed;
+  const candidate = withLayup(allowed, { thickness });
+  const after = finalSize(candidate);
+  return after && Math.abs(after[1] - design.target.thickness) < dimensionsOf(design).rounding / 2 + 1e-6 ? candidate : allowed;
+}
+
+/**
+ * A board stood on end, with its last cross cut made wider or narrower so that the board finishes
+ * at the thickness wanted, and its stock made longer or shorter so that the cut still makes as
+ * many slices. Its strips, its counts and its length and width are left as they are: this is for
+ * a board that does not hold its size (`fitThickness` is for one that does). The design comes
+ * back unchanged when it has no cross cut or when that does not reach the thickness.
+ */
+function thicknessOnly(design: Design): Design {
+  const base = finalSize(design);
+  const at = design.steps.map((s) => s.type).lastIndexOf('crosscut');
+  const step = design.steps[at];
+  if (!base || step?.type !== 'crosscut') return design;
+  const width = step.width + design.target.thickness - base[1];
+  if (!(width > 0)) return design;
+  // A board made from two panels cross cuts both to the same width; they change together.
+  const wider: Design = { ...design, steps: design.steps.map((s) => (s.type === 'crosscut' && Math.abs(s.width - step.width) < 1e-9 ? { ...s, width } : s)) };
+  const candidate = stockFor(wider, slicesIn(design));
+  const size = finalSize(candidate);
+  const near = dimensionsOf(design).rounding / 2 + 1e-6;
+  return size && Math.abs(size[1] - design.target.thickness) < near && piecesIn(candidate) === piecesIn(design) ? candidate : design;
+}
+
+/**
  * The design to keep after an edit. While the design holds its board size (autoFit not false),
  * an edit to the strips, the steps or the target is followed by a fresh fit, so that changing the
  * size of the wood changes how many strips and how much stock are needed and not how big the
  * board is. On a board stood on end an edit to the target thickness is followed by a fit of the
  * thickness too, by the width of the cross cut. On one whose slices lie flat the wood is what
- * the person has: an edit to the thickness wanted, to the thickness of the wood or to the
- * rounding sets every flattening to its allowance (`withAllowances`) and changes nothing else.
- * Edits that cannot change the size (the name, a custom wood) are passed through.
+ * the board is made from: an edit to the thickness wanted sets the wood's starting thickness to
+ * what finishes there (`woodFor`), unless the wood is on hand; an edit to the thickness of the
+ * wood or to the rounding sets every flattening to its allowance (`withAllowances`) and changes
+ * nothing else.
+ * Edits that cannot change the size (the name, a custom wood) are passed through. A design that
+ * does not hold its size is passed through too, but for an edit to the thickness wanted, which
+ * changes the cross cut of a board stood on end (`thicknessOnly`), or the wood of one whose
+ * slices lie flat and with it the flattenings, set to their allowances (`woodFor`); and but for
+ * a pattern that holds its counts, which takes a typed repeat as its own and keeps stock enough
+ * for its slices (`withCounts`).
  */
 export function withAutoFit(prev: Design, edited: Design): Design {
   // What the first step makes follows from the steps, whether or not the size is held.
   const next = inferBlocks(edited);
-  if (next.autoFit === false) return next;
+  if (next.autoFit === false) {
+    // A board that does not hold its length and width still takes the thickness asked for: by
+    // its cross cut when it is stood on end, by its wood when its slices lie flat. Its length
+    // and width are not refitted.
+    const asked = prev.autoFit === false && prev.steps === next.steps && prev.target.thickness !== next.target.thickness;
+    if (asked && !isBlocks(next)) return woodSetsThickness(next) ? woodFor(next) : thicknessOnly(next);
+    // A pattern of a fixed number of pieces: the repeats typed while the size is not held are
+    // the repeats it has from now on, and its stock is kept long enough for its slices.
+    if (!next.counts || prev.steps === next.steps) return next;
+    const repeat = layupOf(next).repeat;
+    return withCounts(repeat === next.counts.repeat ? next : { ...next, counts: { ...next.counts, repeat } });
+  }
   // Which steps are the very same objects as before: all of them, or all but the strips.
   const alike = (from: number) => prev.steps.length === next.steps.length && prev.steps.every((s, i) => i < from || s === next.steps[i]);
   const same = alike(0) && prev.target === next.target && prev.autoFit !== false && dimensionsOf(prev).rounding === dimensionsOf(next).rounding && dimensionsOf(prev).kerf === dimensionsOf(next).kerf;
@@ -308,6 +445,8 @@ export function withAutoFit(prev: Design, edited: Design): Design {
     // other grain swaps it with the cross cut, and that is not the person's wood changing.
     const wood = alike(1) && layupOf(prev).thickness !== layupOf(next).thickness;
     const touched = asked || wood || dimensionsOf(prev).rounding !== dimensionsOf(next).rounding;
+    // The thickness wanted, typed: the wood to start from follows it, unless the wood is on hand.
+    if (asked) return woodFor(fitted);
     return touched ? withAllowances(fitted) : fitted;
   }
   // On a board stood on end the thickness is the width of the slices, which is free to change.

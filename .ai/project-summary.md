@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-11-27**.
+Last true on **2026-12-09**.
 
 ## What it is
 
@@ -11,14 +11,24 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- Version **0.11.0**, on Electron 45. 566 tests (`npm test`) and 54 checks of the real window
-  (`npm run smoke`) pass.
+- The last release is **0.11.0**; `package.json` on the working branch says 0.12.0, the version
+  its merge will release (a `model:` change is a minor one; the workflow works the number out
+  from the last tag). On
+  Electron 45. 649 tests (`npm test`) and 61 checks of the real window (`npm run smoke`) pass.
 - No board has been built in wood from its instructions yet. Until one has, the recipes are
   checked by geometry and by reading, not at the bench.
-- Eleven designs in three levels: single wood, stripes, stripes in a border, checkerboard, chess
-  board (beginner); brick, grid, chevron (intermediate); double border, basket weave, 3D board
+- Twelve designs in three levels: single wood, stripes, stripes in a border, checkered squares,
+  chess board (beginner); brick, grid, bordered brick, chevron (intermediate); double border, basket weave, 3D board
   (advanced). **New → Custom** starts from the strips alone, and every design can be rebuilt that
   way (`src/model/custom.test.ts`).
+- A board can be started from the wood on hand (`src/model/stock.ts`, the wizard's first page):
+  rough boards are listed, each design is fitted at the biggest usual size the wood allows, and
+  the cut list says how each rough board is broken down. A thick plank is resawn, with the
+  strips made up to 1/4″ thinner where that lets it be (`Defaults.ResawGive`), and resawing and
+  planing to thickness are the first stages of the recipe (`withPrep`). A board started from a
+  size has a buy list in its cut list instead (`src/model/buylist.ts`). Epic: issue 20. Not yet
+  done: cross cuts and rips of the rough boards as steps of the recipe, more than one first
+  glue-up, a search over every size.
 - A design is a list of steps, each carried out by primitive actions (`src/model/actions.ts`),
   with one stage per operation at the bench (`src/model/pipeline.ts`). End or edge grain is a
   switch on the open board (`src/model/grain.ts`). The 3D board has a recipe for each grain
@@ -27,8 +37,7 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   built from the rounded sizes. Size boxes are in the design's units, and a size typed in the
   other units (`43mm`, `3/4"`) is converted. The Dimensions tile takes the starting
   thickness of the wood as well as the finished thickness of the board, and the instructions say
-  where a size is set for good. The brick board starts in hard maple. (All uncommitted on
-  2026-11-27, waiting for the owner to look at them.)
+  where a size is set for good. The brick board starts in hard maple.
 - A Windows installer is built by `npm run installer` (electron-builder, per user, unsigned) and
   attached to a release on GitHub. There is no installer for macOS or Linux.
 - The web version is an Azure Static Web App on the Free plan. A change that lands on `main` is

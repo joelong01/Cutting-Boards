@@ -13,7 +13,7 @@ const LEGACY_NAMES: Record<string, string> = {
   'Walnut edge grain': 'edge grain',
   'Edge-grain stripes': 'stripes',
   'Maple blocks, purpleheart grid': 'grid',
-  'Walnut and maple checkerboard': 'checkerboard',
+  'Walnut and maple checkerboard': 'checkered squares',
   'Teak brick': 'brick',
   'Maple and wenge basket weave': 'basket weave',
   'Three-wood chevron': 'chevron',
@@ -21,9 +21,20 @@ const LEGACY_NAMES: Record<string, string> = {
 
 const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
 
-/** The pattern a design is, for its name: stored on it, or recognised from an old starter name. */
+/**
+ * Patterns that have been given a better name since designs were saved with the old one. The
+ * squares of two woods were a "checkerboard", which is a board for a game, eight squares each
+ * way; this one has as many squares as its size takes.
+ */
+const RENAMED_STYLES: Record<string, string> = { checkerboard: 'checkered squares' };
+
+/** A pattern's name as it is now, for one stored under a name since replaced. */
+export const renamedStyle = (style: string | undefined): string | undefined => (style === undefined ? undefined : RENAMED_STYLES[style] ?? style);
+
+/** The pattern a design is, for its name: stored on it (under its present name, if it has been renamed), or recognised from an old starter name. */
 export function styleOf(design: Pick<Design, 'style' | 'name'>): string | undefined {
-  return design.style ?? LEGACY_NAMES[design.name];
+  const style = design.style ?? LEGACY_NAMES[design.name];
+  return style === undefined ? undefined : RENAMED_STYLES[style] ?? style;
 }
 
 /** Whether the app still owns this design's name, because the user has never typed one. */

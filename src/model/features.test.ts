@@ -234,6 +234,40 @@ describe('each kind of step', () => {
     expect(run(twoStrip({ type: 'frame', species: 'cherry', width: 0, lineSpecies: 'ash', line: 0, block: 3 }))[1].error).toMatch(/width greater than zero/);
   });
 
+  it('a border with mitred corners: all four pieces run corner to corner and meet at 45 degrees, the mitres cut as an operation of their own; worked by hand', () => {
+    const spec = { type: 'frame', species: 'cherry', width: 1, lineSpecies: 'ash', line: 0, block: 3 } as const;
+    const butt = runStages(twoStrip(spec), (id) => id), stages = runStages(twoStrip({ ...spec, mitre: true }), (id) => id);
+    // One operation more than a border whose sides cover its ends: the mitres, between milling and gluing.
+    expect(stages.length).toBe(butt.length + 1);
+    const titles = stages.map((st) => st.title);
+    expect(titles.slice(titles.indexOf('Mill the border'))).toEqual(['Mill the border', 'Mitre the border pieces', 'Glue on the border ends', 'Glue on the border sides']);
+    const framed = stages.at(-1)!;
+    expect(framed.error).toBeUndefined();
+    // The panel is 6 3/8 x 2 and 1 thick: the same board as with butt joints, 8 3/8 x 4, and the same wood in it.
+    expect(framed.size.map((n) => +n.toFixed(4))).toEqual([8.375, 1, 4]);
+    expect(vol(framed)).toBeCloseTo(vol(butt.at(-1)!), 6);
+    // Each piece spans its whole side of the board, and is a trapezoid: its long edge times its width, less the two corners cut off.
+    const cherry = framed.slices[0].pieces.filter((p) => p.species === 'cherry');
+    expect(cherry.map((p) => { const b = bbox([p]); return [+(b.max[0] - b.min[0]).toFixed(4), +(b.max[2] - b.min[2]).toFixed(4)]; })).toEqual([[1, 4], [1, 4], [8.375, 1], [8.375, 1]]);
+    expect(cherry.map((p) => +volume(p).toFixed(6))).toEqual([3, 3, 7.375, 7.375]);
+    // Milled square, long point to long point; the mitre step says the lengths that stay.
+    const mill = stages[titles.indexOf('Mill the border')], mitre = stages[titles.indexOf('Mitre the border pieces')];
+    expect(mill.stock!.map((l) => [l.species, l.count, l.length])).toEqual([['cherry', 2, 4], ['cherry', 2, 8.375]]);
+    expect(mill.beside!.flatMap((sl) => sl.pieces).map((p) => +volume(p).toFixed(6))).toEqual([4, 4, 8.375, 8.375]);
+    expect(mitre.summary).toBe('Cut a 45° mitre on both ends of each border piece, the two cuts leaning in towards the board: the outer edge of each end piece stays 4″ long and of each side piece 8 3/8″, corner to corner of the finished board. Cut a hair long and creep up on the fit.');
+    expect(mitre.beside!.flatMap((sl) => sl.pieces).map((p) => +volume(p).toFixed(6))).toEqual([3, 3, 7.375, 7.375]);
+    expect(stages.at(-1)!.summary).toMatch(/closing the mitres at the four corners/);
+    // With a line inside, the line is mitred with its piece, and nothing overlaps or is left out: the board is solid.
+    const lined = runStages(twoStrip({ ...spec, line: 0.125, mitre: true }), (id) => id).at(-1)!;
+    expect(lined.size.map((n) => +n.toFixed(4))).toEqual([8.625, 1, 4.25]);
+    expect(vol(lined)).toBeCloseTo(8.625 * 4.25, 6);
+    // On an end-grain board the blocks at the corners are cut by the mitres too.
+    const end = runStages(twoStrip(CUT, { type: 'turn', sel: { mode: 'all' } }, { type: 'glue' }, { ...spec, block: 2, mitre: true }), (id) => id);
+    expect(end.map((st) => st.title).filter((t) => /border/i.test(t))).toEqual(['Mill the border', 'Glue up the border panels', 'Cut the border pieces', 'Mitre the border pieces', 'Glue on the border ends', 'Glue on the border sides']);
+    const [ex, ey, ez] = end.at(-1)!.size;
+    expect(vol(end.at(-1)!)).toBeCloseTo(ex * ey * ez, 6);
+  });
+
   it('on an end-grain panel the border is end-grain blocks, and a board ending on a border wants flattening', () => {
     const steps = [CUT, { type: 'turn', sel: { mode: 'all' } }, { type: 'glue' }, { type: 'frame', species: 'cherry', width: 1, lineSpecies: 'ash', line: 0, block: 2 }] as const;
     const stages = run(twoStrip(...steps));

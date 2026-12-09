@@ -1,12 +1,18 @@
 import type { CutList } from '../model/cutlist';
+import { HOLD, buyRows, buyWords, lumberSizes } from '../model/buylist';
+import { Defaults } from '../model/defaults';
+import { breakdownSteps, leftoverText, shortText, type Breakdown } from '../model/stock';
 import { Len } from './inputs';
 import { speciesById } from '../model/species';
+import { Fragment } from 'react';
 import type { Design, Species } from '../model/types';
 import { cubicMetres, sensible, showBoardFeet, showLength, showSize, showText, type Units } from '../model/units';
 
 interface Props {
   design: Design;
   cutList: CutList;
+  /** How the wood the board was started from is sawn into the stock below; absent or null for a board started from a size. */
+  breakdown?: Breakdown | null;
   species: Species[];
   /** Present on screen, where the allowance can be edited; absent on the print sheet. */
   onChange?: (d: Design) => void;
@@ -17,14 +23,24 @@ interface Props {
 }
 
 /**
- * Finished size against the target, the stock to mill, and (unless `steps` is false) the numbered
- * order of operations, every length written the way the design's Dimensions ask. Used on screen
- * and in the print sheet.
+ * Finished size against the target, then the lumber to buy as a table: for each wood at each
+ * thickness of lumber a row that says the board to ask for, and under it a line for each size
+ * of piece cut from it (for a board not started from wood on hand: buying comes before milling, so it comes
+ * first), the stock to mill, and (unless `steps` is false) the numbered
+ * order of operations, every length written the way the design's Dimensions ask. A board started
+ * from the wood on hand has a section before the stock: for each rough board, the cuts that break
+ * it down into that stock, one operation a line, then what is left over. When the board as it
+ * now stands needs more wood than was listed, a warning that says what is short is there
+ * instead: a plan that makes only part of the board is not one to take to the saw. Used on
+ * screen and in the print sheet.
  */
-export function CutListPanel({ design, cutList, species, onChange, steps = true, units }: Props) {
+export function CutListPanel({ design, cutList, breakdown, species, onChange, steps = true, units }: Props) {
   const u = sensible(units);
   /** A length in the chosen units. */
   const len = (v: number) => showLength(v, u);
+  /** A wood's name. */
+  const named = (id: string) => speciesById(species, id).name;
+  const copies = design.stock?.copies ?? 1;
   const [fx, fy, fz] = cutList.finished;
   const long = Math.max(fx, fz), short = Math.min(fx, fz);
   const tLong = Math.max(design.target.length, design.target.width), tShort = Math.min(design.target.length, design.target.width);
@@ -43,6 +59,65 @@ export function CutListPanel({ design, cutList, species, onChange, steps = true,
           <tr><th>Thickness</th><td>{len(fy)}</td><td className="dim">{delta(fy, design.target.thickness)}</td></tr>
         </tbody>
       </table>
+
+      {!design.stock && cutList.lines.length > 0 && (
+        <div className="buy-list">
+          <h3>Buy list</h3>
+          <table>
+            <thead>
+              <tr><th>Wood</th><th>Lumber</th><th>Width, or wider</th><th>Length</th><th>Board feet</th></tr>
+            </thead>
+            <tbody>
+              {buyRows(cutList, design.dimensions?.kerf ?? Defaults.SawKerf, lumberSizes(design.dimensions, cutList.allowance.thickness)).map((row, i) => {
+                const words = buyWords(row);
+                // The board to ask for, then a line for each size of piece cut from it, which needs the whole width to read.
+                return (
+                  <Fragment key={i}>
+                    <tr className="buy">
+                      <td><b className="swatch" style={{ background: speciesById(species, row.species).color }} />{named(row.species)}</td>
+                      <td>{words.lumber}</td>
+                      <td>{len(row.width)}</td>
+                      <td>{len(row.length)}</td>
+                      <td>{showBoardFeet(row.boardFeet, u)}</td>
+                    </tr>
+                    {words.parts.map((part, k) => (
+                      <tr key={k} className="cut"><td colSpan={5}>For "{part.use}": {showText(part.text, u)}</td></tr>
+                    ))}
+                    {words.more && <tr className="cut more"><td colSpan={5} className="dim">{showText(words.more, u)}</td></tr>}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="note">
+            What to ask for at the lumber yard: one board for each wood at each thickness of lumber, with every size of piece in "Stock to mill" below
+            that comes from it cut one after another along it. The width is a whole number of strips side by side, with a saw kerf between each
+            and {len(cutList.allowance.width)} to straighten the first edge; a wider board helps only when it takes a row fewer.
+            A board that thin lines are ripped from has {len(HOLD)} more to hold while the last is ripped.
+            Lumber is named by its rough thickness in quarters of an inch: 8/4 is {len(2)} before milling.
+            It allows nothing for knots, sapwood or checked ends, and spacer strips, which any scrap makes, are not on it.
+          </p>
+        </div>
+      )}
+
+      {breakdown && design.stock && (
+        <div className="from-wood">
+          <h3>From your wood</h3>
+          {!breakdown.ok && (
+            <p className="warning">
+              Check: as it stands this needs more wood than you listed. {breakdown.short.map((s) => showText(shortText(s, named), u)).join(' ')}
+            </p>
+          )}
+          {breakdown.ok && copies > 1 && <p className="note">This is the wood for {copies} boards like this one: every count here is {copies} times the stock below.</p>}
+          {breakdown.ok && breakdownSteps(breakdown, design.stock.boards, named).map((plan, i) => (
+            <div key={i}>
+              <h4>{showText(plan.board, u)}</h4>
+              <ol>{plan.steps.map((step, k) => <li key={k}>{showText(step, u)}</li>)}</ol>
+            </div>
+          ))}
+          {breakdown.ok && <p className="note">{showText(leftoverText(breakdown, named), u)} Sizes here are rough sizes, as in "Rough cut" below; the first step of the recipe mills them.</p>}
+        </div>
+      )}
 
       <h3>Stock to mill</h3>
       <table>

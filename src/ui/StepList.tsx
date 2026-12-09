@@ -1,9 +1,10 @@
 import { Defaults } from '../model/defaults';
 import { useState, type ReactNode } from 'react';
 import { accentStrips, patternPeriod, withAccentStrips } from '../model/accent';
-import { dimensionsOf, layupOf, withLayup } from '../model/design';
+import { dimensionsOf, layupOf, sizingOf, withLayup } from '../model/design';
 import { FEET_TITLE, FINISH_STEPS, SAND_TITLE, stepTitle } from '../model/pipeline';
 import { finishOf } from '../model/finish';
+import { grainOf } from '../model/grain';
 import { speciesById } from '../model/species';
 import { newId } from '../model/presets';
 import type { AccentStrip, Design, Finish, FinishPart, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
@@ -194,7 +195,18 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                       </select>
                     </label>
                   )}
-                  {step.type === 'shift' && <Len label="Slide by" value={step.amount} min={-48} onChange={(amount) => setStep(step.id, { amount })} />}
+                  {/* A slide marked `half` is worked out from the strips, so there is no size to type until the mark is taken off. */}
+                  {step.type === 'shift' && (
+                    <label className="field" title="Slide by half of one repeat of the strips (a brick and the line beside it, in brickwork), worked out from them so it follows when their widths change. Untick to type a size.">
+                      <span>Half a repeat</span>
+                      <input type="checkbox" checked={!!step.half} onChange={(e) => {
+                        // Unticked, the slide to type starts from what half a repeat is now, not from a size left over from before.
+                        const z = sizingOf(design);
+                        setStep(step.id, e.target.checked || !(z.period > 0) ? { half: e.target.checked || undefined } : { half: undefined, amount: z.period / 2 / (z.scale || 1) });
+                      }} />
+                    </label>
+                  )}
+                  {step.type === 'shift' && !step.half && <Len label="Slide by" value={step.amount} min={-48} onChange={(amount) => setStep(step.id, { amount })} />}
                   <SelectorEditor sel={step.sel} count={before.kind === 'slices' ? before.slices.length : 0} onChange={(sel) => setStep(step.id, { sel })} />
                 </>
               )}
@@ -414,14 +426,20 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                       <SpeciesSelect value={step.species} species={species} onChange={(id) => setStep(step.id, { species: id })} />
                     </label>
                     <Len label="Width" value={step.width} min={0.25} onChange={(width) => setStep(step.id, { width })} />
-                    <Len label="Blocks about" title="On an end-grain board the border is made of blocks about this long, glued edge to edge." value={step.block} min={0.5} onChange={(block) => setStep(step.id, { block })} />
+                    {/* Only an end-grain border is made of blocks; an edge-grain one is four whole pieces. */}
+                    {grainOf(design) === 'end' && <Len label="Blocks about" title="On an end-grain board the border is made of blocks about this long, glued edge to edge." value={step.block} min={0.5} onChange={(block) => setStep(step.id, { block })} />}
                   </div>
                   <div className="row">
                     <label className="field"><span>Line inside it</span>
                       <SpeciesSelect value={step.lineSpecies} species={species} onChange={(id) => setStep(step.id, { lineSpecies: id })} />
                     </label>
                     <Len label="Line (0 for none)" value={step.line} onChange={(line) => setStep(step.id, { line })} />
+                    <label className="field" title="The four border pieces run from corner to corner and meet at 45°, so no end of a piece shows. Unticked, the two long sides cover the ends of the other two.">
+                      <span>Mitred corners</span>
+                      <input type="checkbox" checked={!!step.mitre} onChange={(e) => setStep(step.id, { mitre: e.target.checked || undefined })} />
+                    </label>
                   </div>
+                  {!!step.give && <small className="hint">Cut {inches(step.width + step.give)} wide: the border takes up what rounding the squares does to the board's size.</small>}
                 </>
               )}
               {step.type === 'flatten' && (

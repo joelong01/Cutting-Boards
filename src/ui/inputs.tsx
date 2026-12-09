@@ -8,6 +8,8 @@ interface LenProps {
   onChange: (v: number) => void;
   min?: number;
   label?: string;
+  /** What the field is, said to a screen reader, where it has no label of its own: a cell of a table, under its column's heading. */
+  name?: string;
   title?: string;
   disabled?: boolean;
   /**
@@ -31,7 +33,7 @@ const TYPING_PAUSE = 600;
  * `onLeave` there is no pause: a press anywhere outside the field, the 3D view included, counts
  * as leaving it.
  */
-export function Len({ value, onChange, min = 0, label, title, disabled, onLeave }: LenProps) {
+export function Len({ value, onChange, min = 0, label, name, title, disabled, onLeave }: LenProps) {
   const units = useContext(UnitsContext);
   // One word for how the field writes its number, so the effects below run when that changes
   // and not on every new units object.
@@ -100,6 +102,7 @@ export function Len({ value, onChange, min = 0, label, title, disabled, onLeave 
     <span ref={box} className={`len${bad ? ' bad' : ''}`} title={title ?? hint}>
       <input
         value={text}
+        aria-label={name}
         disabled={disabled}
         onChange={(e) => {
           setText(e.target.value);
@@ -127,15 +130,18 @@ interface IntProps {
   min?: number;
   max?: number;
   label?: string;
+  /** What the field is, said to a screen reader, where it has no label of its own: a cell of a table, under its column's heading. */
+  name?: string;
   disabled?: boolean;
 }
 
 /** Whole-number field clamped to a range. */
-export function Int({ value, onChange, min = 1, max = 999, label, disabled }: IntProps) {
+export function Int({ value, onChange, min = 1, max = 999, label, name, disabled }: IntProps) {
   const field = (
     <input
       className="int"
       type="number"
+      aria-label={name}
       disabled={disabled}
       min={min}
       max={max}
@@ -150,12 +156,12 @@ export function Int({ value, onChange, min = 1, max = 999, label, disabled }: In
 }
 
 /** Wood picker with a colour swatch. A wood that no longer exists is shown as missing rather than silently changed. */
-export function SpeciesSelect({ value, species, onChange }: { value: string; species: Species[]; onChange: (id: string) => void }) {
+export function SpeciesSelect({ value, species, onChange, name }: { value: string; species: Species[]; onChange: (id: string) => void; name?: string }) {
   const current = species.find((s) => s.id === value);
   return (
     <span className="species-select">
       <b style={{ background: current?.color ?? '#999' }} />
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <select value={value} aria-label={name} onChange={(e) => onChange(e.target.value)}>
         {!current && <option value={value}>{value} (missing)</option>}
         {species.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>

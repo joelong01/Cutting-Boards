@@ -46,6 +46,9 @@ Windows, with an installer, that keeps your designs as files ([Install the deskt
 
    ![The wizard's second page, with a picture of each design](docs/wizard.png)
 
+   Have wood on the rack already? On page 1 choose **Start from the wood I have** instead: see
+   [Starting from the wood you have](#starting-from-the-wood-you-have).
+
 5. The board opens. On the left, under **Target board**, choose **End grain** or **Edge grain**.
 6. Under **Rip the strips** (step 1), change the woods to the ones you have.
 7. Press **Play** under the board to watch it being built, one operation at a time.
@@ -175,13 +178,13 @@ The steps you can add:
 | Rip the panel | Saws the panel lengthways into strips. |
 | Turn to end grain | Rolls slices 90° so the end grain faces up. |
 | Flip | Turns slices end for end, or face down. |
-| Offset | Slides slices along their length (brick, steps). |
+| Offset | Slides slices along their length (brick, steps). Tick **Half a repeat** and the slide is half of one repeat of the strips, worked out from them, so brickwork stays brickwork when a strip's width changes. |
 | Insert accent strips | Adds thin strips between the slices. |
 | Glue up | Glues the slices into a new panel. |
 | Trim | Squares up the edges. |
 | Flatten | Takes a little off both faces. |
 | Quarter-turn panel | Turns the panel 90° so the next cut is a rip. |
-| Add a border | Glues a frame round the panel, with a thin line inside it if you like. |
+| Add a border | Glues a frame round the panel, with a thin line inside it if you like, and **Mitred corners** if you want the four pieces to meet at 45°. A border with a line is made up first: each line is glued to its border piece, then the pair is mitred and glued on as one. |
 | Start another panel | Sets the slices aside and glues up a second panel, for a pattern one panel cannot make. |
 | Interleave the slices | Brings back the slices set aside and puts a new slice after each. |
 
@@ -209,6 +212,38 @@ Click **Instructions** in the toolbar.
 ![The cut list and steps beside a brick board](docs/cut-list.png)
 
 - **Finished board**: the size the recipe ends at, against the size you asked for.
+- **Buy list**: what to ask for at the lumber yard, a table at the top with one board for each
+  wood at each thickness of lumber. Rough lumber is bought by its thickness in quarters (8/4 is
+  2″) and at length, so every size of piece that comes from the same wood at the same thickness
+  is cut from the one board, one after another along it, and a line under the board says what
+  each stretch of it is for. The lumber is the thinnest that holds the piece and its milling
+  allowance. The board holds the strips side by side in rows, a saw kerf between each and a
+  little to straighten the first edge: four strips cut 3 5/8″ wide want a board 7 1/2″ wide for
+  two rows of two. The width asked for is the narrowest of at least 6″ that keeps the board to
+  8 feet, or the widest of up to 12″ when none does, and then it says to buy it as several
+  boards. Where a wider board would need less length it says so, and where the last row is not
+  full it says how many more it has room for. A line too thin to mill is ripped off the edge of
+  a board planed to its other side, with an inch more to hold for the last rip; a thin piece
+  too wide for that (the faces of a basket weave) is resawn from the face of the lumber, several
+  to a strip. Spacers that are sawn out are scrap and are not bought. It allows nothing for
+  knots, sapwood or checked ends. A board started from the wood you have shows how that wood is
+  cut up instead. The strips of the first glue-up are bought at the **Starting thickness**, which
+  is the wood you have, and ripped to width from it: strips 2 1/4″ thick want 10/4 lumber, since
+  8/4 is only 2″ before it is planed. Typing a **Desired thickness** changes the board at once, whether or not
+  it holds its size: on an end-grain board it is the width of the cross cut, and on an edge-grain
+  board it sets the Starting thickness to what finishes there, so the buy list follows (ask for
+  1 3/4″ and the wood is 1 7/8″, which is 8/4; ask for 2″ and it is 10/4). Only a board started
+  from the wood you have keeps its wood. Type a Starting thickness yourself and it is kept; where
+  that finishes over or under, the note under Dimensions offers "Start from wood … thick" to go
+  back to what finishes on the Desired thickness. Under Dimensions an edge-grain board says which
+  lumber its wood comes from, with a link to the thickest board the next thinner lumber makes
+  ("Finish at 1 3/4″ to use 8/4"): thick lumber costs a good deal more.
+- **Starting wood**: the tile above Dimensions lists each thickness of rough lumber (4/4 to
+  16/4). Tick the ones you buy and say what each **mills to** in your shop: 8/4 is 1 7/8″ unless
+  you say your boards come out at 2″. The buy list asks only for lumber that is ticked, by what
+  it mills to. On an edge-grain board **Board up to** is the thickest board each lumber makes,
+  and asking for a board thicker than any ticked lumber makes is flagged under Dimensions, with
+  the thickness that does fit. The settings are kept with the design and carried to the next.
 - **Stock to mill**: for each wood, how many pieces, the size to **rough cut** them and the size
   to **mill** them to. Sizes are thickness × width × length. The **Rough extra** boxes set how
   much you allow for jointing, planing and snipe. Underneath are the board feet and how much of
@@ -257,10 +292,11 @@ there are kept separately from the ones saved in Safari, so export any you want 
 | Beginner | Single wood | One species all through: the plain butcher block. |
 | Beginner | Stripes | Wide strips of two woods with thin lines of a third between them. |
 | Beginner | Stripes in a border | Striped panel with a border glued round it. |
-| Beginner | Checkerboard | Squares of two woods, turn about, as many as the size takes. |
-| Beginner | Chess board | Exactly eight squares each way, so the board is square. |
+| Beginner | Checkered squares | Squares of two woods, turn about, as many as the size takes. It is not a board for a game: that is the Chess board, eight squares each way. |
+| Beginner | Chess board | Exactly eight squares each way, so the board is square. Tick "Keep the board at this size" and it stays that size and eight by eight whatever is changed: add a border and the squares get smaller, never fewer. Where rounding the squares to sizes that can be cut would leave the board a little over or under, the border takes it up, and its card says the width to cut it. |
 | Intermediate | Brick | One species; every other row slides half a block, like brickwork. |
 | Intermediate | Grid | Squares of one wood with thin lines of another both ways. |
+| Intermediate | Bordered brick | Bricks of one wood with a thin line of another round every one; every other row slides half a brick. The grid's recipe with an offset step. |
 | Intermediate | Chevron | Three woods cut at an angle and flipped into zigzags. |
 | Advanced | Double border | Blocks each ringed with a second wood, in a grid of a third. Three glue-ups. |
 | Advanced | Basket weave | Bars woven over and under, with a square at every crossing. Two panels. |
@@ -273,7 +309,7 @@ sizes and steps as you like.
 ## Build your own pattern from nothing
 
 **New → Custom** starts a board with only the strips and their glue-up: no pattern, no finishing.
-Set up the strips in step 1, then build the rest with **Add step**. A checkerboard, for example:
+Set up the strips in step 1, then build the rest with **Add step**. Checkered squares, for example:
 
 1. In step 1, two strips of different woods, the same width.
 2. **Add step → Cross cut**, with slices as wide as the strips.
@@ -480,10 +516,11 @@ The sections above are the directions. This is the full list, for looking things
 - **Export.** A PDF of the cut list and steps, the same PDF with a picture of each step, or
   the design file itself.
 
-**New ▸ Board wizard** has two pages. The first asks for the finished size. The second shows every
+**New ▸ Board wizard** has two pages. The first asks for the finished size, or for the wood you
+have (see "Starting from the wood you have"). The second shows every
 pattern once, already resized to fit, each with a picture; picking one opens it for editing, where
 its woods, its sizes and which grain is on top are changed like any other board's. Among them are
-a chess board, always 8 × 8 squares and as wide as the board asked for, in walnut and maple, and a
+a chess board, always 8 × 8 squares and as wide as the board asked for, in walnut and maple (it stays 8 × 8 when its grain is changed), and a
 double border board. A double border board is square blocks, each
 ringed by a second wood, in a grid of a third wood that also frames the board, with every
 crossing matching. It starts as maple, walnut and white oak with a cheap spacer wood (poplar), and fits a whole
@@ -544,6 +581,67 @@ running the recipe: the slices from the two ends of the angled cut are short and
 Its sizes are not rounded, since they follow from the 60° of the diamonds.
 
 In either recipe each step is one operation at the bench, with its own picture and instruction.
+
+### Starting from the wood you have
+
+The wizard's first page has a second way in, **Start from the wood I have**, for when the wood is
+already on the rack and the question is what it can become.
+
+- **List the rough boards**: a row for each, with its wood, thickness, width, length and how many
+  there are, as they come off the rack before any milling. **Use as** is normally left on Auto,
+  which gives the wood there is most of the biggest part in the pattern; set it to make a board
+  the main wood or the accent, or **Leave out** to keep it whole.
+- **Answer what the wood cannot say**: which grain is on top, how thick the board is to be, and
+  the largest board wanted (or as big as the wood allows).
+- **Say what your shop does**: **Min strip thickness**, the thinnest single piece you are willing
+  to make (1/8″ to start with; a planer stops at about 1/4″), which becomes the board's Thinnest
+  strip; and **Deepest cut of the saw** (3″ to start with). Wood thicker than the saw cuts is
+  ripped in two passes, turning it over between them, and wood more than twice as thick cannot
+  be ripped.
+
+**Next: boards** then shows what that wood can make. Each card is a board drawn at the biggest of
+the usual sizes the wood allows, and says how many such boards the wood makes, their size, and
+which rough board is resawn for them (and ripped narrower first, where it is too wide to resaw).
+A board started this way keeps the units, rounding and saw kerf of the board that was open. No board offered needs more wood
+than was listed: every piece its cut list asks for, at its rough size and with a saw kerf at
+every cut, has been placed on one of the boards. The first card is the board made for the wood
+itself: wide and narrow stripes with two woods or more, brick with one. A thin second wood suits
+**Bordered brick** and **Grid**, whose lines are made as thin as the minimum strip thickness, so
+a 3/4″ board split in two gives all of them. The designs the wood
+cannot make are listed underneath with the reason: it needs three woods, the two woods are too
+alike for the pattern to show, a board is too thin or too short.
+
+Four things are done to a design to suit the wood. Its woods are replaced by yours, the one it
+uses most by the one you have most of. Its thin lines are made no thinner than the minimum strip
+thickness. And where its main strips are wider than your wood is thick, they are narrowed, all
+alike, to what the wood gives: 1 1/2″ checkered squares become 7/8″ squares from ordinary 1″
+lumber, and thin stock is turned on edge to make narrow stripes. And a plank thick enough for two
+layers of the strips is **resawn**: where it comes within 1/4″ of holding two, the strips are made
+that much thinner so that it does. A 3 1/8″ plank wanted for 1 1/2″ strips is resawn down the
+middle into two boards that plane to 1 3/8″: with edge grain on top the board comes out a little
+thinner than asked (the card says its size), and with end grain on top the blocks are a little
+shorter and the board keeps its thickness.
+
+A board opened this way starts its recipe with getting the wood to thickness, each an operation
+with its own picture: **Rip the wood to resaw it** (only for a board wider than the saw reaches
+through from both edges, which is ripped into the fewest equal pieces it can reach through),
+**Resaw the wood**, and **Plane the wood to thickness**. A board that is already near its
+thickness gets only the planing. Only as many boards of a row as are needed are resawn; the rest
+are left whole. A rip or a resaw deeper than the saw cuts says it is made in two passes. A board
+is planed here only when everything cut from it lies flat at that thickness: one whose strips
+are turned on edge, or ripped again into thin lines, is left as the saw left it, since those
+pieces need the thickness. The first step's card is numbered for all of these, 1–4 say.
+
+Picking a card opens the board like any other. Its cut list then starts with **From your wood**:
+for each rough board, the cuts that break it down into the stock the recipe mills, one operation
+a line (resaw, cross cut to length, rip into strips, lay a strip on its side and rip it again), and what
+is left over. Change the board afterwards and this is worked out again; if the board now needs
+more wood than you listed, that section says so and says which wood, in place of the plan.
+
+What it does not do yet: cross cutting and ripping the rough boards are in the cut list, not
+drawn as steps of their own; a
+board uses one first glue-up, so a short thick plank limits an end-grain board's size even when
+there is plenty of wood in it; and the sizes tried are the usual ones, not every size.
 
 ### About and the version
 
@@ -704,15 +802,15 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 566 tests: how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 54 checks of the real window: Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 649 tests: the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 61 checks of the real window: the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```
 
 `--pdf=out.pdf` writes the PDF that **Save as PDF** writes, with no file dialog, and exits.
 
-`--query` takes `preset=<key>`, `stage=<n>`, `tab=cutlist`, `preview`, `pictures` and `wizard` (or `wizard=designs` to open at its second page).
+`--query` takes `preset=<key>`, `stage=<n>`, `tab=cutlist`, `preview`, `pictures` and `wizard` (or `wizard=designs` to open at its second page, `wizard=wood` to open on the wood on hand).
 `--ready=<expression>` makes a test run look as soon as the expression is true in the page
 instead of waiting a fixed `--wait`, and `--profile=<name>` gives it a settings folder of its own
 so several can run at once; the smoke checks use both.

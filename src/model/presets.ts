@@ -4,7 +4,7 @@ import { makeDesign, type Parts } from './design';
 import { DEFAULT_FINISH, NO_FINISH } from './finish';
 import { fitThickness, fitToTarget } from './fit';
 import { inches } from './fractions';
-import { withAutoName } from './naming';
+import { renamedStyle, withAutoName } from './naming';
 import { BUILTIN_SPECIES } from './species';
 import type { Design, Selector, Step, StripSpec } from './types';
 
@@ -17,6 +17,10 @@ export { newStep } from './pipeline';
 const strip = (species: string, width: number): StripSpec => ({ id: newId(), species, width });
 /** The thinnest line of a contrasting wood a starter has in it: the default thinnest strip, the smallest single piece the app asks for. */
 const LINE = Defaults.ThinnestStrip;
+/** How long a brick of the bordered brick board is, along its row. */
+const BRICK = 2;
+/** How far every other row of a bordered brick board slides: half a brick and half the line beside it. */
+export const brickOffset = (brick: number, line: number): number => (brick + line) / 2;
 const ALL: Selector = { mode: 'all' };
 const everyOther: Selector = { mode: 'every', n: 2, offset: 1 };
 
@@ -160,13 +164,42 @@ const STARTERS: (Omit<Preset, 'make'> & { make: () => Parts | Design })[] = [
     }),
   },
   {
+    key: 'brick-grid',
+    style: 'bordered brick',
+    label: 'Bordered brick',
+    blurb: `Maple bricks with a ${inches(LINE)} purpleheart line round every one. Every other row slides half a brick, like brickwork.`,
+    make: () => ({
+      version: 1,
+      name: 'Maple bricks, purpleheart lines',
+      target: { length: 16, width: 12, thickness: 1.5 },
+      layup: {
+        length: 24.5, thickness: 1.125, repeat: 6, closeWithFirst: true,
+        strips: [strip('maple', BRICK), strip('purpleheart', LINE)],
+      },
+      steps: steps(
+        // The first glue-up never comes out flat or square: plane it and true the ends first.
+        { type: 'flatten', top: 0.0625, bottom: 0.0625 },
+        { type: 'trim', auto: false, x0: 0.25, x1: 0.25, z0: 0, z1: 0 },
+        { type: 'crosscut', width: 1.625, kerf: 0.125, angle: 0 },
+        { type: 'turn', sel: ALL },
+        // The grid's recipe with this one step more: half a brick and half a line, so a line of one row meets the middle of a brick in the next. Marked `half`, it follows the strips when their widths change.
+        { type: 'shift', sel: everyOther, amount: brickOffset(BRICK, LINE), half: true },
+        { type: 'insert', species: 'purpleheart', thickness: LINE, every: 1 },
+        { type: 'glue' },
+        { type: 'trim', auto: true, x0: 0, x1: 0, z0: 0, z1: 0 },
+        { type: 'flatten', top: 0.0625, bottom: 0.0625 },
+      ),
+      customSpecies: [],
+    }),
+  },
+  {
     key: 'checkerboard',
-    style: 'checkerboard',
-    label: 'Checkerboard',
+    style: 'checkered squares',
+    label: 'Checkered squares',
     blurb: 'Walnut and maple squares, turn about, as many as the size takes.',
     make: () => ({
       version: 1,
-      name: 'Walnut and maple checkerboard',
+      name: 'Walnut and maple checkered squares',
       target: { length: 18, width: 12, thickness: 1.5 },
       layup: {
         length: 22.5, thickness: 1.625, repeat: 4, closeWithFirst: false,
@@ -291,7 +324,7 @@ export const LEVELS: { level: Level; label: string }[] = [
  */
 const BY_DIFFICULTY: [string, Level][] = [
   ['single-end-grain', 'beginner'], ['edge-grain-stripes', 'beginner'], ['edge-grain-border', 'beginner'], ['checkerboard', 'beginner'], ['chess', 'beginner'],
-  ['brick', 'intermediate'], ['maple-purpleheart', 'intermediate'], ['chevron', 'intermediate'],
+  ['brick', 'intermediate'], ['maple-purpleheart', 'intermediate'], ['brick-grid', 'intermediate'], ['chevron', 'intermediate'],
   ['double', 'advanced'], ['basket-weave', 'advanced'], ['tumbling-blocks', 'advanced'],
 ];
 
@@ -369,8 +402,9 @@ export interface ChessOptions {
  * for end. For end grain the strips are milled square and each slice is turned up, so the stock
  * thickness sets the square and the cross cut sets the board's thickness; for face grain it is
  * the other way round. Stock and cuts carry 1/16 a face for each flattening, a kerf between
- * slices and 1/4 to square each end. The design does not hold a target size: refitting it could
- * change the number of squares.
+ * slices and 1/4 to square each end. It starts out not holding a target size, so a border added
+ * to it makes the board bigger; its `counts` say eight by eight, so when it is asked to hold its
+ * size the squares get smaller and stay eight by eight.
  */
 export function chessBoard(o: ChessOptions): Design {
   const kerf = 0.125, flat = 0.0625, endTrim = 0.25;
@@ -386,6 +420,7 @@ export function chessBoard(o: ChessOptions): Design {
     autoName: true,
     target: { length: side, width: side, thickness: o.thickness },
     autoFit: false,
+    counts: { repeat: CHESS_SQUARES / 2, slices: CHESS_SQUARES },
     finish: { ...DEFAULT_FINISH, groove: { ...DEFAULT_FINISH.groove, on: false } },
     layup: {
       length: CHESS_SQUARES * cut + (CHESS_SQUARES - 1) * kerf + 2 * endTrim,
@@ -665,7 +700,9 @@ export function catalog(target: Design['target']): Offer[] {
  * counts as that other: the grain is a switch, not a design.
  */
 export function offerOf(design: Pick<Design, 'style'>): string | null {
-  const preset = PRESETS.find((p) => p.style === design.style);
+  // A design saved before its pattern was renamed is still that pattern.
+  const style = renamedStyle(design.style);
+  const preset = PRESETS.find((p) => p.style === style);
   if (preset) return preset.twin ? PRESETS.find((q) => !q.twin && preset.label.startsWith(q.label))?.key ?? null : preset.key;
-  return design.style === 'chess board' ? 'chess' : design.style === 'double border' ? 'double' : null;
+  return style === 'chess board' ? 'chess' : style === 'double border' ? 'double' : null;
 }

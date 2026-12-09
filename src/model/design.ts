@@ -68,7 +68,10 @@ export const dimensionsOf = (design: Pick<Design, 'dimensions'>): Dimensions =>
 /** The design with its sizes as asked for: without what a fit added to land on the target. */
 export function unfitted<D extends Pick<Design, 'steps'>>(design: D): D {
   const layup = layupOf(design);
-  return layup.scale === undefined && layup.along === undefined ? design : withLayup(design, { scale: undefined, along: undefined });
+  const plain = layup.scale === undefined && layup.along === undefined ? design : withLayup(design, { scale: undefined, along: undefined });
+  // What a border was given to take up the rounding (`give`) goes too.
+  if (!plain.steps.some((s) => s.type === 'frame' && s.give !== undefined)) return plain;
+  return { ...plain, steps: plain.steps.map((s) => (s.type === 'frame' && s.give !== undefined ? { ...s, give: undefined } : s)) };
 }
 
 /**
@@ -84,6 +87,8 @@ export interface Sizing {
   cut: number;
   /** The step every size is rounded to where it is used, or 0 for none: the design's rounding. */
   grid: number;
+  /** One repeat of the first step's strips as they are milled, side by side: what a slide marked `half` is half of. */
+  period: number;
   /** The saw kerf every cut uses, when the design sets one; otherwise each cutting step's own. */
   kerf?: number;
   /**
@@ -103,7 +108,7 @@ export const woodSetsThickness = (design: Pick<Design, 'steps'>): boolean =>
   !layupOf(design).blocks && !design.steps.some((s) => s.type === 'turn');
 
 /** Sizes used exactly as asked for. */
-export const AS_ASKED: Sizing = { scale: 1, along: 0, alongOn: null, cut: 0, grid: 0 };
+export const AS_ASKED: Sizing = { scale: 1, along: 0, alongOn: null, cut: 0, grid: 0, period: 0 };
 
 /** A size with the fit's `along` added, rounded to the design's step: what the strips' thickness or the cross cut becomes. */
 export const withAlong = (size: number, sizing: Sizing): number => roundTo(size + sizing.along, sizing.grid);
@@ -114,10 +119,12 @@ export function sizingOf(design: Pick<Design, 'steps' | 'dimensions'> & Partial<
   const cut = design.steps.find((s) => s.type === 'crosscut') as Extract<Step, { type: 'crosscut' }> | undefined;
   const stood = design.steps.some((s) => s.type === 'turn');
   const lastFlat = [...design.steps].reverse().find((s) => s.type === 'flatten');
+  // A face-grain 3D board's sizes are fixed by the 60° of its diamonds and are not rounded: see blocksFlat.ts.
+  const grid = layup.blocks?.flat ? 0 : dimensionsOf(design).rounding;
   return {
     scale: layup.scale ?? 1, along: layup.along ?? 0, alongOn: stood ? 'thickness' : cut ? 'crosscut' : null, cut: cut?.width ?? 0,
-    // A face-grain 3D board's sizes are fixed by the 60° of its diamonds and are not rounded: see blocksFlat.ts.
-    grid: layup.blocks?.flat ? 0 : dimensionsOf(design).rounding,
+    grid,
+    period: milledStrips(layup, grid).reduce((sum, s) => sum + s.width, 0),
     kerf: dimensionsOf(design).kerf,
     ...(lastFlat && design.target && woodSetsThickness(design) ? { millTo: { step: lastFlat.id, want: design.target.thickness } } : {}),
   };
