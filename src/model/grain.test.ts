@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { NO_FINISH } from './finish';
-import { fitThickness, fitToTarget, withAutoFit, withCounts } from './fit';
+import { fitThickness, fitToTarget, squareOf, withAutoFit, withCounts, withSquare } from './fit';
 import { volume } from './geometry';
 import { convertGrain, grainOf, withGrain, type Grain } from './grain';
 import { PRESETS, catalog, offerOf } from './presets';
 import { DEFAULT_DIMENSIONS, layupOf, withLayup } from './design';
 import { run } from './test-helpers';
 import { validateDesign } from './storage';
-import type { Design } from './types';
+import type { Design, Step } from './types';
+import { batchOf, batchProblem, canBatch, newStep, run as everyStage, spareStrips } from './pipeline';
+import { PICK_TITLE } from './actions';
 
 /** The other grain. */
 const other = (g: Grain): Grain => (g === 'end' ? 'edge' : 'end');
@@ -206,17 +208,22 @@ describe('the same pattern in the other grain', () => {
     const edge = withGrain(odd, 'edge')!;
     expect(built(edge).squares).toBe(64);
     expect(built(withGrain(edge, 'end')!).squares).toBe(64);
-    // A repeat typed while the size is not held is the board's own: holding the size afterwards does not take the strips back.
+    // A chess board is as many squares wide as it is long: a repeat typed is put back, held or not, and so is one saved that way.
     const made = { ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: DEFAULT_DIMENSIONS };
-    const wider = withAutoFit(made, withLayup(made, { repeat: 5 }));
-    expect(wider.counts).toEqual({ repeat: 5, slices: 8 });
-    expect(built(wider).squares).toBe(80);
-    const held = withAutoFit(wider, { ...wider, autoFit: true });
-    expect(layupOf(held).repeat).toBe(5);
-    expect(built(held).squares).toBe(80);
+    const wider = withAutoFit(made, withLayup(made, { repeat: 6 }));
+    expect(wider.counts).toEqual({ repeat: 4, slices: 8 });
+    expect(layupOf(wider).repeat).toBe(4);
+    expect(built(wider).squares).toBe(64);
+    const saved: Design = { ...withLayup(made, { repeat: 6 }), counts: { repeat: 6, slices: 8 } };
+    for (const opened of [withCounts(saved), fitToTarget({ ...saved, autoFit: true })]) {
+      expect(opened.counts).toEqual({ repeat: 4, slices: 8 });
+      expect(layupOf(opened).repeat).toBe(4);
+      expect(built(opened).squares).toBe(64);
+      expect(Math.abs(built(opened).size[0] - built(opened).size[2])).toBeLessThan(1e-6);
+    }
     // A file from before counts were kept takes them from its strips.
     const { counts: _gone, ...old } = JSON.parse(JSON.stringify(wider));
-    expect(validateDesign(old).counts).toEqual({ repeat: 5, slices: 10 });
+    expect(validateDesign(old).counts).toEqual({ repeat: 4, slices: 8 });
     // Not held, with a border on, in edge grain: turned to end grain it is still the size it was, border and all, and its squares the size they were.
     const border = { id: 'border', type: 'frame', species: 'cherry', width: 1.5, lineSpecies: 'padauk', line: 0.125, block: 3 } as const;
     const flat = withGrain(made, 'edge')!;
@@ -236,5 +243,445 @@ describe('the same pattern in the other grain', () => {
     const mitred = withAutoFit(flat, { ...flat, steps: [...flat.steps, { ...border, mitre: true }] });
     const stock = run(mitred).flatMap((st) => st.stock ?? []).filter((l) => l.use.startsWith('Border: the line'));
     expect(stock.map((l) => l.length)).toEqual([12.25, 12.25]);
+  });
+  it('a chess board has square squares: a strip width, a square length, a square size or one side of the board typed moves the other with it', () => {
+    for (const rounding of [0, 0.0625]) {
+      for (const grain of ['end', 'edge'] as const) {
+        const what = `${grain} grain, rounding ${rounding}`;
+        const made = { ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: { ...DEFAULT_DIMENSIONS, rounding } };
+        const start = grain === 'end' ? made : withGrain(made, 'edge')!;
+        /** The squares of a board, checked to be 64 and square, and the board's size. */
+        const seen = (d: Design) => {
+          const last = run({ ...d, finish: NO_FINISH }, (id) => id).at(-1)!;
+          expect(last.error, what).toBeUndefined();
+          expect(last.slices.flatMap((sl) => sl.pieces).filter((p) => p.species !== 'cherry').length, what).toBe(64);
+          const sq = squareOf(d)!;
+          expect(sq.across, what).toBeCloseTo(sq.along, 6);
+          expect([sq.columns, sq.rows], what).toEqual([8, 8]);
+          return { square: sq.across, size: last.size };
+        };
+        expect(seen(start).square, what).toBeCloseTo(1.5, 6);
+        // Not holding its size: one strip typed 2 wide makes every square 2 by 2 and the board 16 square.
+        const strips = layupOf(start).strips;
+        const wide = withAutoFit(start, withLayup(start, { strips: strips.map((s, i) => (i === 0 ? { ...s, width: 2 } : s)) }));
+        expect(layupOf(wide).strips.map((s) => s.width), what).toEqual([2, 2]);
+        expect(seen(wide), what).toMatchObject({ square: 2 });
+        expect([seen(wide).size[0], seen(wide).size[2]], what).toEqual([16, 16]);
+        // Not holding its size, its Length and Width say the size it finishes at, and one of them typed sets the squares.
+        expect(wide.target, what).toMatchObject({ length: 16, width: 16, thickness: 1.5 });
+        const shorter = withAutoFit(wide, { ...wide, target: { ...wide.target, width: 10 } });
+        expect(shorter.target, what).toMatchObject({ length: 10, width: 10 });
+        expect(seen(shorter).square, what).toBeCloseTo(1.25, 6);
+        // The squares' length typed: the wood's thickness on end grain, the cross cut on edge grain. The strips follow.
+        const longer = grain === 'end'
+          ? withAutoFit(start, withLayup(start, { thickness: layupOf(start).thickness + 0.25 }))
+          : withAutoFit(start, { ...start, steps: start.steps.map((s) => (s.type === 'crosscut' ? { ...s, width: s.width + 0.25 } : s)) });
+        expect(layupOf(longer).strips.map((s) => s.width), what).toEqual([1.75, 1.75]);
+        expect(seen(longer).square, what).toBeCloseTo(1.75, 6);
+        // The square size asked for outright, with a border on: the board is eight squares and the border.
+        const border = { id: 'border', type: 'frame', species: 'cherry', width: 1, lineSpecies: 'cherry', line: 0, block: 3 } as const;
+        const framed = withAutoFit(start, { ...start, steps: [...start.steps.slice(0, -1), border, start.steps.at(-1)!] });
+        const small = withSquare(framed, 1.25);
+        expect(seen(small).square, what).toBeCloseTo(1.25, 6);
+        expect(seen(small).size[0], what).toBeCloseTo(12, 6);
+        expect(framed.target, what).toMatchObject({ length: 14, width: 14 });
+        expect(small.target, what).toMatchObject({ length: 12, width: 12 });
+        // Holding its size: the square asked for sets the board, and one side of the board typed sets the other.
+        const kept = withAutoFit(framed, { ...framed, autoFit: true, target: { ...framed.target, length: 14, width: 14 } });
+        expect(seen(kept).square, what).toBeCloseTo(1.5, 6);
+        const asked = withSquare(kept, 2);
+        expect(asked.target, what).toMatchObject({ length: 18, width: 18 });
+        expect(seen(asked).square, what).toBeCloseTo(2, 6);
+        const typed = withAutoFit(asked, { ...asked, target: { ...asked.target, width: 12 } });
+        expect(typed.target, what).toMatchObject({ length: 12, width: 12 });
+        expect(seen(typed).square, what).toBeCloseTo(1.25, 6);
+        expect(layupOf(typed).strips.map((s) => s.width), what).toEqual([1.25, 1.25]);
+        // A board saved at a size that is not square is fitted as the square board that fits inside it.
+        const oblong = fitToTarget({ ...kept, target: { ...kept.target, length: 16, width: 12 } });
+        expect(oblong.target, what).toMatchObject({ length: 12, width: 12 });
+        seen(oblong);
+      }
+    }
+    // Only a chess board has a square size.
+    const brick = PRESETS.find((p) => p.key === 'brick-grid')!.make();
+    expect(squareOf(brick)).toBeNull();
+    expect(withSquare(brick, 2)).toBe(brick);
+  });
+  it('several boards from the first glue-up, with slices to spare: longer stock, a pick after the cross cut, the same board, and wood for every board', () => {
+    const border = { id: 'border', type: 'frame', species: 'cherry', width: 1, lineSpecies: 'cherry', line: 0, block: 3 } as const;
+    for (const grain of ['end', 'edge'] as const) {
+      const made = { ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: DEFAULT_DIMENSIONS };
+      const flat = grain === 'end' ? made : withGrain(made, 'edge')!;
+      const one = withAutoFit(flat, { ...flat, steps: [...flat.steps.slice(0, -1), border, flat.steps.at(-1)!] });
+      const two: Design = { ...one, batch: { boards: 2, spare: 1 } };
+      expect(batchOf(one), grain).toBeNull();
+      const b = batchOf(two)!;
+      expect(b, grain).toMatchObject({ boards: 2, spare: 1, extra: 9 });
+      const cut = one.steps.find((s) => s.type === 'crosscut') as Extract<Step, { type: 'crosscut' }>;
+      // Nine more slices, each with a kerf: that much more stock, and nothing else.
+      expect(b.length, grain).toBeCloseTo(layupOf(one).length + 9 * (cut.width + 0.125), 6);
+      const a = everyStage({ ...one, finish: NO_FINISH }, (id) => id), stages = everyStage({ ...two, finish: NO_FINISH }, (id) => id);
+      expect(stages.some((st) => st.error), grain).toBe(false);
+      expect(stages[0].size[0], grain).toBeCloseTo(b.length, 6);
+      // One stage more: the pick, straight after the cross cut, which leaves one board's slices.
+      expect(stages.length, grain).toBe(a.length + 1);
+      const at = stages.findIndex((st) => st.title === 'Pick the slices');
+      expect(stages[at - 1].slices.length, grain).toBe(17);
+      expect(stages[at].slices.length, grain).toBe(8);
+      expect(stages[at].summary, grain).toBe('Look over the 17 slices and pick the best 16: 8 for each of the 2 boards. Keep the other one as a spare: a slice to swap in if one is damaged later, or wood to patch a corner with. From here on each step is shown for one board: do it 2 times, once for each board.');
+      // The board is the board it was.
+      for (const axis of [0, 1, 2]) expect(stages.at(-1)!.size[axis], grain).toBeCloseTo(a.at(-1)!.size[axis], 9);
+      // The glue-up of the slices says the boards can share the clamps, once.
+      expect(stages.filter((st) => /All 2 boards can go in the clamps at once/.test(st.summary)).length, grain).toBe(1);
+      // The border is milled for each board: twice the pieces. The strips are counted once, and are longer.
+      const wood = (list: typeof stages, use: RegExp) => list.flatMap((st) => st.stock ?? []).filter((l) => use.test(l.use)).reduce((n, l) => n + l.count, 0);
+      expect(wood(stages, /^Border/), grain).toBe(2 * wood(a, /^Border/));
+      expect(wood(a, /^Border/), grain).toBeGreaterThan(0);
+      expect(stages[0].stock!.map((l) => l.count), grain).toEqual(a[0].stock!.map((l) => l.count));
+      expect(stages[0].stock![0].length, grain).toBeCloseTo(b.length, 6);
+      // A fit sees one board: holding the size, or asking for another square, gives the same strips and stock with or without.
+      const strip = ({ batch: _b, ...d }: Design) => d;
+      expect(strip(withAutoFit(two, { ...two, autoFit: true })), grain).toEqual(withAutoFit(one, { ...one, autoFit: true }));
+      expect(strip(withSquare(two, 1.25)), grain).toEqual(withSquare(one, 1.25));
+      // Spares alone: one board, two more slices to choose from.
+      const spare = everyStage({ ...one, finish: NO_FINISH, batch: { boards: 1, spare: 2 } }, (id) => id);
+      const picked = spare.find((st) => st.title === 'Pick the slices')!;
+      expect(picked.summary, grain).toBe('Look over the 10 slices and pick the best 8 for the board. Keep the other 2 as spares: a slice to swap in if one is damaged later, or wood to patch a corner with.');
+      expect(wood(spare, /^Border/), grain).toBe(wood(a, /^Border/));
+      // Saved and opened it is kept, and numbers that are not whole or in range are mended.
+      expect(validateDesign(JSON.parse(JSON.stringify(two))).batch, grain).toEqual({ boards: 2, spare: 1, strips: 0 });
+      expect(validateDesign({ ...JSON.parse(JSON.stringify(two)), batch: { boards: 2.7, spare: -3 } }).batch, grain).toEqual({ boards: 2, spare: 0, strips: 0 });
+    }
+    // A recipe with no cross cut, one cut at an angle and a 3D board do not take it.
+    for (const key of ['edge-grain-stripes', 'chevron', 'tumbling-blocks']) {
+      const d = PRESETS.find((p) => p.key === key);
+      if (!d) continue;
+      const asked: Design = { ...d.make(), batch: { boards: 2, spare: 1 } };
+      expect(canBatch(asked), key).toBe(false);
+      expect(batchOf(asked), key).toBeNull();
+      expect(everyStage(asked).map((st) => st.title)).toEqual(everyStage({ ...asked, batch: undefined }).map((st) => st.title));
+    }
+    expect(canBatch(PRESETS.find((p) => p.key === 'brick-grid')!.make())).toBe(true);
+    // Spare strips for the first glue-up: three more on a two-wood board are two of the first wood and one of the second.
+    const chess = { ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: DEFAULT_DIMENSIONS };
+    const plain = everyStage(chess, (id) => id), spared = everyStage({ ...chess, batch: { boards: 1, spare: 0, strips: 3 } }, (id) => id);
+    expect(spareStrips({ ...chess, batch: { boards: 1, spare: 0, strips: 3 } })).toBe(3);
+    expect(plain[0].stock!.map((l) => [l.species, l.count])).toEqual([['walnut', 4], ['maple', 4]]);
+    expect(spared[0].stock!.map((l) => [l.species, l.count])).toEqual([['walnut', 6], ['maple', 5]]);
+    expect(spared[0].summary).toContain('4 maple strips 1 1/2″ wide. Rip 3 more than the panel needs, 2 walnut and 1 maple: pick the best 8 to use and keep the rest as spares.');
+    expect(plain[0].summary).not.toContain('more than the panel needs');
+    // Nothing else changes: the same stages, the same strips on the bench, the same board.
+    expect(spared.map((st) => st.title)).toEqual(plain.map((st) => st.title));
+    expect(spared[0].slices.length).toBe(8);
+    expect(spared.at(-1)!.size).toEqual(plain.at(-1)!.size);
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...chess, batch: { boards: 1, spare: 0, strips: 3 } }))).batch).toEqual({ boards: 1, spare: 0, strips: 3 });
+    // A 3D board's strips are its diamonds: no spares.
+    const blocks = PRESETS.find((p) => p.key === 'tumbling-blocks')!.make();
+    expect(spareStrips({ ...blocks, batch: { boards: 1, spare: 0, strips: 3 } })).toBe(0);
+  });
+  it('what the second review of the squares and the batch found', () => {
+    const chess = (rounding = DEFAULT_DIMENSIONS.rounding): Design =>
+      withCounts({ ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: { ...DEFAULT_DIMENSIONS, rounding } });
+    const border: Step = { id: 'b', type: 'frame', species: 'cherry', width: 1, lineSpecies: 'maple', line: 0, block: 0 };
+    /** How far a board's squares are from square. */
+    const off = (d: Design) => Math.abs(squareOf(d)!.across - squareOf(d)!.along);
+
+    // Held, stood on end, on steps the flattening is not a whole number of: the squares are square
+    // to well within a step, where rounding each size its own way left them a whole step apart.
+    for (const rounding of [0.001, 0.005, 0.01, 0.1 / 25.4, 0.5 / 25.4, 1 / 25.4]) {
+      for (const side of [12, 14.3, 17.1]) {
+        for (const framed of [false, true]) {
+          const base = chess(rounding);
+          const held = fitToTarget({ ...base, steps: framed ? [...base.steps, border] : base.steps, autoFit: true, target: { ...base.target, length: side, width: side } });
+          const what = `rounding ${rounding}, side ${side}, ${framed ? 'with' : 'without'} a border`;
+          expect(squareOf(held)!.rows, what).toBe(8);
+          expect(off(held), what).toBeLessThan(rounding / 2 + 1e-6);
+        }
+      }
+    }
+
+    // Fitting a held board again changes nothing: the thickness asked for does not flip between two values.
+    for (const [side, framed] of [[15, true], [14.3, false]] as const) {
+      const base = chess();
+      const once = fitToTarget({ ...base, steps: framed ? [...base.steps, border] : base.steps, autoFit: true, target: { ...base.target, length: side, width: side } });
+      const twice = fitToTarget(once), thrice = fitToTarget(twice);
+      expect(layupOf(twice).thickness, `side ${side}`).toBeCloseTo(layupOf(once).thickness, 9);
+      expect(layupOf(thrice).thickness, `side ${side}`).toBeCloseTo(layupOf(once).thickness, 9);
+      expect(layupOf(thrice).along ?? 0, `side ${side}`).toBeCloseTo(layupOf(once).along ?? 0, 9);
+      expect(layupOf(thrice).strips[0].width, `side ${side}`).toBeCloseTo(layupOf(once).strips[0].width, 9);
+    }
+
+    // An accent strip among the strips is not a square: the squares keep their size, and opening the design again changes nothing.
+    {
+      const base = chess();
+      const strips = layupOf(base).strips;
+      const lined = withAutoFit(base, withLayup(base, { strips: [...strips, { id: 'accent', species: 'cherry', width: 0.125 }] }));
+      expect(layupOf(lined).strips.filter((s) => s.width > 1).map((s) => s.width)).toEqual(strips.map((s) => s.width));
+      expect(off(lined)).toBeLessThan(1e-6);
+      const again = withCounts(lined);
+      expect(layupOf(again).strips.map((s) => s.width)).toEqual(layupOf(lined).strips.map((s) => s.width));
+      expect(layupOf(again).thickness).toBeCloseTo(layupOf(lined).thickness, 9);
+    }
+
+    // A square strip typed thinner than a square can be stays a square, at the smallest size, and the others follow it.
+    {
+      const base = chess();
+      const strips = layupOf(base).strips;
+      const thin = withAutoFit(base, withLayup(base, { strips: strips.map((s, i) => (i === 0 ? { ...s, width: 0.25 } : s)) }));
+      expect(layupOf(thin).strips.map((s) => s.width)).toEqual(strips.map(() => 0.375));
+      expect(squareOf(thin)!.columns).toBe(8);
+      expect(off(thin)).toBeLessThan(1e-6);
+    }
+
+    // A flattening made deeper is not a square size typed: the strips keep their width and the wood is made thicker.
+    {
+      const base = chess();
+      const at = base.steps.findIndex((s) => s.type === 'flatten');
+      const flat = base.steps[at] as Extract<Step, { type: 'flatten' }>;
+      const deeper = withAutoFit(base, { ...base, steps: base.steps.map((s, i) => (i === at ? { ...flat, top: flat.top + 0.0625 } : s)) });
+      expect(layupOf(deeper).strips.map((s) => s.width)).toEqual(layupOf(base).strips.map((s) => s.width));
+      expect(layupOf(deeper).thickness).toBeCloseTo(layupOf(base).thickness + 0.0625, 9);
+      expect(off(deeper)).toBeLessThan(1e-6);
+    }
+
+    // A board that stops holding its size says the size it finishes at, there and then.
+    {
+      const base = { ...chess(0.125), autoFit: true } as Design;
+      const held = withAutoFit(base, { ...base, target: { ...base.target, length: 14.3 } });
+      const freed = withAutoFit(held, { ...held, autoFit: false });
+      const size = everyStage({ ...freed, finish: NO_FINISH }, (id) => id).at(-1)!.size;
+      expect(freed.target.length).toBeCloseTo(Math.max(size[0], size[2]), 9);
+      expect(freed.target.width).toBeCloseTo(Math.min(size[0], size[2]), 9);
+      expect(off(freed)).toBeLessThan(1e-6);
+    }
+
+    // A batch that cannot be cut is said so, on the first step, and the recipe is one board's; one that can has no such warning.
+    {
+      const base = chess();
+      expect(batchProblem(base)).toBeNull();
+      expect(batchProblem({ ...base, batch: { boards: 2, spare: 2 } })).toBeNull();
+      const many: Design = { ...base, batch: { boards: 12, spare: 24 } };
+      expect(batchOf(many)).toBeNull();
+      expect(batchProblem(many)).toMatch(/12 boards and 24 spare slices cannot be cut from one glue-up/);
+      const stages = everyStage({ ...many, finish: NO_FINISH }, (id) => id);
+      expect(stages[0].warning).toMatch(/cannot be cut from one glue-up/);
+      expect(stages.some((st) => st.title === PICK_TITLE)).toBe(false);
+      expect(stages.some((st) => st.error)).toBe(false);
+      const fine = everyStage({ ...base, batch: { boards: 2, spare: 2 }, finish: NO_FINISH }, (id) => id);
+      expect(fine.some((st) => /cannot be cut/.test(st.warning ?? ''))).toBe(false);
+    }
+  });
+
+  it('what the third review of the squares and the batch found', () => {
+    const chess = (rounding = DEFAULT_DIMENSIONS.rounding): Design =>
+      withCounts({ ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: { ...DEFAULT_DIMENSIONS, rounding } });
+    /** How far a board's squares are from square. */
+    const off = (d: Design) => Math.abs(squareOf(d)!.across - squareOf(d)!.along);
+    /** The design with both ends trimmed by this much after its last glue-up. */
+    const trimmed = (d: Design, by: number): Design => {
+      const at = d.steps.map((s) => s.type).lastIndexOf('glue');
+      const trim = { ...newStep('trim'), x0: by, x1: by, z0: 0, z1: 0 } as Step;
+      return withAutoFit(d, { ...d, steps: [...d.steps.slice(0, at + 1), trim, ...d.steps.slice(at + 1)] });
+    };
+    const size = (d: Design) => everyStage({ ...d, finish: NO_FINISH }, (id) => id).at(-1)!.size;
+
+    // Squares half a rounding step off square, which a trim of half a step a square leaves, are as
+    // square as can be: opening the design again and again does not move its wood back and forth.
+    for (const [rounding, by] of [[0.125, 0.25], [0.0625, 0.125]] as const) {
+      const once = withCounts(trimmed(chess(rounding), by));
+      const twice = withCounts(once), thrice = withCounts(twice);
+      expect(size(once).every((v) => v > 0), `rounding ${rounding}`).toBe(true);
+      expect(layupOf(twice).thickness, `rounding ${rounding}`).toBe(layupOf(once).thickness);
+      expect(layupOf(thrice).thickness, `rounding ${rounding}`).toBe(layupOf(once).thickness);
+      expect(size(thrice), `rounding ${rounding}`).toEqual(size(once));
+    }
+
+    // A Length typed on a trimmed board rounded to the millimetre: the squares stay square to within
+    // half a step, strips and length together, where the strips used to change and the length not.
+    for (const side of [10, 15, 18.3]) {
+      const base = trimmed(chess(1 / 25.4), 0.25);
+      const sized = withAutoFit(base, { ...base, target: { ...base.target, length: side } });
+      expect(squareOf(sized)!.rows, `side ${side}`).toBe(8);
+      expect(off(sized), `side ${side}`).toBeLessThan(0.5 / 25.4 + 1e-6);
+    }
+
+    // Held, with an accent strip among its strips: one side typed still sets the other.
+    {
+      const base = chess();
+      const lined = withAutoFit(base, withLayup(base, { strips: [...layupOf(base).strips, { id: 'accent', species: 'cherry', width: 0.125 }] }));
+      const held = withAutoFit(lined, { ...lined, autoFit: true });
+      const longer = withAutoFit(held, { ...held, target: { ...held.target, length: 16 } });
+      const wider = withAutoFit(held, { ...held, target: { ...held.target, width: 16 } });
+      expect(longer.target.length).toBeGreaterThan(held.target.length + 1);
+      expect(longer.target.width).toBeGreaterThan(held.target.width + 1);
+      expect(wider.target.length).toBeCloseTo(longer.target.length, 6);
+      expect(wider.target.width).toBeCloseTo(longer.target.width, 6);
+      expect(off(longer)).toBeLessThan(DEFAULT_DIMENSIONS.rounding / 2 + 1e-6);
+    }
+
+    // An accent strip typed as wide as a square could be stays an accent: the board keeps eight columns of squares.
+    {
+      const base = chess();
+      const lined = withAutoFit(base, withLayup(base, { strips: [...layupOf(base).strips, { id: 'accent', species: 'cherry', width: 0.125 }] }));
+      const fat = withAutoFit(lined, withLayup(lined, { strips: layupOf(lined).strips.map((s) => (s.id === 'accent' ? { ...s, width: 0.5 } : s)) }));
+      const accent = layupOf(fat).strips.find((s) => s.id === 'accent')!;
+      expect([accent.width, accent.locked]).toEqual([0.5, true]);
+      expect(squareOf(fat)!.columns).toBe(8);
+      expect(squareOf(fat)!.across).toBeCloseTo(squareOf(lined)!.across, 9);
+    }
+
+    // What a batch that cannot be cut says: one spare is a slice, and a board that cannot be cut at all is the cross cut's to report.
+    {
+      const base = chess();
+      const long = withLayup(base, { strips: layupOf(base).strips.map((s) => ({ ...s })) });
+      expect(batchProblem({ ...long, batch: { boards: 12, spare: 1 } })).toMatch(/^12 boards and 1 spare slice cannot be cut/);
+      expect(batchProblem({ ...withLayup(base, { length: 1 }), batch: { boards: 12, spare: 24 } })).toBeNull();
+    }
+  });
+
+  it('what the fourth review of the squares found', () => {
+    const chess = (): Design => withCounts({ ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: DEFAULT_DIMENSIONS });
+    const accent = { id: 'accent', species: 'cherry', width: 0.125 };
+    /** The widths and locks of a design's strips, in order. */
+    const strips = (d: Design) => layupOf(d).strips.map((s) => [s.id, s.width, s.locked]);
+
+    // A strip moved up the list is not a strip typed: no square becomes an accent, held or not, and no width changes.
+    for (const held of [true, false]) {
+      const base = chess();
+      const lined = withAutoFit(base, withLayup(base, { strips: [...layupOf(base).strips, accent] }));
+      const start = held ? withAutoFit(lined, { ...lined, autoFit: true }) : lined;
+      const [a, b, c] = layupOf(start).strips;
+      const moved = withAutoFit(start, withLayup(start, { strips: [a, c, b] }));
+      expect(layupOf(moved).strips.map((s) => s.id), `held ${held}`).toEqual([a.id, c.id, b.id]);
+      expect(layupOf(moved).strips.every((s) => s.locked === undefined), `held ${held}`).toBe(true);
+      expect(squareOf(moved)!.columns, `held ${held}`).toBe(8);
+      if (!held) expect([...strips(moved)].sort(), 'not held').toEqual([...strips(start)].sort());
+    }
+
+    // Held: a square typed too narrow does not turn into an accent, the board keeps its size and its squares, and typing it back changes nothing.
+    {
+      const base = { ...chess(), autoFit: true } as Design;
+      const type = (d: Design, width: number) => withAutoFit(d, withLayup(d, { strips: layupOf(d).strips.map((s, i) => (i === 0 ? { ...s, width } : s)) }));
+      const slip = type(base, 0.2);
+      expect(layupOf(slip).strips.every((s) => s.locked === undefined && s.width >= 0.375)).toBe(true);
+      expect(squareOf(slip)!.columns).toBe(8);
+      expect(Math.abs(squareOf(slip)!.across - squareOf(slip)!.along)).toBeLessThan(DEFAULT_DIMENSIONS.rounding / 2 + 1e-6);
+      expect([slip.target.length, slip.target.width]).toEqual([base.target.length, base.target.width]);
+      expect(everyStage({ ...slip, finish: NO_FINISH }, (id) => id).at(-1)!.size[0]).toBeCloseTo(everyStage({ ...base, finish: NO_FINISH }, (id) => id).at(-1)!.size[0], 6);
+      const back = type(slip, 1.5);
+      expect(layupOf(back).strips.every((s) => s.locked === undefined)).toBe(true);
+      expect(squareOf(back)!.columns).toBe(8);
+      expect(Math.abs(squareOf(back)!.across - squareOf(back)!.along)).toBeLessThan(DEFAULT_DIMENSIONS.rounding / 2 + 1e-6);
+    }
+
+    // A strip typed wider than any stock can make squares of is not taken: the board stays as it was.
+    {
+      const base = withGrain(chess(), 'edge')!;
+      const huge = withAutoFit(base, withLayup(base, { strips: layupOf(base).strips.map((s, i) => (i === 0 ? { ...s, width: 20 } : s)) }));
+      expect(layupOf(huge).strips.map((s) => s.width)).toEqual(layupOf(base).strips.map((s) => s.width));
+      expect(Math.abs(squareOf(huge)!.across - squareOf(huge)!.along)).toBeLessThan(DEFAULT_DIMENSIONS.rounding / 2 + 1e-6);
+    }
+  });
+
+  it('what the review of the squares and the batch found', () => {
+    const chess = (grain: 'end' | 'edge'): Design => {
+      const made = { ...catalog({ length: 12, width: 12, thickness: 1.5 }).find((o) => o.key === 'chess')!.make(), dimensions: DEFAULT_DIMENSIONS };
+      return grain === 'end' ? made : withGrain(made, 'edge')!;
+    };
+    /** A board's squares (64 unless told otherwise, and square), its rows of slices and its size. */
+    const seen = (d: Design, what: string, squares = 64) => {
+      const last = everyStage({ ...d, finish: NO_FINISH }, (id) => id).at(-1)!;
+      expect(last.error, what).toBeUndefined();
+      expect(last.slices.flatMap((sl) => sl.pieces).filter((p) => p.species === 'walnut' || p.species === 'maple').length, what).toBe(squares);
+      const sq = squareOf(d)!;
+      expect(sq.across, what).toBeCloseTo(sq.along, 6);
+      return { square: sq.across, rows: sq.rows, columns: sq.columns, size: last.size };
+    };
+    for (const grain of ['end', 'edge'] as const) {
+      const start = chess(grain);
+      // Held, made 16 square, let go, then made 12 again by its Length: eight rows, not the ten the longer stock would cut.
+      const held = withAutoFit(start, { ...start, autoFit: true });
+      const big = withAutoFit(held, { ...held, target: { ...held.target, length: 16 } });
+      expect(seen(big, `${grain} big`).square).toBeCloseTo(2, 6);
+      const free = withAutoFit(big, { ...big, autoFit: false });
+      const small = withAutoFit(free, { ...free, target: { ...free.target, length: 12 } });
+      expect(seen(small, `${grain} small`)).toMatchObject({ rows: 8, columns: 8 });
+      expect(small.target, grain).toMatchObject({ length: 12, width: 12 });
+      expect(seen(withSquare(free, 1.5), `${grain} square typed`).rows).toBe(8);
+      // Its grain turned after that: still eight by eight and square.
+      const turned = withGrain(free, grain === 'end' ? 'edge' : 'end')!;
+      expect(seen(turned, `${grain} turned`)).toMatchObject({ rows: 8, columns: 8 });
+      expect(Math.abs(seen(turned, grain).size[0] - seen(turned, grain).size[2]), grain).toBeLessThan(1e-6);
+      // Stock typed longer on a board that does not hold its size is cut back to eight rows.
+      expect(seen(withAutoFit(start, withLayup(start, { length: 20 })), `${grain} long stock`).rows).toBe(8);
+      // The saw kerf or the rounding changed: eight rows still, square, and the target says the size.
+      for (const dimensions of [{ ...DEFAULT_DIMENSIONS, kerf: 0.25 }, { ...DEFAULT_DIMENSIONS, rounding: 0.125 }]) {
+        const changed = withAutoFit(start, { ...start, dimensions });
+        const s = seen(changed, `${grain} ${JSON.stringify(dimensions)}`);
+        expect(s.rows, grain).toBe(8);
+        expect(changed.target.length, grain).toBeCloseTo(Math.max(s.size[0], s.size[2]), 6);
+      }
+      // Accent strips put between the slices are not squares: the squares stay the size they were, held or not.
+      const accents = { id: 'accents', type: 'insert', species: 'cherry', thickness: 0.125, every: 1 } as const;
+      const at = start.steps.findIndex((st) => st.type === 'glue' && start.steps.indexOf(st) > 1);
+      const lined = withAutoFit(start, { ...start, steps: [...start.steps.slice(0, at), accents, ...start.steps.slice(at)] });
+      expect(seen(lined, `${grain} accents`).square).toBeCloseTo(1.5, 6);
+      const linedHeld = withAutoFit(lined, { ...lined, autoFit: true });
+      expect(seen(linedHeld, `${grain} accents held`).square).toBeCloseTo(1.5, 6);
+      // Held and not eight by eight (a ninth strip closing the pattern): the squares are still square.
+      const nine = withAutoFit(held, withLayup(held, { closeWithFirst: true }));
+      const n = seen(nine, `${grain} nine wide`, 72);
+      expect([n.columns, n.rows], grain).toEqual([9, 8]);
+      expect(Math.max(n.size[0], n.size[2]) / Math.min(n.size[0], n.size[2]), grain).toBeCloseTo(9 / 8, 2);
+      // A side typed shorter than the borders leaves the board as it was, held or not.
+      const border = { id: 'border', type: 'frame', species: 'cherry', width: 3, lineSpecies: 'cherry', line: 0, block: 3 } as const;
+      for (const framed of [withAutoFit(held, { ...held, steps: [...held.steps.slice(0, -1), border, held.steps.at(-1)!] }), withAutoFit(start, { ...start, steps: [...start.steps.slice(0, -1), border, start.steps.at(-1)!] })]) {
+        const tiny = withAutoFit(framed, { ...framed, target: { ...framed.target, width: 5 } });
+        expect(tiny.target, grain).toEqual(framed.target);
+        expect(seen(tiny, `${grain} tiny`).size).toEqual(seen(framed, grain).size);
+      }
+    }
+    // A batch never changes the board: a kerf off the rounding step, where sums of slices and kerfs do not land on a step.
+    const checkered = PRESETS.find((p) => p.key === 'checkerboard')!.make();
+    for (const [length, batch] of [[22.75, { boards: 1, spare: 3 }], [19.25, { boards: 2, spare: 0 }], [21, { boards: 1, spare: 1 }]] as const) {
+      const one: Design = { ...withLayup(checkered, { length }), autoFit: false, dimensions: { ...DEFAULT_DIMENSIONS, rounding: 0.125, kerf: 0.09375 } };
+      const plain = everyStage({ ...one, finish: NO_FINISH }, (id) => id), many = everyStage({ ...one, finish: NO_FINISH, batch }, (id) => id);
+      const what = `${length} ${JSON.stringify(batch)}`;
+      expect(many.some((st) => st.error), what).toBe(false);
+      for (const axis of [0, 1, 2]) expect(many.at(-1)!.size[axis], what).toBeCloseTo(plain.at(-1)!.size[axis], 9);
+      const cut = plain.find((st) => st.title === 'Cross cut')!.slices.length;
+      const b = batchOf({ ...one, batch })!;
+      expect(b.keep, what).toBe(cut);
+      expect(many.find((st) => st.title === 'Cross cut')!.slices.length, what).toBe(b.keep + b.extra);
+      expect(b.keep + b.extra, what).toBeGreaterThanOrEqual(batch.boards * cut + batch.spare);
+      expect(many.find((st) => st.title === 'Pick the slices')!.slices.length, what).toBe(cut);
+    }
+    // Trims before the cut, automatic or an odd size, are taken off before the slices are counted: the spares are the spares asked for.
+    const end = chess('end');
+    for (const trim of [{ auto: true, x0: 1, x1: 1 }, { auto: false, x0: 0.28, x1: 0.28 }]) {
+      const trimmed = withCounts({ ...end, steps: end.steps.map((st) => (st.type === 'trim' ? { ...st, ...trim } : st)) });
+      for (const batch of [{ boards: 2, spare: 1 }, { boards: 3, spare: 0 }]) {
+        const b = batchOf({ ...trimmed, batch })!;
+        expect([b.keep, b.extra], JSON.stringify([trim, batch])).toEqual([8, 8 * (batch.boards - 1) + batch.spare]);
+      }
+    }
+    // The cut, not the pick, says the slices' width is the board's thickness.
+    const picked = everyStage({ ...end, batch: { boards: 2, spare: 0 } }, (id) => id);
+    expect(picked.find((st) => st.title === 'Cross cut')!.summary).toContain('The width of these slices is the thickness of the board');
+    expect(picked.find((st) => st.title === 'Pick the slices')!.summary).not.toContain('thickness of the board');
+    // A recipe whose cut does not run along the ripped length (a quarter turn first, a border first) makes one board at a time.
+    const cutAt = end.steps.findIndex((st) => st.type === 'crosscut');
+    for (const extra of [{ id: 'turn', type: 'rotate' }, { id: 'early', type: 'frame', species: 'cherry', width: 1, lineSpecies: 'cherry', line: 0, block: 3 }] as Step[]) {
+      const odd: Design = { ...end, steps: [...end.steps.slice(0, cutAt), extra, ...end.steps.slice(cutAt)], batch: { boards: 2, spare: 1 } };
+      expect(canBatch(odd), extra.type).toBe(false);
+      expect(batchOf(odd), extra.type).toBeNull();
+    }
+    // Spare strips beside a spacer: the sentence counts the strips that have spares, not the spacer.
+    const first = layupOf(end);
+    const spaced: Design = { ...withLayup(end, { strips: [...first.strips, { id: 'gap', species: 'poplar', width: 0.5, spacer: true }] }), counts: undefined, batch: { boards: 1, spare: 0, strips: 3 } };
+    const rip = everyStage(spaced, (id) => id)[0];
+    expect(rip.error).toBeUndefined();
+    expect(rip.summary).toContain('Rip 3 more than the panel needs, 2 walnut and 1 maple: pick the best 8 to use and keep the rest as spares.');
+    expect(rip.stock!.filter((l) => l.spacer).map((l) => l.count)).toEqual([4]);
   });
 });

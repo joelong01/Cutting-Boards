@@ -3,9 +3,11 @@ import { HOLD, buyRows, buyWords, lumberSizes } from '../model/buylist';
 import { Defaults } from '../model/defaults';
 import { breakdownSteps, leftoverText, shortText, type Breakdown } from '../model/stock';
 import { Len } from './inputs';
+import { PieceTable } from './PieceTable';
 import { speciesById } from '../model/species';
 import { Fragment } from 'react';
-import type { Design, Species } from '../model/types';
+import type { Design, Species, StockLine } from '../model/types';
+import { batchOf, spareStrips } from '../model/pipeline';
 import { cubicMetres, sensible, showBoardFeet, showLength, showSize, showText, type Units } from '../model/units';
 
 interface Props {
@@ -18,6 +20,10 @@ interface Props {
   onChange?: (d: Design) => void;
   /** False leaves out the written order of operations, for a sheet that shows it with pictures instead. */
   steps?: boolean;
+  /** False leaves out the buy list. */
+  buy?: boolean;
+  /** Given, puts under each instruction a table of the pieces that step cuts, one list for each of the cut list's operations (`operationPieces`): an option of the instructions, on screen and on paper. */
+  tables?: StockLine[][];
   /** How every length is written: the design's notation and rounding, chosen in the Dimensions tile. */
   units: Units;
 }
@@ -27,20 +33,22 @@ interface Props {
  * thickness of lumber a row that says the board to ask for, and under it a line for each size
  * of piece cut from it (for a board not started from wood on hand: buying comes before milling, so it comes
  * first), the stock to mill, and (unless `steps` is false) the numbered
- * order of operations, every length written the way the design's Dimensions ask. A board started
+ * order of operations (with `tables`, each instruction followed by a table of the pieces it cuts), every length written the way the design's Dimensions ask. A board started
  * from the wood on hand has a section before the stock: for each rough board, the cuts that break
  * it down into that stock, one operation a line, then what is left over. When the board as it
  * now stands needs more wood than was listed, a warning that says what is short is there
  * instead: a plan that makes only part of the board is not one to take to the saw. Used on
  * screen and in the print sheet.
  */
-export function CutListPanel({ design, cutList, breakdown, species, onChange, steps = true, units }: Props) {
+export function CutListPanel({ design, cutList, breakdown, species, onChange, steps = true, buy = true, tables, units }: Props) {
   const u = sensible(units);
   /** A length in the chosen units. */
   const len = (v: number) => showLength(v, u);
   /** A wood's name. */
   const named = (id: string) => speciesById(species, id).name;
   const copies = design.stock?.copies ?? 1;
+  // Several boards from the first glue-up, or slices to spare: the counts below are for all of them.
+  const batch = batchOf(design);
   const [fx, fy, fz] = cutList.finished;
   const long = Math.max(fx, fz), short = Math.min(fx, fz);
   const tLong = Math.max(design.target.length, design.target.width), tShort = Math.min(design.target.length, design.target.width);
@@ -60,7 +68,7 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
         </tbody>
       </table>
 
-      {!design.stock && cutList.lines.length > 0 && (
+      {buy && !design.stock && cutList.lines.length > 0 && (
         <div className="buy-list">
           <h3>Buy list</h3>
           <table>
@@ -120,6 +128,16 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
       )}
 
       <h3>Stock to mill</h3>
+      {/* Extra slices are length, not pieces: say how many slices the longer strips are cut into, so the Qty column is not read as missing them. */}
+      {batch && (
+        <p className="note batch">
+          {batch.boards > 1 ? `This is the wood for ${batch.boards} boards` : 'This is the wood for one board'}
+          {`: the strips of the first glue-up are no more in number but longer, long enough to cross cut ${batch.keep + batch.extra} slices, ${batch.keep} for ${batch.boards > 1 ? 'each board' : 'the board'}`}
+          {batch.keep + batch.extra - batch.boards * batch.keep > 0 ? ` and ${batch.keep + batch.extra - batch.boards * batch.keep} to spare` : ''}
+          {batch.boards > 1 ? `. Every piece made after the cross cut is counted ${batch.boards} times.` : '.'}
+        </p>
+      )}
+      {spareStrips(design) > 0 && <p className="note spare-strips">The strips of the first glue-up include {spareStrips(design)} more than the panel takes, to pick the best from.</p>}
       <table>
         <thead>
           <tr><th>Wood</th><th>Qty</th><th>Rough cut</th><th>Mill to</th><th>For</th></tr>
@@ -166,6 +184,7 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
           <li key={i}>
             <strong>{o.title}.</strong> {showText(o.text, u)}
             {o.warning && <span className="warning"> Check: {showText(o.warning, u)}</span>}
+            {tables?.[i] && <PieceTable pieces={tables[i]} species={species} units={u} />}
           </li>
         ))}
       </ol>

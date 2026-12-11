@@ -3,6 +3,23 @@ import { inches } from './fractions';
 import { counted, fits, some } from './stock';
 import type { Dimensions, LumberSize } from './types';
 
+/**
+ * The largest square an end-grain chess board can have from the lumber that is bought: stood on
+ * end, a square is as long as the wood is thick less what is flattened off before the cut, so
+ * the thickest lumber ticked, at what it mills to, makes squares that much bigger or smaller
+ * than the wood now asked for does. `square` is the square's length now and `wood` the thickness
+ * the strips are glued up at; `grid` is the design's rounding step, and the answer is rounded
+ * down to it. `over` says the square now asked for is bigger than that. Null when no lumber is
+ * ticked.
+ */
+export function squareFrom(square: number, wood: number, sizes: LumberSize[], grid: number): { quarters: number; size: number; over: boolean } | null {
+  const thickest = sizes.filter((l) => l.use).sort((a, b) => b.milled - a.milled)[0];
+  if (!thickest) return null;
+  const exact = square + thickest.milled - wood;
+  const size = grid > 0 ? Math.floor(exact / grid + 1e-6) * grid : exact;
+  return { quarters: thickest.quarters, size, over: square > size + 1e-6 };
+}
+
 // What lumber to buy for a board. A cut list has a line for each size of piece; lumber is
 // bought rough, by its wood and its thickness, at a width and a length. So every size of piece
 // that comes from the same wood at the same thickness is cut from one board here, one after

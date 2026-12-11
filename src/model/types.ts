@@ -431,9 +431,20 @@ export interface Design {
    * Set on a pattern that is a fixed number of pieces whatever its size: a chess board is eight
    * squares by eight. `repeat` is how many times the strips repeat and `slices` how many slices
    * the first cross cut makes. A fit to the target then leaves both alone and changes only the
-   * sizes: add a border and the squares get smaller, never fewer.
+   * sizes: add a border and the squares get smaller, never fewer. Such a pattern's squares are
+   * square: a fit and an edit keep them as long as they are wide (`squareTarget`, `squared` in fit.ts).
    */
   counts?: { repeat: number; slices: number };
+  /**
+   * More than one board from the first glue-up, and slices to spare. The first panel is glued
+   * up long enough to cross cut the slices for `boards` boards and `spare` more; after the cut
+   * the best are picked, the rest kept as spares, and every later step is done once for each
+   * board. `strips` is how many strips to rip beyond what the first glue-up takes, so the best
+   * can be picked for it (`spareStrips` in pipeline.ts). None of these changes the size of a
+   * board: only the wood and the first glue-up. Absent means one board and no spares. See
+   * `batchOf` in pipeline.ts for the recipes that take more boards and spare slices.
+   */
+  batch?: { boards: number; spare: number; strips?: number };
   /**
    * Extra to leave on each strip when breaking down rough lumber, before it is jointed and planed
    * to the size the glue-up needs. Thickness and width are totals, not per face. Absent means the

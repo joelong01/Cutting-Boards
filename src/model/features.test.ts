@@ -226,7 +226,8 @@ describe('each kind of step', () => {
     // Two ends as long as the panel is wide, two sides the whole new length.
     expect(cherry).toEqual([[1, 2], [1, 2], [8.625, 1], [8.625, 1]]);
     expect(framed.stock!.map((l) => [l.species, l.count, l.length])).toEqual([['cherry', 2, 2], ['cherry', 2, 8.625], ['ash', 2, 2], ['ash', 2, 8.625]]);
-    expect(framed.summary).toMatch(/Mill four cherry border pieces/);
+    // A border with a line is two woods: the instruction says the whole order first, then each wood planed, ripped and cut.
+    expect(framed.summary).toMatch(/^The border is made up in full before any of it goes on the board: its pieces and lines are milled, ripped and cut here, a line is then glued to each piece, and only then are they glued to the board\. For the border pieces, plane cherry .* thick, rip it .* wide and cut four pieces to length: two .* long for the ends and two .* long for the sides\. For the lines, plane ash .* thick, rip four lines .* wide off its edge and cut them to length: two .* long and two .* long\./);
     // No line when its thickness is 0.
     const plain = run(twoStrip({ type: 'frame', species: 'cherry', width: 1, lineSpecies: 'ash', line: 0, block: 3 }))[1];
     expect(plain.slices[0].pieces.some((p) => p.species === 'ash')).toBe(false);

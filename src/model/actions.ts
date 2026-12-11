@@ -46,6 +46,11 @@ export type Action =
   /** Bring back the slices set aside and put one of the slices on the bench after each. */
   | { type: 'interleave' }
   /**
+   * Choose the slices to use from more than one board's worth: `keep` for each of `boards`
+   * boards, the rest kept as spares. What is on the bench afterwards is one board's slices.
+   */
+  | { type: 'pick'; keep: number; boards: number }
+  /**
    * Saw a panel across into slices `width` wide, the blade `angle` degrees off square, losing
    * `kerf` between them. With `blade`, the blade is thinner than that: each cut is sawing out a
    * spacer `kerf` wide and takes more than one pass.
@@ -105,6 +110,9 @@ export type Action =
 
 export type ActionType = Action['type'];
 
+/** What picking the slices for each board is called: the stage a batch of boards adds after the first cross cut. */
+export const PICK_TITLE = 'Pick the slices';
+
 /** What each action is called when it is run on its own. A step gives its stage its own title. */
 const TITLES: Record<ActionType, string> = {
   rip: 'Rip the strips',
@@ -112,6 +120,7 @@ const TITLES: Record<ActionType, string> = {
   glueFaces: 'Glue the faces on',
   setAside: 'Set the slices aside',
   interleave: 'Interleave the slices',
+  pick: PICK_TITLE,
   crosscut: 'Cross cut',
   rotate: 'Turn',
   shift: 'Offset',
@@ -532,6 +541,26 @@ function crosscut(prev: Stage, step: Extract<Action, { type: 'crosscut' }>): Sta
   return stage('slices', slices, title, summary);
 }
 
+/**
+ * Pick the slices to use from a cross cut that made more than one board needs: see the `pick`
+ * action. The work that leaves is one board's slices, the first `keep`, since every later step
+ * is shown for one board; the instruction says how many to pick in all and what the rest are for.
+ */
+function pick(prev: Stage, a: Extract<Action, { type: 'pick' }>): Stage {
+  const title = TITLES.pick;
+  if (prev.kind !== 'slices') return failed(prev, title, 'This works on loose slices. Add a "Cross cut" step before it.');
+  const made = prev.slices.length, used = a.keep * a.boards, spare = made - used;
+  if (!(a.keep > 0) || spare < 0) return failed(prev, title, 'There are not enough slices to pick from. Make the stock longer.');
+  const spares = spare > 0
+    ? ` Keep the other ${spare === 1 ? 'one as a spare' : `${spare} as spares`}: a slice to swap in if one is damaged later, or wood to patch a corner with.`
+    : '';
+  const summary = a.boards > 1
+    ? `Look over the ${made} slices and pick the best ${used}: ${a.keep} for each of the ${a.boards} boards.${spares} `
+      + `From here on each step is shown for one board: do it ${a.boards} times, once for each board.`
+    : `Look over the ${made} slices and pick the best ${a.keep} for the board.${spares}`;
+  return stage('slices', prev.slices.slice(0, a.keep).map((s) => ({ pieces: s.pieces })), title, summary);
+}
+
 /** Apply one move (turn, flip or slide) to the selected slices and leave the rest alone, recording the motion for animation. */
 function arrange(
   prev: Stage, sel: Selector, title: string, verb: string, how: string,
@@ -876,15 +905,21 @@ function millBorder(prev: Stage, step: Extract<Step, { type: 'frame' }>, names: 
   } else {
     stock.push({ species: step.species, count: 2, thickness: sy, width: w, length: up(across), use: 'Border: the two end pieces' });
     stock.push({ species: step.species, count: 2, thickness: sy, width: w, length: up(long), use: 'Border: the two side pieces' });
-    how = `Mill four ${names(step.species)} border pieces ${inches(sy)} thick and ${inches(w)} wide: two ${inches(up(across))} long for the ends and two ${inches(up(long))} long for the sides`
+    const lengths = `two ${inches(up(across))} long for the ends and two ${inches(up(long))} long for the sides`
       + `${over(across) || over(long) ? `, a little over, to be ${mitre ? 'cut to length by the mitres' : 'trimmed flush'}` : ''}. `;
+    // With a line the border is two woods, each made in three operations: say each one, in the order it is done.
+    how = lt
+      ? `For the border pieces, plane ${names(step.species)} ${inches(sy)} thick, rip it ${inches(w)} wide and cut four pieces to length: ${lengths}`
+      : `Mill four ${names(step.species)} border pieces ${inches(sy)} thick and ${inches(w)} wide: ${lengths}`;
   }
   if (lt) {
     stock.push({ species: step.lineSpecies, count: 2, thickness: lt, width: sy, length: l1 - l0, use: 'Border: the line at each end' });
     // Mitred, a line is as long as the inside edge of its border piece: shorter than the piece by the border's width at each end.
     const sideLine = mitre ? long - 2 * w : long;
     stock.push({ species: step.lineSpecies, count: 2, thickness: lt, width: sy, length: sideLine, use: 'Border: the line along each side' });
-    how += `Mill four ${names(step.lineSpecies)} lines ${inches(lt)} × ${inches(sy)}: two ${inches(l1 - l0)} long and two ${inches(sideLine)} long. `;
+    how += `For the lines, plane ${names(step.lineSpecies)} ${inches(sy)} thick, rip four lines ${inches(lt)} wide off its edge and cut them to length: two ${inches(l1 - l0)} long and two ${inches(sideLine)} long. `;
+    // A border of two woods is made up whole before any of it meets the board: say so first, with what comes after this.
+    how = `The border is made up in full before any of it goes on the board: its pieces and lines are milled, ripped and cut here, a line is then glued to each piece, ${mitre ? 'the pieces are mitred, ' : ''}and only then are they glued to the board. ${how}`;
   }
   const each = lt ? 'a border piece, its line against the board,' : 'a border piece';
   // The board is not touched yet: the pieces lie beside it, the ends and then the sides. For an
@@ -1284,6 +1319,7 @@ export const ACTIONS: { [K in ActionType]: Apply<K> } = {
   glueFaces,
   setAside,
   interleave,
+  pick,
   crosscut,
   rotate,
   shift,

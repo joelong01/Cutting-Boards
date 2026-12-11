@@ -1,5 +1,5 @@
 import { Defaults } from './defaults';
-import { BEVEL_TITLE, BOARDS_TITLE, EMPTY, act, failed, type Action, type Names } from './actions';
+import { BEVEL_TITLE, BOARDS_TITLE, EMPTY, PICK_TITLE, act, failed, type Action, type Names } from './actions';
 import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, type Sizing } from './design';
 import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
@@ -278,6 +278,149 @@ export function applyStep(prev: Stage, step: Step, names: Names, sizing: Sizing 
 }
 
 /**
+ * What a design's `batch` comes to, or null when it asks for one board and no spares or its
+ * recipe does not take one. `boards` and `spare` are whole numbers as asked for. `keep` is how
+ * many slices one board takes: what the design's own stock, which is one board's, is cut into.
+ * `length` is the stock length that gives the slices for every board and the spares, and
+ * `extra` how many more slices than one board's that stock is cut into.
+ *
+ * Both counts are found by making the cut, not by sums, so they are right whatever is trimmed
+ * off first and however the sizes round: the stock is one board's and a slice and a kerf for
+ * each more, rounded up to the design's step, and made a little longer still if the cut then
+ * comes up short. A batch that cannot be cut means no batch, and the recipe is one board's: when
+ * the cut would make more slices than a cross cut is let make, or the strips would be longer than
+ * `LONGEST_BATCH`. `batchProblem` says so in words, and the first step carries it as a warning.
+ *
+ * A recipe takes it when its first glue-up is cross cut square into slices and that is its only
+ * panel (`canBatch`).
+ */
+export function batchOf(design: Design): { boards: number; spare: number; keep: number; extra: number; length: number } | null {
+  if (!canBatch(design)) return null;
+  const boards = Math.max(1, Math.min(MOST_BOARDS, Math.floor(design.batch?.boards ?? 1) || 1));
+  const spare = Math.max(0, Math.min(MOST_SPARE, Math.floor(design.batch?.spare ?? 0) || 0));
+  if (boards === 1 && spare === 0) return null;
+  const sizing = sizingOf(design);
+  const own = layupOf(design).length;
+  const keep = slicesCut(design, own, sizing);
+  if (!keep) return null;
+  const cut = actionsOf(design.steps.find((s) => s.type === 'crosscut')!, sizing)[0] as Extract<Action, { type: 'crosscut' }>;
+  const pitch = cut.width + Math.max(0, cut.kerf);
+  const need = boards * keep + spare;
+  /** A length rounded up to the design's step, which is what the strips are milled to. */
+  const up = (v: number) => (sizing.grid > 0 ? Math.ceil(v / sizing.grid - 1e-9) * sizing.grid : v);
+  let length = up(roundTo(own, sizing.grid) + (need - keep) * pitch);
+  for (let i = 0; i < 8; i++) {
+    const made = slicesCut(design, length, sizing);
+    if (made >= need) return length > LONGEST_BATCH + 1e-9 ? null : { boards, spare, keep, extra: made - keep, length };
+    length = up(length + Math.max(sizing.grid, pitch / 4));
+  }
+  return null;
+}
+
+/** The most boards one glue-up is asked to make, and the most spare slices or strips. */
+export const MOST_BOARDS = 12, MOST_SPARE = 24;
+
+/** The longest strips a batch's first glue-up is made from, in inches: 12 feet, the longest stock a fit looks for. */
+export const LONGEST_BATCH = 144;
+
+/**
+ * What to tell the person when a design asks for several boards or spare slices from its first
+ * glue-up (`Design.batch`) and the recipe takes a batch but this one cannot be cut (`batchOf`):
+ * the recipe shown is then one board's, and this says why. Null when nothing is asked for, when
+ * the recipe takes no batch, when the batch is made, and when even one board's slices cannot be
+ * cut: that is the cross cut's own error, and it says so itself.
+ */
+export function batchProblem(design: Design): string | null {
+  const boards = Math.floor(design.batch?.boards ?? 1) || 1, spare = Math.floor(design.batch?.spare ?? 0) || 0;
+  if (!(boards > 1 || spare > 0) || !canBatch(design) || batchOf(design)) return null;
+  if (!slicesCut(design, layupOf(design).length, sizingOf(design))) return null;
+  const spares = Math.min(MOST_SPARE, spare);
+  const asked = [boards > 1 ? `${Math.min(MOST_BOARDS, boards)} boards` : '', spare > 0 ? `${spares} spare ${spares === 1 ? 'slice' : 'slices'}` : ''].filter(Boolean).join(' and ');
+  return `${asked} cannot be cut from one glue-up: its strips would be over ${LONGEST_BATCH / 12} feet long, or it would be cut into too many slices. These steps and this wood are for one board and no spares. Ask for fewer boards or fewer spare slices.`;
+}
+
+/**
+ * Whether a design's recipe can make several boards from its first glue-up (`batchOf`): its
+ * first glue-up is cross cut square into slices along its length, with nothing before the cut
+ * but gluing, flattening and trimming; that is its only panel; it is not a 3D board; and it is
+ * not started from wood on hand, which counts its boards its own way (`Stock.copies`).
+ */
+export function canBatch(design: Pick<Design, 'steps' | 'stock'>): boolean {
+  const first = design.steps[0];
+  const at = design.steps.findIndex((s) => s.type === 'crosscut');
+  const cut = design.steps[at];
+  return !design.stock && first?.type === 'strips' && !first.blocks && cut?.type === 'crosscut' && cut.angle === 0
+    && design.steps.slice(1, at).every((s) => s.type === 'glue' || s.type === 'flatten' || s.type === 'trim')
+    && !design.steps.some((s) => s.type === 'panel' || s.type === 'combine' || s.type === 'rip');
+}
+
+/**
+ * How many slices a design's first cross cut makes from stock of this length: the recipe is run
+ * as far as that cut, with the strips that long. 0 when it has no cross cut or cannot get there.
+ */
+function slicesCut(design: Design, length: number, sizing: Sizing): number {
+  let at = EMPTY;
+  for (const [i, step] of design.steps.entries()) {
+    const made = stepStages(at, i === 0 && step.type === 'strips' ? { ...step, length } : step, (id) => id, sizing);
+    at = made[made.length - 1];
+    if (at.error) return 0;
+    if (step.type === 'crosscut') return at.kind === 'slices' ? at.slices.length : 0;
+  }
+  return 0;
+}
+
+/** Whether a design can rip spare strips for its first glue-up: see `spareStrips`. */
+export function takesSpareStrips(design: Pick<Design, 'steps' | 'stock'>): boolean {
+  const first = design.steps[0];
+  return !design.stock && first?.type === 'strips' && !first.blocks;
+}
+
+/**
+ * How many strips a design rips beyond what its first glue-up takes (`Design.batch.strips`), so
+ * that the best can be picked: 0 when it asks for none, on a 3D board, whose strips are its
+ * diamonds, and on a board started from wood on hand, which is cut to what the wood gives.
+ */
+export function spareStrips(design: Pick<Design, 'steps' | 'stock' | 'batch'>): number {
+  if (!takesSpareStrips(design)) return 0;
+  return Math.max(0, Math.min(MOST_SPARE, Math.floor(design.batch?.strips ?? 0) || 0));
+}
+
+/**
+ * Add a design's spare strips to the stage that rips its strips: the wood for them, counted
+ * with the strips of the same wood and width, and a sentence that says how many more to rip
+ * and what they are for. The spares follow the pattern from its first strip, so two spares of
+ * a two-wood pattern are one of each. Spacers and faced planks have no spares. The picture is
+ * of the strips the panel takes.
+ */
+function ripSpares(design: Design, stage: Stage, names: Names) {
+  const spare = spareStrips(design);
+  const first = design.steps[0];
+  if (!spare || first.type !== 'strips' || stage.error || stage.kind !== 'strips' || !stage.stock) return;
+  const lines = stage.stock.map((l) => ({ ...l }));
+  const plain = lines.filter((l) => !l.spacer && l.use.endsWith('runs the length of the panel'));
+  const pattern = first.strips.filter((s) => !s.spacer && !s.faces);
+  if (!plain.length || !pattern.length) return;
+  const more = new Map<string, number>();
+  for (let k = 0; k < spare; k++) {
+    const strip = pattern[k % pattern.length];
+    // The line for this strip: its wood, at the width nearest the one asked for (the fit and the rounding may have moved it).
+    const of = plain.filter((l) => l.species === strip.species);
+    if (!of.length) continue;
+    const line = of.reduce((a, b) => (Math.abs(b.width - strip.width) < Math.abs(a.width - strip.width) ? b : a));
+    line.count++;
+    more.set(strip.species, (more.get(strip.species) ?? 0) + 1);
+  }
+  const added = [...more.values()].reduce((n, v) => n + v, 0);
+  if (!added) return;
+  const woods = [...more].map(([species, n]) => `${n} ${names(species)}`);
+  const list = woods.length > 1 ? `${woods.slice(0, -1).join(', ')} and ${woods[woods.length - 1]}` : woods[0];
+  // What the panel takes of the strips that have spares: not its spacers or faced planks.
+  const used = plain.reduce((n, l) => n + l.count, 0) - added;
+  stage.stock = lines;
+  stage.summary += ` Rip ${added} more than the panel needs, ${list}: pick the best ${used} to use and keep the rest as spares.`;
+}
+
+/**
  * Run a design from a clear bench. `parts[i]` are the stages of steps[i], one for each
  * operation, and `steps[i]` is that step whole. When the recipe ends in a sound panel,
  * `finishing` has a stage for each finishing touch the design has turned on, in the order of
@@ -287,12 +430,38 @@ export function applyStep(prev: Stage, step: Step, names: Names, sizing: Sizing 
 function build(design: Design, names: Names): { parts: Stage[][]; steps: Stage[]; finishing: Stage[] } {
   const parts: Stage[][] = [];
   const sizing = sizingOf(design);
+  // More than one board from the first glue-up, or slices to spare: longer stock, then a pick after the first cross cut.
+  const batch = batchOf(design);
   let at = EMPTY;
-  for (const step of design.steps) {
-    const made = stepStages(at, step, names, sizing);
+  /** How many slices one board takes, once the first cross cut has been made and picked from: 0 until then. */
+  let picked = 0;
+  let shared = false;
+  design.steps.forEach((step, i) => {
+    const made = stepStages(at, batch && i === 0 && step.type === 'strips' ? { ...step, length: batch.length } : step, names, sizing);
+    const last = made[made.length - 1];
+    if (i === 0) ripSpares(design, made[0], names);
+    // A batch asked for that cannot be cut: the recipe is one board's, and the first step says so.
+    const problem = i === 0 && !batch ? batchProblem(design) : null;
+    if (problem && !made[0].error) made[0].warning = [made[0].warning, problem].filter(Boolean).join(' ');
+    if (batch && !picked && step.type === 'crosscut' && !last.error) {
+      picked = batch.keep;
+      const chosen = act(last, { type: 'pick', keep: picked, boards: batch.boards }, names);
+      // A stock too short to cut them all is an error on the step, like any other.
+      made.push(chosen.error ? failed(last, stepTitle(step), chosen.error) : chosen);
+    } else if (batch && picked && batch.boards > 1) {
+      for (const p of made) {
+        // Every later step is done once for each board, so its wood is needed that many times over.
+        if (p.stock) p.stock = p.stock.map((l) => ({ ...l, count: l.count * batch.boards }));
+        // The first glue-up of the slices can hold every board at once.
+        if (!shared && step.type === 'glue' && !p.error && p.kind === 'panel') {
+          shared = true;
+          p.summary += ` All ${batch.boards} boards can go in the clamps at once: put waxed paper between one board's slices and the next board's, so the boards come apart.`;
+        }
+      }
+    }
     parts.push(made);
     at = made[made.length - 1];
-  }
+  });
   // A design always has something to show, even one with no steps at all.
   if (!parts.length) parts.push([failed(EMPTY, STEPS.strips.title, 'This design has no steps. Start a new board.')]);
   sayLastChances(design, parts);
@@ -400,9 +569,9 @@ function flatteningPlan(design: Design): string {
 function sayLastChances(design: Design, parts: Stage[][]) {
   const first = design.steps[0];
   if (first?.type !== 'strips' || first.blocks) return;
-  /** Add a sentence to the last operation of a step, if it could be done. */
+  /** Add a sentence to the last operation of a step, if it could be done: the cut itself, where slices are then picked from it. */
   const add = (i: number, sentence: string) => {
-    const last = parts[i]?.[parts[i].length - 1];
+    const last = [...(parts[i] ?? [])].reverse().find((p) => p.title !== PICK_TITLE);
     if (last && !last.error) last.summary = `${last.summary} ${sentence}`.trim();
   };
   const turnAt = design.steps.findIndex((s) => s.type === 'turn');

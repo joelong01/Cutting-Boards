@@ -1,5 +1,5 @@
 import { Defaults } from './defaults';
-import { volume } from './geometry';
+import { bbox, boxSize, volume } from './geometry';
 import type { Allowance, Design, Stage, StockLine } from './types';
 
 /** What to leave on rough stock when the design does not say: enough to joint and plane clean. */
@@ -7,6 +7,30 @@ export const DEFAULT_ALLOWANCE: Allowance = { thickness: 0.125, width: 0.125, le
 
 /** Below this, a strip is too thin to joint or plane: it is ripped straight to size. Set in `Defaults`. */
 export const THIN = Defaults.RipThinBelow;
+
+/**
+ * What one stage has the person cut, as rows for a table under its instruction: the pieces it
+ * mills (its stock lines, at the sizes they are milled to), and for a cross cut of a panel the
+ * slices it makes, which are of several woods and so name none. `before` is the stage it
+ * follows. Empty for a stage that cuts nothing, and for one that could not be done.
+ */
+export function piecesOf(stage: Stage, before?: Stage): StockLine[] {
+  if (stage.error) return [];
+  const rows = [...(stage.stock ?? [])];
+  if (stage.kind === 'slices' && before?.kind === 'panel' && stage.slices.length) {
+    // A slice as it leaves the saw: as wide as the cut and as thick as the panel. Its length is its long edge: cut square that is
+    // the panel's width; cut at an angle it is longer, and the box round it longer still, so it is worked out from its volume.
+    const pieces = stage.slices[0].pieces;
+    const [width, thickness] = boxSize(bbox(pieces));
+    const length = pieces.reduce((v, p) => v + volume(p), 0) / (width * thickness);
+    rows.push({ species: '', count: stage.slices.length, thickness, width, length, use: 'Slices' });
+  }
+  return rows;
+}
+
+/** The pieces each of a cut list's `operations` cuts (`piecesOf`), in the same order: one list for each stage that has something to say. */
+export const operationPieces = (stages: Stage[]): StockLine[][] =>
+  stages.flatMap((s, i) => (s.summary || s.error || s.warning ? [piecesOf(s, stages[i - 1])] : []));
 
 export interface CutLine extends StockLine {
   /**

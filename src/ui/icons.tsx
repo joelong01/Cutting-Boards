@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about';
+export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about' | 'pictures' | 'tables' | 'buy';
 
 /**
  * The drawing for each toolbar icon on a 24 × 24 grid. Outlines take the button's text colour;
@@ -79,6 +79,26 @@ const DRAWINGS: Record<IconName, ReactNode> = {
       <rect x="3" y="5" width="18" height="14" rx="2" />
       <circle className="accent" cx="8.5" cy="10" r="1.6" />
       <path className="accent" d="M21 16l-5-5-8 8" />
+    </>
+  ),
+  pictures: (
+    <>
+      <rect x="3" y="4" width="8" height="6" rx="1" />
+      <rect x="3" y="14" width="8" height="6" rx="1" />
+      <path className="accent" d="M14 6h7M14 9h5M14 16h7M14 19h5" />
+    </>
+  ),
+  tables: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="1" />
+      <path d="M3 10h18M3 14.5h18" />
+      <path className="accent" d="M9 5v14M15 5v14" />
+    </>
+  ),
+  buy: (
+    <>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+      <path className="accent" d="M9 8h6M9 12h6M9 16h3" />
     </>
   ),
   panel: (

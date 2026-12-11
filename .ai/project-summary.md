@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-09**.
+Last true on **2026-12-11**.
 
 ## What it is
 
@@ -11,10 +11,21 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- The last release is **0.11.0**; `package.json` on the working branch says 0.12.0, the version
+- The last release is **0.12.0**; `package.json` on the working branch says 0.13.0, the version
   its merge will release (a `model:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 649 tests (`npm test`) and 61 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 657 tests (`npm test`) and 64 checks of the real window (`npm run smoke`) pass.
+- A chess board (a design with `Design.counts`) always has square squares and is as many squares
+  wide as it is long; its Squares tile sets the square, and its Length and Width follow
+  (`squareOf`, `withSquare`, `squareTarget` in `src/model/fit.ts`).
+- `Design.batch` makes several boards from the first glue-up, with spare slices and spare
+  strips: longer stock, a "Pick the slices" stage after the first cross cut, and wood counted
+  for every board (`batchOf`, `spareStrips` in `src/model/pipeline.ts`). Only recipes whose one
+  panel is cross cut square take more boards and spare slices, and a batch whose strips
+  would be over 12 feet is not made: the first step warns of it (`batchProblem`).
+- The Instructions panel and the print sheet are the same thing (`sheetBody` in `src/App.tsx`);
+  the toolbar's Buy list, Step pictures and Piece tables buttons set what is on it. Printed
+  pages and the PDF say "Page n of m" at the foot (the `@page` rule in `src/styles.css`).
 - No board has been built in wood from its instructions yet. Until one has, the recipes are
   checked by geometry and by reading, not at the bench.
 - Twelve designs in three levels: single wood, stripes, stripes in a border, checkered squares,

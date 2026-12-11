@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUARTERS, USUAL_LENGTH, boardFrom, buyLines, lumberFor, lumberSizes, buyRows, buyWords } from './buylist';
+import { QUARTERS, USUAL_LENGTH, boardFrom, buyLines, lumberFor, lumberSizes, buyRows, buyWords, squareFrom } from './buylist';
 import { buildCutList, type CutLine, type CutList } from './cutlist';
 import { layupOf, withLayup } from './design';
 import { withAutoFit } from './fit';
@@ -258,5 +258,23 @@ describe('the buy list', () => {
         expect(buyWords(r).parts.every((part) => part.text.endsWith('.')), p.key).toBe(true);
       }
     }
+  });
+});
+
+describe('the largest square an end-grain chess board gets from the lumber bought', () => {
+  it('is the square now, moved by how much thicker or thinner the thickest ticked lumber mills than the wood asked for, rounded down', () => {
+    const sizes = lumberSizes({}, 0.125);
+    const upTo = (quarters: number) => sizes.map((l) => ({ ...l, use: l.quarters <= quarters }));
+    // 1 1/2 squares from wood 1 5/8 thick (1/8 flattened off). 8/4 mills to 1 7/8: squares up to 1 3/4.
+    expect(squareFrom(1.5, 1.625, upTo(8), 0.0625)).toEqual({ quarters: 8, size: 1.75, over: false });
+    // 2 inch squares want wood 2 1/8 thick: more than 8/4 gives, and said so.
+    expect(squareFrom(2, 2.125, upTo(8), 0.0625)).toEqual({ quarters: 8, size: 1.75, over: true });
+    // With 16/4 ticked the same squares fit.
+    expect(squareFrom(2, 2.125, upTo(16), 0.0625)).toEqual({ quarters: 16, size: 3.75, over: false });
+    // Rounded down to the step, and exact with none.
+    expect(squareFrom(1.5, 1.6, upTo(8), 0.25)!.size).toBe(1.75);
+    expect(squareFrom(1.5, 1.6, upTo(8), 0)!.size).toBeCloseTo(1.775, 9);
+    // Nothing ticked, nothing to say.
+    expect(squareFrom(1.5, 1.625, sizes.map((l) => ({ ...l, use: false })), 0.0625)).toBeNull();
   });
 });

@@ -5,14 +5,14 @@ import { bbox, box, clip, dot, faceNormal, volume } from './geometry';
 import { formatLength, parseLength } from './fractions';
 import { fitThickness, fitToTarget, withAutoFit } from './fit';
 import { changeStrip } from './link';
-import { buildCutList, DEFAULT_ALLOWANCE } from './cutlist';
+import { buildCutList, DEFAULT_ALLOWANCE, operationPieces, piecesOf } from './cutlist';
 import { autoName, isAutoNamed, withAutoName, woodsOf } from './naming';
 import { PRESETS } from './presets';
 import { BUILTIN_SPECIES } from './species';
 import { layupOf, unfitted, withLayup } from './design';
-import { pieceCount } from './pipeline';
+import { pieceCount, run as everyStage } from './pipeline';
 import { run } from './test-helpers';
-import type { Design, Piece, Stage, Vec3 } from './types';
+import type { Design, Piece, Stage, Step, Vec3 } from './types';
 
 /** Total wood volume in a stage. */
 const vol = (s: Stage) => s.slices.reduce((v, sl) => v + sl.pieces.reduce((a, p) => a + volume(p), 0), 0);
@@ -750,5 +750,42 @@ describe('adding a step in the middle of a recipe', () => {
     const walnut = last.slices[0].pieces.filter((p) => p.species === 'walnut');
     expect(walnut.length).toBe(before.slices.length - 1);
     for (const p of walnut) expect(bbox([p]).max[2] - bbox([p]).min[2]).toBeCloseTo(last.size[2], 9);
+  });
+});
+
+describe('the pieces each step cuts, for the tables on the print sheet', () => {
+  it('lists what a step mills and the slices a cross cut makes, and nothing for a step that cuts nothing', () => {
+    const d = preset('edge-grain-border');
+    const stages = everyStage(d, (id) => id);
+    const list = buildCutList(stages, d);
+    // One list for each written operation, in step with them.
+    const tables = operationPieces(stages);
+    expect(tables.length).toBe(list.operations.length);
+    // The first step mills the strips: a row for each of its stock lines, as they are.
+    expect(tables[0]).toEqual(stages[0].stock);
+    expect(tables[0].length).toBeGreaterThan(0);
+    // Gluing up cuts nothing.
+    expect(piecesOf(stages[1], stages[0])).toEqual([]);
+    // A cross cut of a panel makes slices: how many, as wide as the cut, as thick and as long as the panel is thick and wide.
+    const brick = preset('brick');
+    const made = everyStage(brick, (id) => id);
+    const at = made.findIndex((s) => s.title === 'Cross cut');
+    const [row] = piecesOf(made[at], made[at - 1]);
+    const cut = brick.steps.find((s) => s.type === 'crosscut') as Extract<Step, { type: 'crosscut' }>;
+    expect(row).toMatchObject({ species: '', count: made[at].slices.length, use: 'Slices' });
+    expect(row.width).toBeCloseTo(cut.width, 6);
+    expect(row.thickness).toBeCloseTo(made[at - 1].size[1], 6);
+    expect(row.length).toBeCloseTo(made[at - 1].size[2], 6);
+    // Turning the slices leaves loose slices too, but cuts nothing.
+    expect(piecesOf(made[at + 1], made[at])).toEqual([]);
+    // Cut at an angle, a slice's length is its long edge, not the box round it: the panel's width over the cosine of the angle.
+    const chevron = preset('chevron');
+    const angled = everyStage(chevron, (id) => id);
+    const cutAt = angled.findIndex((s) => s.title === 'Cross cut');
+    const skew = chevron.steps.find((s) => s.type === 'crosscut') as Extract<Step, { type: 'crosscut' }>;
+    expect(skew.angle).not.toBe(0);
+    expect(piecesOf(angled[cutAt], angled[cutAt - 1])[0].length).toBeCloseTo(angled[cutAt - 1].size[2] / Math.cos((skew.angle * Math.PI) / 180), 3);
+    // A step that could not be done lists nothing.
+    expect(piecesOf({ ...made[at], error: 'no' }, made[at - 1])).toEqual([]);
   });
 });
