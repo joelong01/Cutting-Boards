@@ -415,12 +415,12 @@ const checks = [
   }],
   ['print preview shows the sheet with its Print and Save as PDF buttons, and the page\'s print rule puts "Page n of m" at the foot of every page', async () => {
     const r = await probe('preset=brick&preview', `({ bar: document.querySelector('.preview-bar')?.innerText ?? '', sheet: document.querySelector('.print-sheet')?.innerText ?? '', page: [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r instanceof CSSMediaRule && r.conditionText === 'print').flatMap((r) => [...r.cssRules]).filter((r) => r instanceof CSSPageRule).map((r) => r.cssText).join(' ') })`);
-    // Paper and PDF are both laid out by this rule; that the numbers land on the PDF was seen by eye, since its text is not readable here.
+    // Paper and PDF are both laid out by this rule; the preview draws its own (see the Save as PDF check).
     if (!/@bottom-center \{ content: "Page " counter\(page\) " of " counter\(pages\)/.test(r.page)) throw new Error(`no page numbers in the print rule: ${r.page}`);
     if (!/Print/.test(r.bar) || !/Save as PDF/.test(r.bar) || /Open as PDF/.test(r.bar)) throw new Error(JSON.stringify(r.bar));
     if (!/Hard maple/.test(r.sheet) || !/Cross cut/.test(r.sheet)) throw new Error(r.sheet.slice(0, 300));
   }],
-  ['Save as PDF writes a real PDF of the sheet, and with pictures on it shows every step', async () => {
+  ['Save as PDF writes a real PDF of the sheet, and with pictures on it shows every step; the print preview shows the same number of pages, each a sheet of paper with "Page n of m" at its foot, and nothing on it crosses the foot of a page', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cutting-boards-smoke-'));
     try {
       /** Write the sheet for a query to a PDF and return its bytes as text. */
@@ -445,6 +445,16 @@ const checks = [
       const morePages = (illustrated.match(/\/Type\s*\/Page[^s]/g) ?? []).length;
       if (!illustrated.startsWith('%PDF-') || images(illustrated) < 10 || morePages <= pages) {
         throw new Error(`illustrated sheet: ${images(illustrated)} images on ${morePages} pages (plain has ${pages})`);
+      }
+      // The preview shows the pages the PDF has: as many, each numbered at its foot, with nothing across the foot of a page.
+      const paged = `(() => { const sheet = document.querySelector('.print-sheet'), top = sheet.getBoundingClientRect().top; const pages = [...sheet.querySelectorAll('.sheet-page')].map((p) => ({ top: p.getBoundingClientRect().top - top, height: p.getBoundingClientRect().height, text: p.textContent, shown: getComputedStyle(p).display !== 'none' })); const mm = 96 / 25.4; const pieces = [...sheet.querySelectorAll('h1, h3, h4, p, li, tr, figure')].filter((e) => !e.parentElement.closest('h1, h3, h4, p, li, tr, figure')); const across = pieces.filter((e) => { const r = e.getBoundingClientRect(); return !pages.some((p) => r.top - top >= p.top + 12 * mm - 1 && r.bottom - top <= p.top + p.height - 16 * mm + 1); }).length; const starts = [...sheet.querySelectorAll('[data-page-push]')].map((e) => e.getBoundingClientRect().top - top); return { pages, pieces: pieces.length, across, starts, height: sheet.getBoundingClientRect().height }; })()`;
+      const [seenPlain, seenPictures] = await Promise.all([probe('preset=brick&preview', paged), probe('preset=brick&preview&pictures', paged, ALL_PICTURES)]);
+      for (const [seen, count, what] of [[seenPlain, pages, 'plain'], [seenPictures, morePages, 'illustrated']]) {
+        const numbered = seen.pages.every((p, i) => p.shown && p.text === `Page ${i + 1} of ${count}` && Math.abs(p.height - 1056) < 1 && Math.abs(p.top - i * 1072) < 1);
+        const atTops = seen.starts.length === count - 1 && seen.starts.every((y, i) => Math.abs(y - ((i + 1) * 1072 + 12 * 96 / 25.4)) < 1);
+        if (seen.pages.length !== count || !numbered || seen.across !== 0 || !atTops || seen.pieces < 10) {
+          throw new Error(`the ${what} preview against a PDF of ${count} pages: ${JSON.stringify(seen)}`);
+        }
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

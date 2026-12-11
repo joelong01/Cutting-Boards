@@ -26,6 +26,8 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 - The Instructions panel and the print sheet are the same thing (`sheetBody` in `src/App.tsx`);
   the toolbar's Buy list, Step pictures and Piece tables buttons set what is on it. Printed
   pages and the PDF say "Page n of m" at the foot (the `@page` rule in `src/styles.css`).
+  The print preview lays the sheet out as those pages (`src/ui/paginate.ts`), by the same rules
+  as the print styles: the two lists of what is never split must be changed together.
 - No board has been built in wood from its instructions yet. Until one has, the recipes are
   checked by geometry and by reading, not at the bench.
 - Twelve designs in three levels: single wood, stripes, stripes in a border, checkered squares,

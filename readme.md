@@ -293,8 +293,11 @@ To get it on paper:
   each step that cuts wood, a grid of how many, which wood, and the width (W), length (L) and
   height (H) of each, to read at a glance at the saw). Pressing one shows the instructions.
 - **Print** (Ctrl+P) shows those instructions as they will print; print or save a PDF from there.
-  Every page, on paper and in the PDF, says "Page 2 of 4" at its foot, so loose pages at the
-  bench can be put back in order.
+  The preview shows the pages as they will print: one sheet of paper after another, each
+  saying "Page 2 of 4" at its foot, as the paper and the PDF do, so loose pages at the bench can
+  be put back in order. A heading, a paragraph, a step and a table row are never split across
+  two pages. The pages are US Letter, as the PDF is; a printer set to another paper size breaks
+  them elsewhere.
 - **Export → PDF of the instructions…** saves the same sheet.
 - **Picture** saves the view of the board as a PNG image.
 

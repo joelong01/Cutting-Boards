@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { boardFrom, lumberFor, lumberSizes, squareFrom } from './model/buylist';
 import { DEFAULT_ALLOWANCE, buildCutList, operationPieces, piecesOf } from './model/cutlist';
 import { breakdownOf, withPrep } from './model/stock';
@@ -17,6 +17,7 @@ import { About } from './ui/About';
 import { BoardWizard } from './ui/BoardWizard';
 import { CutListPanel } from './ui/CutListPanel';
 import { PieceTable } from './ui/PieceTable';
+import { pageTop, paginate, sheetHeight, unpaginate } from './ui/paginate';
 import { ROUNDINGS, showLength, showSize, showText, unitsOf, usualRounding } from './model/units';
 import { UnitsContext } from './ui/show';
 import { Icon } from './ui/icons';
@@ -142,6 +143,27 @@ export function App() {
   const [message, setMessage] = useState<string | null>(null);
   const [sheet, setSheet] = useState<string[]>([]);
   const [preview, setPreview] = useState(params.get('preview') !== null);
+  /** The sheet in the print preview, and how many pages it is laid out on there. */
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState(1);
+  /** A count that goes up when the window is resized, so the preview's pages are laid out again. */
+  const [resized, setResized] = useState(0);
+  // The preview shows the sheet as the pages it prints on. Laid out after every render while it
+  // is open, since anything on the sheet may have changed; closed, the sheet is one column again.
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    if (!preview) return unpaginate(sheet);
+    const count = paginate(sheet);
+    if (count !== pages) setPages(count);
+  });
+  useEffect(() => {
+    if (!preview) return;
+    const again = () => setResized((n) => n + 1);
+    window.addEventListener('resize', again);
+    return () => window.removeEventListener('resize', again);
+  }, [preview]);
+  void resized;
   const [withPictures, setWithPictures] = useState(params.get('pictures') !== null);
   // In the instructions, the buy list: on unless turned off.
   const [withBuy, setWithBuy] = useState(params.get('nobuy') === null);
@@ -1097,7 +1119,11 @@ export function App() {
           {desktop && <button onClick={() => print(true)}>Save as PDF</button>}
           <button onClick={() => setPreview(false)} title="Close (Esc)">Close</button>
         </div>
-        <div className="print-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="print-sheet" ref={sheetRef} style={preview ? { ['--sheet-height' as string]: `${sheetHeight(pages)}px` } : undefined} onClick={(e) => e.stopPropagation()}>
+          {/* The paper, a page at a time, behind the text: see ui/paginate.ts. */}
+          {preview && Array.from({ length: pages }, (_, i) => (
+            <div key={i} className="sheet-page" style={{ top: pageTop(i) }}><span>Page {i + 1} of {pages}</span></div>
+          ))}
           <h1>{design.name}</h1>
           {sheetBody()}
         </div>
