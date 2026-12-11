@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { dimensionsOf, isLocked, layupOf, milledStrips, sizingOf, withAlong, withLayup } from '../model/design';
 import { changeStrip } from '../model/link';
 import { blockSide, boardWidth } from '../model/blocks';
-import { expandStrips } from '../model/pipeline';
+import { batchOf, expandStrips } from '../model/pipeline';
 import { newId } from '../model/presets';
 import { speciesById } from '../model/species';
 import type { Design, Layup, Species } from '../model/types';
@@ -43,6 +43,10 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
   const held = design.autoFit !== false;
   // The preview and the sizes in the note are the strips as milled, which a fit may have narrowed.
   const sizing = sizingOf(design);
+  // A chess board is as many squares wide as it is long: its repeat follows from that and is not typed.
+  const chess = !!design.counts && !layup.blocks;
+  // Several boards from this glue-up, or slices to spare: the panel is longer than one board's stock.
+  const batch = batchOf(design);
   const milled = milledStrips(layup, sizing.grid);
   const strips = expandStrips({ ...layup, strips: milled });
   /** What the fit changed from the sizes asked for, in words, or nothing when it changed nothing. */
@@ -225,7 +229,13 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
         </div>
       )}
       <div className="row">
-        <Int label={held ? 'Repeat (from target)' : 'Repeat pattern'} value={layup.repeat} min={1} max={80} disabled={held} onChange={(repeat) => set({ repeat })} />
+        <Int
+          label={held ? 'Repeat (from target)' : 'Repeat pattern'} value={layup.repeat} min={1} max={80} disabled={held || chess}
+          title={chess
+            ? 'A chess board is as many squares wide as it is long, so its strips repeat as often as that takes and this is not typed. For spare strips to pick from, use Extra strips under Dimensions.'
+            : 'How many times the strips above, taken in order, are repeated across the panel: two woods repeated 4 times is 8 strips. It sets how wide the board is. For spare strips to pick from, use Extra strips under Dimensions.'}
+          onChange={(repeat) => set({ repeat })}
+        />
         <label className="check" title="Adds the first strip once more at the far edge so the panel is symmetric.">
           <input type="checkbox" checked={layup.closeWithFirst} onChange={(e) => set({ closeWithFirst: e.target.checked })} />
           End with first strip
@@ -236,7 +246,12 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
           <i key={i} style={{ flex: s.width, background: speciesById(species, s.species).color }} />
         ))}
       </div>
-      <p className="note">{strips.length} strips make a panel {inches(width)} wide × {inches(layup.length)} long.</p>
+      {/* The panel is the stock, not the board: where it is cross cut, say why it is longer than the board. */}
+      <p className="note">
+        {strips.length} strips make a panel {inches(width)} wide × {inches(batch ? batch.length : layup.length)} long.
+        {batch && ` That is the Stock length, which is one board's, and ${batch.extra} more slice${batch.extra === 1 ? '' : 's'}: ${batch.boards > 1 ? `${batch.boards} boards` : 'one board'}${batch.spare ? ` and ${batch.spare} extra` : ''}.`}
+        {design.steps.some((s) => s.type === 'crosscut') && ' The length is the stock to cut the slices from: the saw kerf between slices and the trim at each end come out of it.'}
+      </p>
       {fitNote && <p className="note fit-note">{fitNote}</p>}
       {warning && <p className="warning">{text(warning)}</p>}
     </section>

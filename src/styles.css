@@ -44,6 +44,8 @@ button:disabled { opacity: 0.4; cursor: default; }
   padding: 4px 10px 0;
   background: linear-gradient(#fdfbf7, var(--panel));
   border-bottom: 1px solid var(--line);
+  /* A window too narrow for every group puts the last ones on a second row, where they can still be reached. */
+  flex-wrap: wrap;
 }
 .group { display: flex; flex-direction: column; padding: 0 6px; border-right: 1px solid var(--line); }
 .group:last-child { border-right: none; }
@@ -59,6 +61,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .rb:hover:not(:disabled), .rb.open { background: var(--accent-soft); border-color: var(--accent); }
 .rb:active:not(:disabled) { background: #cfe0f5; }
 .rb.side-toggle[aria-pressed="true"] { background: rgba(0, 0, 0, 0.05); }
+/* An option of the instructions that is on. */
+.rb.toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .rb.drop span::after { content: ' ▾'; font-size: 10px; color: var(--dim); }
 .icon { width: 26px; height: 26px; flex: none; }
 .icon .accent { stroke: var(--accent); }
@@ -261,9 +265,23 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .preview-bar { flex: none; }
 .print-sheet {
   flex: none;
-  width: 8.5in; max-width: 100%; min-height: 11in; padding: 0.5in;
-  background: #fff; color: #000; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  width: 8.5in; max-width: 100%; min-height: 11in; padding: 12mm 12mm 16mm;
+  color: #000;
   font-size: 11pt;
+}
+/* The preview shows the sheet as the pages it prints on (ui/paginate.ts): the paper is drawn
+   behind the text, a page at a time, each saying which it is at its foot, and whatever would cross
+   the foot of a page is pushed to the top of the next. The margins are the @page rule's. */
+.preview.open .print-sheet { position: relative; isolation: isolate; height: var(--sheet-height, auto); }
+.sheet-page { display: none; }
+.preview.open .sheet-page {
+  display: block; position: absolute; left: 0; right: 0; height: 11in; z-index: -1;
+  background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+.sheet-page span { position: absolute; left: 0; right: 0; bottom: 5mm; text-align: center; font: 9pt system-ui, sans-serif; color: #555; }
+@media screen {
+  .preview.open .print-sheet [data-page-push] { margin-top: var(--page-push) !important; }
+  .preview.open .print-sheet tr[data-page-push] > * { padding-top: var(--page-push) !important; }
 }
 .print-sheet h1 { font-size: 18pt; margin: 0 0 6pt; }
 .print-sheet h3 { color: #444; }
@@ -280,17 +298,38 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .print-steps figcaption strong { display: block; font-size: 11.5pt; }
 .print-steps figcaption .dim { color: #444; font-size: 9.5pt; }
 .print-steps figcaption p { margin: 3pt 0 0; }
+/* In the side panel the instructions are narrow: each picture sits above its step. */
+.side .print-steps figure { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
+.side .print-steps img, .side .print-steps .no-picture { width: 100%; height: auto; aspect-ratio: 900 / 560; }
+.side .print-steps figcaption { font-size: 13px; }
+.side .print-steps figcaption strong { font-size: 14px; }
+.side .cutlist .piece-table th, .side .cutlist .piece-table td, .side .print-steps .piece-table th, .side .print-steps .piece-table td { font-size: 12px; border-color: var(--line); }
+/* The pieces a step cuts, as a grid under its instruction. */
+.piece-table { width: 100%; border-collapse: collapse; margin: 4pt 0 6pt; break-inside: avoid; }
+/* Said for both places a table sits, the written list and a picture's caption, so it looks the same in each. */
+.cutlist .piece-table th, .cutlist .piece-table td, .print-steps .piece-table th, .print-steps .piece-table td { text-align: left; padding: 2pt 5pt; border: 1px solid #999; font-size: 9.5pt; font-weight: 400; color: inherit; }
+.cutlist .piece-table thead th, .print-steps .piece-table thead th { font-weight: 600; background: #f0f0f0; color: inherit; }
 .export-menu { min-width: 340px; }
 
 @media print {
-  @page { margin: 12mm; }
+  /* Each page says which it is and of how many, at the foot, on paper and in the PDF alike: loose pages at a bench get out of order. */
+  @page {
+    margin: 12mm 12mm 16mm;
+    @bottom-center { content: "Page " counter(page) " of " counter(pages); font: 9pt system-ui, sans-serif; color: #555; }
+  }
   body { background: #fff; }
   .top, .side, .stage, .splitter, .modal-back, .preview-bar { display: none !important; }
   .app { display: block; height: auto; }
   /* Printed whether or not the preview is open, and as plain flow so it can run over pages. */
   .preview, .preview.open { display: block !important; position: static; overflow: visible; padding: 0; background: none; }
-  .print-sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; }
-  .cutlist ol li, .cutlist tr { break-inside: avoid; }
+  .print-sheet { width: auto; min-height: 0; height: auto !important; padding: 0; }
+  .sheet-page, .preview.open .sheet-page { display: none; }
+  /* What is never split across pages, and what stays with the piece after it. The preview lays
+     its pages out by these same rules (UNIT and KEEPS in ui/paginate.ts): change both together. */
+  .print-sheet :is(h1, h3, h4, p, li, tr, figure) { break-inside: avoid; }
+  .print-sheet :is(h1, h3, h4, thead tr, tr.buy) { break-after: avoid; }
+  /* A table's header row is printed once, not again at the top of each page, as in the preview. */
+  .print-sheet thead { display: table-row-group; }
   /* Keep swatch colours; browsers drop backgrounds in print by default. */
   .swatch { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

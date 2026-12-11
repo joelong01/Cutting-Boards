@@ -1,7 +1,7 @@
 {
   "name": "cutting-boards",
   "private": true,
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Design a cutting board before you cut any wood: every stage in 3D, with a cut list and instructions.",
   "author": "Joe Long",
   "homepage": "https://boards.longshotsw.com",

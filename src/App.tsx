@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { boardFrom, lumberFor, lumberSizes } from './model/buylist';
-import { DEFAULT_ALLOWANCE, buildCutList } from './model/cutlist';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { boardFrom, lumberFor, lumberSizes, squareFrom } from './model/buylist';
+import { DEFAULT_ALLOWANCE, buildCutList, operationPieces, piecesOf } from './model/cutlist';
 import { breakdownOf, withPrep } from './model/stock';
-import { fitToTarget, withAutoFit, withCounts } from './model/fit';
+import { fitToTarget, squareOf, withAutoFit, withCounts, withSquare } from './model/fit';
 import { convertGrain, grainOf, withGrain, type Grain } from './model/grain';
 import { withAutoName } from './model/naming';
-import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, withLayup, woodSetsThickness } from './model/design';
-import { STEP_TITLES, finishedBoard, matches, newStep, pieceCount, run, stepFits, stepNeeds, wholeSteps } from './model/pipeline';
+import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, sizingOf, withAlong, withLayup, woodSetsThickness } from './model/design';
+import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, canBatch, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, pieceCount, run, stepFits, stepNeeds, wholeSteps } from './model/pipeline';
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
 import {
@@ -16,12 +16,14 @@ import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } 
 import { About } from './ui/About';
 import { BoardWizard } from './ui/BoardWizard';
 import { CutListPanel } from './ui/CutListPanel';
+import { PieceTable } from './ui/PieceTable';
+import { pageTop, paginate, sheetHeight, unpaginate } from './ui/paginate';
 import { ROUNDINGS, showLength, showSize, showText, unitsOf, usualRounding } from './model/units';
 import { UnitsContext } from './ui/show';
 import { Icon } from './ui/icons';
 import { LayupEditor } from './ui/LayupEditor';
 import { ADDABLE, StepList } from './ui/StepList';
-import { Len, toggle } from './ui/inputs';
+import { Int, Len, toggle } from './ui/inputs';
 import { Viewport, type ViewportHandle } from './view/Viewport';
 
 const params = new URLSearchParams(location.search);
@@ -112,7 +114,8 @@ export function App() {
   const recipe = useMemo(
     () => run(design, (id) => speciesById(species, id).name),
     // The dimensions are in the list because the board is built from the rounded sizes and flags strips under the minimum.
-    [design.steps, design.finish, design.dimensions, species], // eslint-disable-line react-hooks/exhaustive-deps
+    // And the batch: more boards or spare slices make the first glue-up longer and add the pick.
+    [design.steps, design.finish, design.dimensions, design.batch, species], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // How the wood a board was started from is sawn into what its recipe asks for now: null for a board started from a size.
   const breakdown = useMemo(() => breakdownOf(design, recipe), [recipe, design.allowance, design.stock]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -140,7 +143,32 @@ export function App() {
   const [message, setMessage] = useState<string | null>(null);
   const [sheet, setSheet] = useState<string[]>([]);
   const [preview, setPreview] = useState(params.get('preview') !== null);
+  /** The sheet in the print preview, and how many pages it is laid out on there. */
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState(1);
+  /** A count that goes up when the window is resized, so the preview's pages are laid out again. */
+  const [resized, setResized] = useState(0);
+  // The preview shows the sheet as the pages it prints on. Laid out after every render while it
+  // is open, since anything on the sheet may have changed; closed, the sheet is one column again.
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    if (!preview) return unpaginate(sheet);
+    const count = paginate(sheet);
+    if (count !== pages) setPages(count);
+  });
+  useEffect(() => {
+    if (!preview) return;
+    const again = () => setResized((n) => n + 1);
+    window.addEventListener('resize', again);
+    return () => window.removeEventListener('resize', again);
+  }, [preview]);
+  void resized;
   const [withPictures, setWithPictures] = useState(params.get('pictures') !== null);
+  // In the instructions, the buy list: on unless turned off.
+  const [withBuy, setWithBuy] = useState(params.get('nobuy') === null);
+  // In the instructions, a table under each step of the pieces it cuts.
+  const [withTables, setWithTables] = useState(params.get('tables') !== null);
   const [sideWidth, setSideWidth] = useState(savedSideWidth);
   const dragging = useRef(false);
   /** A side panel width kept between its minimum and what leaves the 3D view its minimum. */
@@ -335,26 +363,33 @@ export function App() {
     document.title = `${current.name} - Cutting Boards`;
   }, [current.name]);
 
-  /** Draw a picture of every stage for the print sheet, as the design is now. */
+  /** Draw a picture of every stage for the instructions, in the side panel and on the print sheet, as the design is now. */
   const drawSheet = () => {
     const v = viewport.current;
     if (v) setSheet(stages.map((s) => (s.error ? '' : v.snapshot(s, [900, 560]))));
   };
 
-  // While the preview is open with pictures on, keep them in step with the design.
+  // While the instructions are on show with pictures on, in the side panel (when it is not hidden) or the preview, keep them in step with the design.
   useEffect(() => {
-    if (preview && withPictures) drawSheet();
+    if ((preview || (tab === 'cutlist' && !sideHidden)) && withPictures) drawSheet();
     // drawSheet is a new function each render; the pictures depend only on these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, withPictures, stages]);
+  }, [preview, tab, sideHidden, withPictures, stages]);
 
   /**
-   * Open the print preview: the sheet exactly as it will print. The cut list and steps are always
-   * on it; with pictures on, each step is shown beside its instruction.
+   * Open the print preview: the instructions as the side panel shows them, on paper. What is on
+   * them (a picture of each step, a table of the pieces each step cuts) is set on the toolbar.
    */
   const openPreview = () => {
     setPreview(true);
     setMenu(null);
+  };
+
+  /** Turn one of the instructions' options on or off, and show the instructions so the change is seen. */
+  const showWith = (change: () => void) => {
+    change();
+    setTab('cutlist');
+    if (sideHidden) toggleSide();
   };
 
   /** Ask where to save the sheet as it stands and write it there as a PDF. Desktop app only. */
@@ -372,15 +407,15 @@ export function App() {
   };
 
   /**
-   * Export the cut list and steps as a PDF, with or without a picture of each step. The sheet is
-   * in the page even while the preview is closed, so it is set up, given a moment to draw and
+   * Export the instructions as a PDF, as they are shown: with a picture of each step and a table
+   * of its pieces when those are on. The sheet is
+   * in the page even while the preview is closed, so it is given a moment to draw and
    * load its pictures, and saved. In a plain browser there is no file dialog to call, so the
    * preview opens instead and the browser's own print dialog can save a PDF.
    */
-  const exportPdf = (pictures: boolean) => {
+  const exportPdf = () => {
     setMenu(null);
-    setWithPictures(pictures);
-    if (pictures) drawSheet();
+    if (withPictures) drawSheet();
     if (!desktop) {
       setPreview(true);
       return;
@@ -414,6 +449,18 @@ export function App() {
   const lumber = flat && !design.stock ? lumberFor(layupOf(design).thickness, final.size[1], sizes, dims.rounding) : null;
   /** The thickest board a lumber makes with this board's flattenings. */
   const most = (l: LumberSize) => boardFrom(l.milled, layupOf(design).thickness, final.size[1], dims.rounding);
+  // Several boards from the first glue-up, and spare slices: only for a recipe whose one panel is cross cut square.
+  const batches = canBatch(design);
+  const batch = { boards: design.batch?.boards ?? 1, spare: design.batch?.spare ?? 0, strips: design.batch?.strips ?? 0 };
+  // Spare strips for the first glue-up: any board that rips ordinary strips and is not cut from wood on hand.
+  const spares = takesSpareStrips(design);
+  const NO_BATCH = 'This recipe makes one board at a time: it has no square cross cut of a single glue-up to take more slices from, or it starts from the wood you have.';
+  // A chess board's squares, which are square: their size, and on a board stood on end the largest the thickest lumber ticked makes.
+  const square = useMemo(() => squareOf(design), [design]);
+  // Only where the slices are stood on end, whatever else is wrong with the board, and not for wood already on hand.
+  const squareMost = square && !woodSetsThickness(design) && !design.stock
+    ? squareFrom(square.along, withAlong(layupOf(design).thickness, sizingOf(design)), sizes, dims.rounding)
+    : null;
   /** Change one thickness of lumber in the Starting wood tile: whether it is bought, or what it mills to. */
   const setLumber = (quarters: number, patch: Partial<LumberSize>) => {
     // Only the rows that have been set are kept, so the rest go on following the allowance for planing.
@@ -422,6 +469,35 @@ export function App() {
   };
   const offers = catalog(design.target);
   const offer = offerOf(design);
+
+  /**
+   * The instructions: the cut list and the order of operations, with a picture beside each step
+   * and a table of its pieces under it when those are turned on in the toolbar. The side panel
+   * and the print sheet both show exactly this, so what is seen is what is printed or exported.
+   * `onChange` is given on screen, where the rough extra can be edited.
+   */
+  const sheetBody = (onChange?: (d: Design) => void) => (
+    <>
+    <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={onChange} steps={!withPictures} buy={withBuy} tables={withTables ? operationPieces(stages) : undefined} units={units} />
+    {withPictures && (
+      <div className="print-steps">
+        <h3>Order of operations</h3>
+        {stages.map((s, i) => (
+          <figure key={i}>
+            {sheet[i] ? <img src={sheet[i]} alt="" /> : <div className="no-picture" />}
+            <figcaption>
+              <strong>{i + 1}. {s.title}</strong>
+              <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], units)} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
+              <p>{showText(s.summary, units)}</p>
+              {(s.error ?? s.warning) && <p className="warning">Check: {showText(s.error ?? s.warning ?? '', units)}</p>}
+              {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} units={units} />}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    )}
+    </>
+  );
 
   return (
     <UnitsContext.Provider value={units}>
@@ -536,11 +612,8 @@ export function App() {
           <button className={`rb drop${menu === 'export' ? ' open' : ''}`} onClick={() => setMenu(menu === 'export' ? null : 'export')} title="Export a PDF or the design file"><Icon name="export" /><span>Export</span></button>
           {menu === 'export' && (
             <div className="dropdown export-menu">
-              <button onClick={() => exportPdf(false)}>
-                <strong>PDF: cut list and steps…</strong><small>The stock to mill and the written order of operations.</small>
-              </button>
-              <button onClick={() => exportPdf(true)}>
-                <strong>PDF with a picture of each step…</strong><small>The same, with every step drawn beside its instruction.</small>
+              <button onClick={exportPdf}>
+                <strong>PDF of the instructions…</strong><small>The cut list and steps as Instructions shows them, with step pictures and piece tables if those are on.</small>
               </button>
               <hr />
               <button
@@ -568,7 +641,7 @@ export function App() {
             }
           }}
         />
-        <button className="rb" onClick={openPreview} title="Preview and print the cut list and order of operations, or save them as a PDF (Ctrl+P)"><Icon name="print" /><span>Print</span></button>
+        <button className="rb" onClick={openPreview} title="Preview and print the instructions as they are shown, or save them as a PDF (Ctrl+P)"><Icon name="print" /><span>Print</span></button>
         <button className="rb" onClick={() => download(`${fileSafe(design.name)}-step-${index + 1}.png`, viewport.current?.capture() ?? '')} title="Save the current 3D view as a PNG picture"><Icon name="picture" /><span>Picture</span></button>
         </div>
         <small>Share</small>
@@ -584,6 +657,22 @@ export function App() {
           }}
           title={tab === 'design' ? 'Show the cut list and the step-by-step instructions in the side panel' : 'Go back to the design in the side panel'}
         ><Icon name={tab === 'design' ? 'instructions' : 'design'} /><span>{tab === 'design' ? 'Instructions' : 'Design'}</span></button>
+        {/* How the instructions look, on screen and on paper alike: set here, then printed or exported as shown. */}
+        <button
+          className="rb toggle" aria-pressed={withBuy}
+          onClick={() => showWith(() => setWithBuy(!withBuy))}
+          title={withBuy ? 'Take the buy list out of the instructions' : 'Show the buy list at the head of the instructions: the lumber to ask for. A board started from the wood you have has none.'}
+        ><Icon name="buy" /><span>Buy list</span></button>
+        <button
+          className="rb toggle" aria-pressed={withPictures}
+          onClick={() => showWith(() => setWithPictures(!withPictures))}
+          title={withPictures ? 'Take the picture of each step out of the instructions' : 'Show a picture of each step beside its instruction. Print and Export give the instructions as they are shown.'}
+        ><Icon name="pictures" /><span>Step pictures</span></button>
+        <button
+          className="rb toggle" aria-pressed={withTables}
+          onClick={() => showWith(() => setWithTables(!withTables))}
+          title={withTables ? 'Take the table of pieces out from under each step' : 'Under each step, show a table of the pieces it cuts: how many, of which wood, and the width, length and height of each. Print and Export give the instructions as they are shown.'}
+        ><Icon name="tables" /><span>Piece tables</span></button>
         <button
           className="rb side-toggle"
           onClick={toggleSide}
@@ -615,7 +704,8 @@ export function App() {
                   onChange={(e) => {
                     const pick = offers.find((o) => o.key === e.target.value);
                     if (!pick) return;
-                    setDesign({ ...pick.make(), dimensions: design.dimensions });
+                    // The boards to make and the spares are the person's plan, not the old design's: they go with them.
+                    setDesign({ ...pick.make(), dimensions: design.dimensions, ...(design.batch ? { batch: design.batch } : {}) });
                     setSelected(9999);
                     // Another design is not cut from the wood this one was started from: it is a board to buy wood for.
                     setMessage(design.stock
@@ -656,6 +746,17 @@ export function App() {
                   );
                 })}
               </div>
+              {/* A click here is a change to the board, not a wish to look at the finished one. */}
+              <div className="row" onClick={(e) => e.stopPropagation()}>
+                <Int
+                  label="Boards" min={1} max={MOST_BOARDS} disabled={!batches}
+                  value={batches ? batch.boards : 1}
+                  title={batches
+                    ? 'How many boards to make from the first glue-up. It is glued up long enough to cross cut the slices for all of them; after the cut each board is made on its own. The size of a board does not change, only the wood.'
+                    : NO_BATCH}
+                  onChange={(boards) => setDesign({ ...design, batch: { ...batch, boards } })}
+                />
+              </div>
             </section>
             <section className="card lumber" title="The rough lumber you buy and what it comes to once you have jointed and planed it. The buy list asks only for what is ticked.">
               <h3>Starting wood</h3>
@@ -683,6 +784,34 @@ export function App() {
                   : 'Tick the lumber you buy and say what each mills to in your shop. On an end-grain board the thickness is the width of the cross cut, so no lumber limits it.'}
               </small>
             </section>
+            {square && (
+              <section className="card squares" title="A chess board is eight squares each way, and every square is square.">
+                <h3>Squares</h3>
+                <div className="row">
+                  <Len
+                    onLeave label="Square size"
+                    value={square.across}
+                    min={0.25}
+                    title={design.autoFit !== false
+                      ? 'How big each square is, both ways. The board is kept at its size, so typing a square sets the Length and Width to eight squares and the border.'
+                      : 'How big each square is, both ways. The strips are milled this wide and cut this long, and the board is eight squares and the border.'}
+                    onChange={(size) => setDesign(withSquare(design, size))}
+                  />
+                </div>
+                <small className="hint">
+                  {design.autoFit !== false
+                    ? 'The squares are always square. The board is held at its size, so the squares are what is left inside the border, shared by eight.'
+                    : 'The squares are always square. Change a strip, the cut or this size and the rest follow; the board grows or shrinks with them, and Length and Width say its size. Type a Length or Width and the squares are sized to it.'}
+                </small>
+                {squareMost && (
+                  <p className={squareMost.over ? 'warning squares' : 'note squares'}>
+                    {squareMost.over
+                      ? `End grain squares are as long as your wood is thick: ${squareMost.quarters}/4, the thickest lumber ticked under Starting wood, makes squares up to ${inches(squareMost.size)}.`
+                      : `End grain squares are as long as your wood is thick: ${squareMost.quarters}/4 makes squares up to ${inches(squareMost.size)}.`}
+                  </p>
+                )}
+              </section>
+            )}
             <section className="card target" onClick={() => setSelected(stages.length - 1)} title="Shows the finished board">
               <h3>Dimensions</h3>
               {/* The units come first: they say what a number typed into any field below means. */}
@@ -723,6 +852,22 @@ export function App() {
                   min={0}
                   title="How thick your saw blade cuts. Every cut uses it, and the stock is sized to allow for the wood it turns to dust."
                   onChange={(kerf) => setDims({ kerf })}
+                />
+                <Int
+                  label="Extra strips" min={0} max={MOST_SPARE} disabled={!spares}
+                  value={spareStrips(design)}
+                  title={spares
+                    ? 'Strips to rip beyond what the first glue-up takes, so you can pick the best and keep a spare. They follow the pattern: two extra on a two-wood board are one of each. The wood to buy counts them; the size of the board does not change.'
+                    : 'This board does not take spare strips: its strips are the diamonds of a 3D board, or it is cut from the wood you have.'}
+                  onChange={(strips) => setDesign({ ...design, batch: { ...batch, strips } })}
+                />
+                <Int
+                  label="Extra slices" min={0} max={MOST_SPARE} disabled={!batches}
+                  value={batches ? batch.spare : 0}
+                  title={batches
+                    ? 'Slices to cut beyond what the boards need, so you can pick the best and keep a spare to swap in or to patch a corner with. The first glue-up is made that much longer. The size of the board does not change.'
+                    : NO_BATCH}
+                  onChange={(spare) => setDesign({ ...design, batch: { ...batch, spare } })}
                 />
                 <Len
                   onLeave label="Thinnest strip"
@@ -819,7 +964,7 @@ export function App() {
             <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(index)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} />
           </>
         ) : (
-          <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={setDesign} units={units} />
+          sheetBody(setDesign)
         )}
       </aside>
 
@@ -893,10 +1038,13 @@ export function App() {
           <button onClick={() => viewport.current?.view('front')}>Side</button>
           <button onClick={() => viewport.current?.view('end')}>End</button>
           <label className="check"><input type="checkbox" checked={lines} onChange={(e) => setLines(e.target.checked)} />Glue lines</label>
-          <label className="slider" title="Space between loose slices">
-            Spread
-            <input type="range" min={0} max={2} step={0.05} value={gap} onChange={(e) => setGap(Number(e.target.value))} />
-          </label>
+          {/* Only loose strips and slices can be pulled apart: on a glued panel there is nothing to spread, so the slider is not shown. */}
+          {stage.kind !== 'panel' && (
+            <label className="slider" title="How far apart the loose strips or slices are drawn. It does not change the glue lines.">
+              Spread pieces
+              <input type="range" min={0} max={2} step={0.05} value={gap} onChange={(e) => setGap(Number(e.target.value))} />
+            </label>
+          )}
         </div>
         <div className="overlay stepper">
           <button onClick={() => setSelected(0)} disabled={index === 0} title="First stage">⏮</button>
@@ -966,34 +1114,18 @@ export function App() {
       <div className={`preview${preview ? ' open' : ''}`} onClick={() => setPreview(false)}>
         <div className="preview-bar" onClick={(e) => e.stopPropagation()}>
           <strong>Print preview</strong>
-          <label className="check">
-            <input type="checkbox" checked={withPictures} onChange={(e) => setWithPictures(e.target.checked)} />
-            Show a picture of each step
-          </label>
           <span className="spacer" />
           <button className="primary" onClick={() => print(false)}>Print</button>
           {desktop && <button onClick={() => print(true)}>Save as PDF</button>}
           <button onClick={() => setPreview(false)} title="Close (Esc)">Close</button>
         </div>
-        <div className="print-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="print-sheet" ref={sheetRef} style={preview ? { ['--sheet-height' as string]: `${sheetHeight(pages)}px` } : undefined} onClick={(e) => e.stopPropagation()}>
+          {/* The paper, a page at a time, behind the text: see ui/paginate.ts. */}
+          {preview && Array.from({ length: pages }, (_, i) => (
+            <div key={i} className="sheet-page" style={{ top: pageTop(i) }}><span>Page {i + 1} of {pages}</span></div>
+          ))}
           <h1>{design.name}</h1>
-          <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} steps={!withPictures} units={units} />
-          {withPictures && (
-            <div className="print-steps">
-              <h3>Order of operations</h3>
-              {stages.map((s, i) => (
-                <figure key={i}>
-                  {sheet[i] ? <img src={sheet[i]} alt="" /> : <div className="no-picture" />}
-                  <figcaption>
-                    <strong>{i + 1}. {s.title}</strong>
-                    <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], units)} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
-                    <p>{showText(s.summary, units)}</p>
-                    {(s.error ?? s.warning) && <p className="warning">Check: {showText(s.error ?? s.warning ?? '', units)}</p>}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          )}
+          {sheetBody()}
         </div>
       </div>
     </div>

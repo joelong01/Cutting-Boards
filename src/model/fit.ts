@@ -1,16 +1,16 @@
 import { isBlocks, reblock } from './blocks';
 import { fitFlatBlocks, inferBlocks } from './blocksFlat';
-import { dimensionsOf, isLocked, layupOf, sizingOf, unfitted, withLayup, woodSetsThickness } from './design';
+import { dimensionsOf, isLocked, layupOf, milledStrips, sizingOf, unfitted, withLayup, woodSetsThickness } from './design';
 import { NO_FINISH } from './finish';
 import { run } from './pipeline';
-import type { Design } from './types';
+import type { Design, StripSpec } from './types';
 
 /**
  * Finished size of a design, or null when any step in it has an error. The groove and chamfer are
  * left out: they do not change the size, and cutting them on every trial would only slow the search.
  */
 const finalSize = (d: Design) => {
-  const stages = run({ ...d, finish: NO_FINISH });
+  const stages = run({ ...d, finish: NO_FINISH, batch: undefined });
   const last = stages[stages.length - 1];
   return stages.some((s) => s.error) ? null : last.size;
 };
@@ -47,7 +47,8 @@ function shortestStock(d: Design, axis: 0 | 2, goal: number): Design {
 
 /** How many slices a design's first cross cut makes, or 0 when it has none or cannot make it. */
 function slicesIn(d: Design): number {
-  const cut = run({ ...d, finish: NO_FINISH }).find((s) => s.kind === 'slices');
+  // One board's slices: a batch of boards (`Design.batch`) cuts more, and is left out of every fit.
+  const cut = run({ ...d, finish: NO_FINISH, batch: undefined }).find((s) => s.kind === 'slices');
   return !cut || cut.error ? 0 : cut.slices.length;
 }
 
@@ -84,7 +85,9 @@ function axesOf(design: Design, base: readonly number[]): { repeatAxis: 0 | 2; l
  * one block each way. Then the sizes give way so that it is not over at all (`exactly`): the
  * strips that are not locked are milled a little narrower, and the blocks are made a little
  * shorter along the board. What was asked for is kept; the adjustment is stored beside it on the
- * first step (`scale`, `along`), so fitting again starts from the same sizes and comes out the same.
+ * first step (`scale`, `along`), so fitting again starts from the same sizes and comes out the same
+ * (for a chess board too: `squareTarget` sets the sizes asked for from the board unrounded, so a
+ * second fit asks for the same).
  *
  * `orientation` is the design whose proportions decide which way the board lies: whether the
  * strips run along the target length or across it. Pass the design as it was before an edit, so
@@ -96,10 +99,15 @@ function axesOf(design: Design, base: readonly number[]): { repeatAxis: 0 | 2; l
  *
  * A 3D board is fitted its own way (`reblock`): its board is sawn out of a block of logs, so the
  * fit counts the logs and sets the trim, and no size gives way.
+ *
+ * A pattern that holds its counts (a chess board) has square squares, so it is fitted to the
+ * nearest size that allows them, and its target is set to that size (`squareTarget`). Built from
+ * rounded sizes, its squares are then made as long as they came out wide, as near as the rounding
+ * step allows (`evened`).
  */
 export function fitToTarget(asGiven: Design, orientation: Design = asGiven): Design {
-  // Whether this is a 3D board, and which, follows from its steps.
-  const design = inferBlocks(asGiven);
+  // Whether this is a 3D board, and which, follows from its steps. A chess board is fitted to a size its squares are square at.
+  const design = squareTarget(inferBlocks(asGiven));
   if (isBlocks(design)) return layupOf(design).blocks?.flat ? fitFlatBlocks(design) : reblock(design);
   const grid = dimensionsOf(design).rounding;
   // A pattern of a fixed number of pieces keeps them: only its sizes are fitted.
@@ -119,7 +127,7 @@ export function fitToTarget(asGiven: Design, orientation: Design = asGiven): Des
   // fine step (a thousandth) does not mean thousands of trials, and by no more than 4 inches.
   const wanted = piecesIn(fitted);
   // A board that holds its counts has its stock found from the rounded sizes, and its border takes up what rounding did to its size.
-  if (design.counts) return takeUp(stockFor(built, slices));
+  if (design.counts) return takeUp(evened(stockFor(built, slices), slices));
   if (!wanted || piecesIn(built) >= wanted) return built;
   const by = grid * Math.max(1, Math.round(0.0625 / grid));
   for (let more = by; more <= 4 + 1e-9; more += by) {
@@ -127,6 +135,23 @@ export function fitToTarget(asGiven: Design, orientation: Design = asGiven): Des
     if (piecesIn(longer) >= wanted) return longer;
   }
   return built;
+}
+
+/**
+ * A fitted chess board built from rounded sizes, with its squares as long as they are wide again.
+ * The fit is exact before rounding; the strips' width and the size that sets the squares' length
+ * then round each their own way, and can land a whole step apart (a millimetre, on metric steps,
+ * where the flattening is not a whole number of steps). What the fit adds to that length
+ * (`along`) is moved by the difference, and the stock found again for as many slices. The design
+ * comes back as it is when its squares are square, when nothing in its recipe sets their length,
+ * or when the move does not bring them nearer.
+ */
+function evened(d: Design, slices: number): Design {
+  const sq = squareOf(d);
+  if (!sq || Math.abs(sq.across - sq.along) < 1e-6 || !sizingOf(d).alongOn) return d;
+  const out = stockFor(withLayup(d, { along: (layupOf(d).along ?? 0) + sq.across - sq.along }), slices);
+  const after = squareOf(out);
+  return after && Math.abs(after.across - after.along) < Math.abs(sq.across - sq.along) - 1e-9 ? out : d;
 }
 
 /**
@@ -156,7 +181,7 @@ function takeUp(d: Design): Design {
 
 /** How many pieces of wood a design's finished board is made of, or 0 when the design cannot be built. */
 function piecesIn(d: Design): number {
-  const stages = run({ ...d, finish: NO_FINISH });
+  const stages = run({ ...d, finish: NO_FINISH, batch: undefined });
   return stages.some((s) => s.error) ? 0 : stages[stages.length - 1].slices.reduce((n, sl) => n + sl.pieces.length, 0);
 }
 
@@ -343,15 +368,68 @@ export function fitThickness(design: Design): Design {
 }
 
 /**
- * A design that holds its counts (`Design.counts`), with stock long enough for its first cross
- * cut to make as many slices as it counts: a chess board whose cut rounds up to the next
- * sixteenth would otherwise come out a slice short. Any other design comes back as it is, and
- * so does one that already makes that many or more.
+ * A pattern that holds its counts and not its board size, with its target length and width set
+ * to the size it finishes at: its squares make its size, so the size it says is the size it is.
+ * The thickness wanted is left alone. Any other design, one that cannot be built and one whose
+ * target already says so come back as they are.
  */
-export function withCounts(design: Design): Design {
+function atItsSize(design: Design): Design {
+  if (!design.counts || design.autoFit !== false || isBlocks(design)) return design;
+  const size = finalSize(design);
+  if (!size) return design;
+  const long = Math.max(size[0], size[2]), short = Math.min(size[0], size[2]);
+  const { length, width } = design.target;
+  const sides = length >= width ? { length: long, width: short } : { length: short, width: long };
+  return Math.abs(sides.length - length) < 1e-9 && Math.abs(sides.width - width) < 1e-9 ? design : { ...design, target: { ...design.target, ...sides } };
+}
+
+/**
+ * A design that holds its counts (`Design.counts`), a chess board, put right in every way a chess
+ * board has to be: as many squares wide as it is long whatever repeat it was given (`asManyWide`),
+ * with stock that its first cross cut makes exactly that many slices from (`stocked`), and, where
+ * it does not hold its board size, with squares as long as they are wide, the strips' width
+ * deciding (`withSquare`), and a target that says the size it finishes at. Squares within half a
+ * rounding step of square are as square as that step makes them and are left alone, so doing this
+ * twice changes nothing more. This is what a design is given when it is opened and when its grain
+ * is turned. Any other design comes back as it is.
+ */
+export function withCounts(asGiven: Design): Design {
+  if (!asGiven.counts || isBlocks(asGiven)) return asGiven;
+  const design = stocked(asGiven);
+  if (design.autoFit !== false) return design;
+  const sq = squareOf(design);
+  return sq && Math.abs(sq.across - sq.along) > dimensionsOf(design).rounding / 2 + 1e-6 ? withSquare(design, sq.across) : design;
+}
+
+/**
+ * A design that holds its counts, as many squares wide as it is long (`asManyWide`) and with the
+ * shortest stock its first cross cut makes exactly as many slices from as it counts: a cut that
+ * rounds up would otherwise come out a slice short, and stock left long by an earlier size a
+ * slice or two over. One that does not hold its board size has its target length and width set
+ * to the size it finishes at (`atItsSize`). Its squares are left the shape they are: see
+ * `withCounts`. Any other design comes back as it is.
+ */
+function stocked(asGiven: Design): Design {
+  if (!asGiven.counts || isBlocks(asGiven)) return asGiven;
+  const design = asManyWide(asGiven);
+  return atItsSize(slicesIn(design) !== design.counts!.slices ? stockFor(design, design.counts!.slices) : design);
+}
+
+/**
+ * A pattern that holds its counts is a chess board, as many squares wide as it is long: its
+ * strips repeat as often as makes one strip for each slice, whatever repeat was typed or saved.
+ * (Strips to spare are `Design.batch.strips`, not a bigger repeat.) A design whose strips do not
+ * go into its slices a whole number of times is left as it is, and so is any other design.
+ */
+function asManyWide(design: Design): Design {
   const counts = design.counts;
   if (!counts || isBlocks(design)) return design;
-  return slicesIn(design) < counts.slices ? stockFor(design, counts.slices) : design;
+  const layup = layupOf(design);
+  // An accent strip or a spacer among the strips is not a square: only the square strips are counted.
+  const squares = layup.strips.filter(isSquare);
+  const repeat = (counts.slices - (layup.closeWithFirst && isSquare(layup.strips[0]) ? 1 : 0)) / squares.length;
+  if (!Number.isInteger(repeat) || repeat < 1 || (layup.repeat === repeat && counts.repeat === repeat)) return design;
+  return { ...withLayup(design, { repeat }), counts: { ...counts, repeat } };
 }
 
 /**
@@ -398,6 +476,267 @@ function thicknessOnly(design: Design): Design {
   return size && Math.abs(size[1] - design.target.thickness) < near && piecesIn(candidate) === piecesIn(design) ? candidate : design;
 }
 
+/** The narrowest a chess board's square is asked for: a strip narrower than this is an accent line, which keeps its width (`isLocked`). */
+const SMALLEST_SQUARE = 0.375;
+
+/** Whether a strip of a chess board makes squares: not a spacer, which is sawn out, nor a locked strip, which is an accent of its own width. */
+const isSquare = (s: StripSpec): boolean => !s.spacer && !isLocked(s);
+
+/** The design without its borders and without accent strips put between its slices: the field of squares alone. */
+const bare = (d: Design): Design => (d.steps.some((s) => s.type === 'frame' || s.type === 'insert') ? { ...d, steps: d.steps.filter((s) => s.type !== 'frame' && s.type !== 'insert') } : d);
+
+/**
+ * The squares of a pattern that holds its counts (`Design.counts`, a chess board), measured on
+ * the board as it is built, without its borders or accent strips: how wide each is across the
+ * strips (the width its first square strip is milled to: an accent strip or a spacer among the
+ * strips is not a square, and is not counted) and along them, how many there are each way, and
+ * which side of the board the strips repeat along (`axis`). Null for any other design, for one
+ * that cannot be built and for one with no square strip.
+ */
+export function squareOf(design: Design): { across: number; along: number; columns: number; rows: number; axis: 0 | 2 } | null {
+  if (!design.counts || isBlocks(design)) return null;
+  const field = bare(design);
+  const stages = run({ ...field, finish: NO_FINISH, batch: undefined });
+  if (stages.some((s) => s.error)) return null;
+  const size = stages[stages.length - 1].size;
+  const rows = stages.find((s) => s.kind === 'slices')?.slices.length ?? 0;
+  const layup = layupOf(field);
+  const at = layup.strips.findIndex(isSquare);
+  const columns = layup.strips.filter(isSquare).length * layup.repeat + (layup.closeWithFirst && at === 0 ? 1 : 0);
+  if (!rows || !columns || at < 0) return null;
+  const { repeatAxis, lengthAxis } = axesOf(field, size);
+  return { across: milledStrips(layup, sizingOf(field).grid)[at].width, along: size[lengthAxis] / rows, columns, rows, axis: repeatAxis };
+}
+
+/** A chess board's field of squares and what the rest of the board adds to each side of it: see `fieldOf`. */
+interface Field { across: number; along: number; columns: number; rows: number; overAcross: number; overAlong: number }
+
+/**
+ * A chess board's squares at the sizes asked for (`squareOf`, without what a fit added), and how
+ * much longer than its squares the board is each way: its borders on both sides, and any accent
+ * strips between its slices. That much stays the same whatever size the squares are, so a board
+ * of squares `s` is `s` times the squares and this, each way. It is measured with stock for as
+ * many slices as the design counts, and with every square strip as wide as the first: one strip
+ * typed another width would otherwise be counted as part of what the board adds. Null when the
+ * design cannot be built.
+ */
+function fieldOf(design: Design): Field | null {
+  const first = layupOf(design).strips.find(isSquare);
+  const asked = first ? stripsAt(unfitted(design), first.width) : unfitted(design);
+  // Measured with stock for the slices it counts: stock left from another size or grain would give more or fewer rows.
+  const plain = design.counts && slicesIn(asked) !== design.counts.slices ? stockFor(asked, design.counts.slices) : asked;
+  const sq = squareOf(plain), full = finalSize(plain);
+  if (!sq || !full) return null;
+  return { ...sq, overAcross: full[sq.axis] - sq.columns * sq.across, overAlong: full[sq.axis === 0 ? 2 : 0] - sq.rows * sq.along };
+}
+
+/** The two sides of a chess board whose squares are `square`: the longer, then the shorter. */
+function sidesFor(f: Field, square: number): { long: number; short: number } {
+  const a = square * f.columns + f.overAcross, b = square * f.rows + f.overAlong;
+  return { long: Math.max(a, b), short: Math.min(a, b) };
+}
+
+/** The largest square a chess board can have and stay within a longer and a shorter side, whichever way round it lies. */
+function squareWithin(f: Field, long: number, short: number): number {
+  return Math.max(
+    Math.min((long - f.overAcross) / f.columns, (short - f.overAlong) / f.rows),
+    Math.min((short - f.overAcross) / f.columns, (long - f.overAlong) / f.rows),
+  );
+}
+
+/** A design's target with its length and width set to a longer and a shorter side, the longer staying the one it was; the same design when nothing changes. */
+function withSides(design: Design, sides: { long: number; short: number }): Design {
+  const { length, width } = design.target;
+  const next = length >= width ? { length: sides.long, width: sides.short } : { length: sides.short, width: sides.long };
+  return Math.abs(next.length - length) < 1e-9 && Math.abs(next.width - width) < 1e-9 ? design : { ...design, target: { ...design.target, ...next } };
+}
+
+/** The same design with every square strip (`isSquare`) asked for at `size` wide. */
+function stripsAt(design: Design, size: number): Design {
+  const strips = layupOf(design).strips;
+  if (strips.every((s) => !isSquare(s) || Math.abs(s.width - size) < 1e-9)) return design;
+  return withLayup(design, { strips: strips.map((s) => (isSquare(s) ? { ...s, width: size } : s)) });
+}
+
+/**
+ * The same design with what sets its squares' length made longer by `delta`: the wood's thickness
+ * where the slices are stood on end, else the width of its first cross cuts. Null when it has
+ * neither or the size would not be one.
+ */
+function longerSquares(d: Design, delta: number): Design | null {
+  const z = sizingOf(d);
+  const thickness = layupOf(d).thickness + delta;
+  if (z.alongOn === 'thickness') return thickness > 0 ? withLayup(d, { thickness }) : null;
+  if (z.alongOn !== 'crosscut' || !(z.cut + delta > 0)) return null;
+  return { ...d, steps: d.steps.map((s) => (s.type === 'crosscut' && Math.abs(s.width - z.cut) < 1e-9 ? { ...s, width: s.width + delta } : s)) };
+}
+
+/**
+ * A pattern that holds its counts, made ready to be fitted with square squares. Its target is
+ * set to the nearest size square squares allow: the largest square that fits both sides once
+ * the borders and accent strips are taken off, so a chess board asked for 14 by 12 is fitted
+ * as 12 by 12 and its target says so. Its square strips are asked for at that width
+ * (`stripsAt`) and its squares at that length (`longerSquares`), so the sizes asked for are
+ * already in proportion and the fit, which gives the longer target to the longer side, takes
+ * each side to its own. The squares' length is measured on the board unrounded, so the size
+ * asked for is the one that makes it and a second fit asks for the same. Any other design comes
+ * back as it is, and so does one that cannot be built or whose borders leave no room for squares
+ * of at least `SMALLEST_SQUARE`.
+ */
+function squareTarget(asGiven: Design): Design {
+  if (!asGiven.counts || isBlocks(asGiven)) return asGiven;
+  const design = asManyWide(asGiven);
+  const f = fieldOf(design);
+  if (!f) return design;
+  const { length, width } = design.target;
+  const square = squareWithin(f, Math.max(length, width), Math.min(length, width));
+  if (!(square >= SMALLEST_SQUARE)) return design;
+  const set = stripsAt(withSides(design, sidesFor(f, square)), square);
+  const asked = squareOf({ ...unfitted(set), dimensions: { ...dimensionsOf(set), rounding: 0 } });
+  if (!asked || Math.abs(asked.along - square) < 1e-9) return set;
+  return longerSquares(set, square - asked.along) ?? set;
+}
+
+/**
+ * A board that does not hold its size, with its squares made `size` long along the strips
+ * (`longerSquares`), with stock for as many slices as it counts. The size that sets that length
+ * is rounded where it is used, and can land a step to either side of what was meant, so a step
+ * more and a step less are tried too and the nearest kept. Null when the board cannot be built
+ * or no try comes within half a rounding step of the size.
+ */
+function alongTo(d: Design, size: number): Design | null {
+  const now = squareOf(d);
+  if (!now || !d.counts) return null;
+  const delta = size - now.along;
+  if (Math.abs(delta) < 1e-9) return stocked(d);
+  const grid = dimensionsOf(d).rounding;
+  let best: { out: Design; off: number } | null = null;
+  for (const more of grid > 0 ? [0, grid, -grid] : [0]) {
+    const candidate = longerSquares(d, delta + more);
+    const out = candidate && stocked(candidate);
+    const after = out && squareOf(out);
+    if (out && after && (!best || Math.abs(after.along - size) < best.off - 1e-9)) best = { out, off: Math.abs(after.along - size) };
+  }
+  return best && best.off < grid / 2 + 1e-6 ? best.out : null;
+}
+
+/**
+ * A chess board (a pattern that holds its counts) with squares `size` on a side, both ways.
+ * One that holds its board size has that size changed to the squares and what its borders and
+ * accent strips add, and is fitted to it. One that does not has every square strip made that
+ * wide and the squares made as long (`alongTo`), so the board grows or shrinks with them. A
+ * size under `SMALLEST_SQUARE` is taken as that. Squares that cannot be made that long leave the
+ * board as it was, strips and all, with only its stock seen to. Any other design comes back as
+ * it is.
+ */
+export function withSquare(design: Design, asked: number): Design {
+  if (!design.counts || isBlocks(design) || !(asked > 0)) return design;
+  const size = Math.max(asked, SMALLEST_SQUARE);
+  if (design.autoFit !== false) {
+    const f = fieldOf(design);
+    return f ? fitToTarget(withSides(design, sidesFor(f, size))) : design;
+  }
+  const set = stripsAt(unfitted(design), size);
+  // The strips are milled to the design's step, so the squares are made as long as they came out wide.
+  return alongTo(set, squareOf(set)?.across ?? size) ?? stocked(design);
+}
+
+/**
+ * A chess board that does not hold its size, after an edit, with its squares square again. A
+ * strip width typed is the square: the other strips and the squares' length follow it. A length
+ * typed (the wood's thickness on a board stood on end, the cross cut on one lying flat) is the
+ * square too, and the strips follow. Anything else that changed the squares' length (a
+ * flattening, a trim) is not a size typed for them: the strips keep their width and the wood or
+ * the cut makes up for it. A square strip typed narrower than `SMALLEST_SQUARE` is taken as that
+ * wide, so it stays a square and does not turn into an accent line. A strip is known by its id,
+ * so one moved up or down the list is not taken for one typed. A width typed that no board can
+ * be made with (squares too long for any stock) is not taken: the board stays as it was. Squares
+ * that are already square are left alone.
+ */
+function squared(prev: Design, d: Design): Design {
+  const before = layupOf(prev).strips, after = layupOf(d).strips;
+  /** The strip as it was before the edit, when it was a square then and is another width now. */
+  const retyped = (s: StripSpec) => before.some((b) => b.id === s.id && b.width !== s.width && isSquare(b));
+  const at = after.length === before.length ? after.findIndex(retyped) : -1;
+  if (at >= 0) {
+    const size = Math.max(after[at].width, SMALLEST_SQUARE);
+    const out = withSquare(size === after[at].width ? d : withLayup(d, { strips: after.map((s, i) => (i === at ? { ...s, width: size } : s)) }), size);
+    const sq = squareOf(out);
+    return sq && Math.abs(sq.across - sq.along) < dimensionsOf(d).rounding / 2 + 1e-6 ? out : stocked(prev);
+  }
+  const was = squareOf(prev), is = squareOf(d);
+  if (!is || Math.abs(is.across - is.along) < 1e-6) return d;
+  /** The size typed that sets the squares' length: the wood's thickness on a board stood on end, else its first cross cut. */
+  const knob = (x: Design) => (sizingOf(x).alongOn === 'thickness' ? layupOf(x).thickness : sizingOf(x).cut);
+  const along = !!was && Math.abs(is.across - was.across) < 1e-6 && knob(prev) !== knob(d);
+  return withSquare(d, along ? is.along : is.across);
+}
+
+/**
+ * A chess board that does not hold its size, after a Length or Width was typed: its squares are
+ * made the size that puts that side where it was asked for, borders and all, and the other side
+ * follows. A side too short for its borders leaves the board as it was.
+ */
+function resized(prev: Design, next: Design): Design {
+  const back = { ...next, target: { ...next.target, length: prev.target.length, width: prev.target.width } };
+  const f = fieldOf(back);
+  if (!f) return atItsSize(back);
+  const isLength = prev.target.length !== next.target.length;
+  const side = isLength ? next.target.length : next.target.width;
+  // Whether the side typed is the longer one, and whether the longer one is the side the strips repeat along.
+  const longer = isLength === (prev.target.length >= prev.target.width);
+  const acrossIsLonger = f.across * f.columns + f.overAcross >= f.along * f.rows + f.overAlong;
+  const square = longer === acrossIsLonger ? (side - f.overAcross) / f.columns : (side - f.overAlong) / f.rows;
+  return square > 0 ? withSquare(back, square) : atItsSize(back);
+}
+
+/**
+ * A chess board that holds its size, as many squares wide as long, after an edit to one side of
+ * its target: the other side is made the same, since square squares make a square board (the fit
+ * then sets both to what its borders and accent strips allow, `squareTarget`). A side typed too
+ * short for the borders to leave any squares is not taken: the target stays as it was. The
+ * squares are counted as `squareOf` counts them, so an accent strip among the strips does not
+ * untie the sides. Any other design, and an edit that left the sides alone, comes back as it is.
+ */
+function tied(prev: Design, next: Design): Design {
+  const counts = next.counts;
+  if (!counts || next.autoFit === false || prev.target === next.target || isBlocks(next)) return next;
+  const { length, width } = next.target;
+  if (length === prev.target.length && width === prev.target.width) return next;
+  const layup = layupOf(next);
+  const even = layup.strips.filter(isSquare).length * counts.repeat + (layup.closeWithFirst && isSquare(layup.strips[0]) ? 1 : 0) === counts.slices;
+  const side = length !== prev.target.length ? length : width;
+  const asked = even ? { ...next, target: { ...next.target, length: side, width: side } } : next;
+  const f = fieldOf(asked);
+  const room = !f || squareWithin(f, Math.max(asked.target.length, asked.target.width), Math.min(asked.target.length, asked.target.width)) > 0;
+  return room ? asked : { ...next, target: { ...next.target, length: prev.target.length, width: prev.target.width } };
+}
+
+/**
+ * A chess board after an edit, with its squares still squares and its accent strips still
+ * accents. Which a strip is follows from its width where nothing says otherwise (`isLocked`:
+ * narrower than `SMALLEST_SQUARE` is an accent), so a width typed could turn one into the other:
+ * an accent typed wider would become a ninth column of squares, and a square typed too narrow an
+ * accent that the fit no longer sizes. So an accent typed wider is marked as locked and keeps
+ * the width typed, and a square typed narrower than a square can be is taken as the smallest
+ * square. A strip is known by its id, so one moved up or down the list is not taken for one
+ * typed. Any other design, and an edit that did neither, comes back as it is.
+ */
+function accentsKept(prev: Design, next: Design): Design {
+  if (!next.counts || !prev.counts || isBlocks(next) || isBlocks(prev) || prev.steps[0] === next.steps[0]) return next;
+  const before = layupOf(prev).strips, after = layupOf(next).strips;
+  /** Whether a strip takes its kind from its width alone: not a spacer, and not marked either way. */
+  const byWidth = (s: StripSpec) => !s.spacer && s.locked === undefined;
+  /** The strip as it was before the edit, when it took its kind from its width then and still does. */
+  const was = (s: StripSpec) => (byWidth(s) ? before.find((b) => b.id === s.id && byWidth(b)) : undefined);
+  /** Whether a strip was an accent and has been typed as wide as a square. */
+  const widened = (s: StripSpec) => !isLocked(s) && !!was(s) && isLocked(was(s)!);
+  /** Whether a strip was a square and has been typed too narrow to be one. */
+  const narrowed = (s: StripSpec) => isLocked(s) && !!was(s) && !isLocked(was(s)!);
+  if (!after.some((s) => widened(s) || narrowed(s))) return next;
+  return withLayup(next, { strips: after.map((s) => (widened(s) ? { ...s, locked: true } : narrowed(s) ? { ...s, width: SMALLEST_SQUARE } : s)) });
+}
+
 /**
  * The design to keep after an edit. While the design holds its board size (autoFit not false),
  * an edit to the strips, the steps or the target is followed by a fresh fit, so that changing the
@@ -412,23 +751,34 @@ function thicknessOnly(design: Design): Design {
  * does not hold its size is passed through too, but for an edit to the thickness wanted, which
  * changes the cross cut of a board stood on end (`thicknessOnly`), or the wood of one whose
  * slices lie flat and with it the flattenings, set to their allowances (`woodFor`); and but for
- * a pattern that holds its counts, which takes a typed repeat as its own and keeps stock enough
- * for its slices (`withCounts`).
+ * a pattern that holds its counts, which stays as many squares wide as it is long whatever repeat
+ * is typed and keeps stock for exactly its slices (`stocked`), also when the rounding or the kerf
+ * changes and when it has just stopped holding its size (`withCounts`).
+ * A pattern that holds its counts is a chess board, and its squares are square: not holding its
+ * size, a strip width or a square's length typed sets the other (`squared`), a Length or Width
+ * typed sets the squares (`resized`), and the target says the size it finishes at; holding it, one
+ * side of the target typed sets the other (`tied`) and the fit keeps the squares square. Either
+ * way an accent strip typed wider stays an accent and a square typed too narrow stays a square (`accentsKept`).
  */
 export function withAutoFit(prev: Design, edited: Design): Design {
   // What the first step makes follows from the steps, whether or not the size is held.
-  const next = inferBlocks(edited);
+  const next = accentsKept(prev, tied(prev, inferBlocks(edited)));
   if (next.autoFit === false) {
     // A board that does not hold its length and width still takes the thickness asked for: by
     // its cross cut when it is stood on end, by its wood when its slices lie flat. Its length
     // and width are not refitted.
     const asked = prev.autoFit === false && prev.steps === next.steps && prev.target.thickness !== next.target.thickness;
     if (asked && !isBlocks(next)) return woodSetsThickness(next) ? woodFor(next) : thicknessOnly(next);
-    // A pattern of a fixed number of pieces: the repeats typed while the size is not held are
-    // the repeats it has from now on, and its stock is kept long enough for its slices.
-    if (!next.counts || prev.steps === next.steps) return next;
-    const repeat = layupOf(next).repeat;
-    return withCounts(repeat === next.counts.repeat ? next : { ...next, counts: { ...next.counts, repeat } });
+    // A chess board's size is its squares and its border: a Length or Width typed is a square size asked for.
+    if (next.counts && prev.steps === next.steps && !isBlocks(next) && (prev.target.length !== next.target.length || prev.target.width !== next.target.width)) return resized(prev, next);
+    // A pattern of a fixed number of pieces keeps them: a repeat typed is put back (`asManyWide`),
+    // and its stock is kept long enough for its slices.
+    if (!next.counts) return next;
+    // The rounding or the saw kerf changed: the cut makes more or fewer slices from the same stock, and the sizes move.
+    const sized = dimensionsOf(prev).rounding !== dimensionsOf(next).rounding || dimensionsOf(prev).kerf !== dimensionsOf(next).kerf;
+    // Or the board has just stopped holding its size: its target is set to the size it finishes at, and its squares squared.
+    if (prev.steps === next.steps) return sized || prev.autoFit !== false ? withCounts(next) : next;
+    return squared(prev, stocked(next));
   }
   // Which steps are the very same objects as before: all of them, or all but the strips.
   const alike = (from: number) => prev.steps.length === next.steps.length && prev.steps.every((s, i) => i < from || s === next.steps[i]);

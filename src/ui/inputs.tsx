@@ -133,10 +133,12 @@ interface IntProps {
   /** What the field is, said to a screen reader, where it has no label of its own: a cell of a table, under its column's heading. */
   name?: string;
   disabled?: boolean;
+  /** A tooltip for the field and its label. */
+  title?: string;
 }
 
 /** Whole-number field clamped to a range. */
-export function Int({ value, onChange, min = 1, max = 999, label, name, disabled }: IntProps) {
+export function Int({ value, onChange, min = 1, max = 999, label, name, disabled, title }: IntProps) {
   const field = (
     <input
       className="int"
@@ -152,7 +154,7 @@ export function Int({ value, onChange, min = 1, max = 999, label, name, disabled
       }}
     />
   );
-  return label ? <label className="field"><span>{label}</span>{field}</label> : field;
+  return label ? <label className="field" title={title}><span>{label}</span>{field}</label> : field;
 }
 
 /** Wood picker with a colour swatch. A wood that no longer exists is shown as missing rather than silently changed. */

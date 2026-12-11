@@ -105,7 +105,8 @@ describe('one operation at the bench is one stage: a picture, an instruction', (
     expect(mill.beside!.length).toBeGreaterThan(2);
     expect(panels.beside).toHaveLength(2);
     expect(cut.beside).toHaveLength(4);
-    expect(mill.summary).toMatch(/^The border is end grain like the board.* Mill walnut strips/);
+    // It has a line, so the order of the whole border comes first; then the strips for its panels, then the lines planed, ripped and cut.
+    expect(mill.summary).toMatch(/^The border is made up in full before any of it goes on the board: .* The border is end grain like the board.* Mill walnut strips .* For the lines, plane \S.* thick, rip four lines .* wide off its edge and cut them to length: two .* long and two .* long\.$/);
     expect(panels.summary).toMatch(/^Glue the strips edge to edge into two panels/);
     expect(cut.summary).toMatch(/^Cross cut two slices .* from each panel .* stand them end grain up/);
     expect(ends.size[0]).toBeGreaterThan(mill.size[0]);

@@ -53,7 +53,7 @@ Windows, with an installer, that keeps your designs as files ([Install the deskt
 6. Under **Rip the strips** (step 1), change the woods to the ones you have.
 7. Press **Play** under the board to watch it being built, one operation at a time.
 8. Click **Instructions** in the toolbar for the stock to mill and the written instructions.
-9. Click **Print** to print them, or **Export** for a PDF with a picture of every step.
+9. Turn **Step pictures** or **Piece tables** on if you want them, then click **Print** to print the instructions as shown, or **Export** for a PDF.
 
 That is the whole loop. The rest of this page explains each part.
 
@@ -61,11 +61,11 @@ That is the whole loop. The rest of this page explains each part.
 
 | Part | Where | What it is for |
 | --- | --- | --- |
-| Toolbar | Along the top | **New**, **Open**, **Save**, **Save as**; **Undo**, **Redo**; **Add step**; **Export**, **Print**, **Picture**; **Instructions**, **Hide panel**; **About**. |
+| Toolbar | Along the top | **New**, **Open**, **Save**, **Save as**; **Undo**, **Redo**; **Add step**; **Export**, **Print**, **Picture**; **Instructions**, **Buy list**, **Step pictures**, **Piece tables**, **Hide panel**; **About**. |
 | Side panel | Left | Two views, swapped with **Instructions** in the toolbar, which is in reach however far down the panel is scrolled. The design is where you change the board. The cut list and steps are what you take to the shop; the button then reads **Design** and takes you back. |
 | The board | Right | The board in 3D, as the selected step leaves it. |
 | Step card | Top left of the board | The step being shown, the size it leaves, and how many pieces. |
-| View buttons | Top right of the board | **3D**, **Top**, **Side**, **End**; **Glue lines** on or off; **Spread** pulls the pieces apart so you can see them. |
+| View buttons | Top right of the board | **3D**, **Top**, **Side**, **End**; **Glue lines** on or off; **Spread pieces** draws loose strips or slices further apart so you can see them; it is shown only on a step that leaves loose pieces, not on a glued panel or the finished board. |
 | Player | Under the board | **Play**, back and forward one step, jump to the start or the end, and a dot for every stage. |
 
 The design reads from top to bottom in the order you work:
@@ -244,6 +244,41 @@ Click **Instructions** in the toolbar.
   it mills to. On an edge-grain board **Board up to** is the thickest board each lumber makes,
   and asking for a board thicker than any ticked lumber makes is flagged under Dimensions, with
   the thickness that does fit. The settings are kept with the design and carried to the next.
+- The note under the strips says how big the glued panel is. On a board that is cross cut, the
+  panel is longer than the board, and the note says why: the saw kerf between slices and the
+  trim at each end come out of it.
+- **Extra strips**, under Dimensions, is how many strips to rip beyond what the first glue-up
+  takes, so you can pick the best. They follow the pattern (two extra on a two-wood board are
+  one of each), the buy list and cut list count them, and the first step says how many more to
+  rip and how many to use. The board does not change. (Repeat pattern is not for this: it makes
+  the board itself wider. On a chess board, which is always as many squares wide as it is long,
+  Repeat pattern is greyed out, and a board saved with another repeat opens 8 by 8.)
+- **Boards** and **Extra slices**: to save a glue-up, make the first one big enough for more
+  than one board. **Boards**, in the Target board tile, is how many; **Extra slices**, under
+  Dimensions, is how many slices to cut beyond what the boards need, so you can pick the best
+  and keep a spare to swap in or to patch a damaged corner with. Neither changes the size of a
+  board. The strips are glued up that much longer (the note under them says by how many
+  slices), and after the cross cut a step, **Pick the slices**, says how many to choose for
+  each board and how many are spares. From there each step is shown for one board and is done
+  once for each: borders, juice grooves and the rest. The glue-up of the slices says the boards
+  can share the clamps with waxed paper between them. The cut list and the buy list count the
+  wood for every board. Both fields are greyed out on a recipe that has no square cross cut of
+  a single glue-up (stripes, a chevron, basket weave, the 3D board) and on a board started
+  from the wood you have.
+  A batch whose strips would be over 12 feet long, or that would be cut into more slices than
+  one cross cut makes, is not made: the first step says so in a warning, and the steps and the
+  wood stay one board's until fewer boards or spares are asked for.
+- A border with a line inside it is two woods, and its first instruction says the whole order
+  before any wood is cut: plane, rip and cut to length the border pieces, then the lines; glue a
+  line to each piece; mitre them if the corners are mitred; and only then glue them to the board.
+- **Squares**: a chess board has a tile of its own between Starting wood and Dimensions. Its
+  squares are always square. Type a **Square size** and every strip is milled that wide and cut
+  that long, and the board is eight squares and its border; Length and Width under Dimensions
+  say that size, and typing either of them sizes the squares to it. With "Keep the board at this size"
+  ticked, the square typed sets the board's Length and Width instead, and typing either of those
+  sets the other and the square. Typing one strip's width, or the squares' length on a step, does
+  the same. On an end-grain board a square is as long as the wood is thick, so the tile says the
+  largest square the thickest lumber ticked under Starting wood makes.
 - **Stock to mill**: for each wood, how many pieces, the size to **rough cut** them and the size
   to **mill** them to. Sizes are thickness × width × length. The **Rough extra** boxes set how
   much you allow for jointing, planing and snipe. Underneath are the board feet and how much of
@@ -252,9 +287,18 @@ Click **Instructions** in the toolbar.
 
 To get it on paper:
 
-- **Print** (Ctrl+P) shows the sheet as it will print. Tick **Show a picture of each step** to
-  put a drawing beside every instruction.
-- **Export → PDF: cut list and steps…**, or **PDF with a picture of each step…**.
+- What **Instructions** shows in the side panel is what is printed and exported. Three buttons
+  beside it on the toolbar set how it looks, each on or off: **Buy list** (the lumber to ask
+  for, at the head), **Step pictures** (a drawing beside every step) and **Piece tables** (under
+  each step that cuts wood, a grid of how many, which wood, and the width (W), length (L) and
+  height (H) of each, to read at a glance at the saw). Pressing one shows the instructions.
+- **Print** (Ctrl+P) shows those instructions as they will print; print or save a PDF from there.
+  The preview shows the pages as they will print: one sheet of paper after another, each
+  saying "Page 2 of 4" at its foot, as the paper and the PDF do, so loose pages at the bench can
+  be put back in order. A heading, a paragraph, a step and a table row are never split across
+  two pages. The pages are US Letter, as the PDF is; a printer set to another paper size breaks
+  them elsewhere.
+- **Export → PDF of the instructions…** saves the same sheet.
 - **Picture** saves the view of the board as a PNG image.
 
 ## Save, open and share designs
@@ -510,17 +554,18 @@ The sections above are the directions. This is the full list, for looking things
   the app's folder and Delete moves the file to the recycle bin; in a browser, designs are kept in
   the browser's storage. Undo and redo
   with Ctrl+Z and Ctrl+Y.
-- **Print preview.** **Print…** (or Ctrl+P) shows the sheet as it will print: the cut list and the
-  order of operations. Tick "Show a picture of each step" and every step is drawn beside its
-  instruction. Print it or save it as a PDF from there. **Picture** saves the current 3D view as a PNG.
-- **Export.** A PDF of the cut list and steps, the same PDF with a picture of each step, or
+- **Print preview.** **Print** shows the instructions as they will print: exactly what the
+  Instructions panel shows, with the buy list, step pictures and piece tables
+  that are turned on in the toolbar. Print it or save it as a PDF from there. **Picture** saves the current 3D view as a PNG.
+- **Export.** A PDF of the instructions as they are shown, or
   the design file itself.
 
 **New ▸ Board wizard** has two pages. The first asks for the finished size, or for the wood you
 have (see "Starting from the wood you have"). The second shows every
 pattern once, already resized to fit, each with a picture; picking one opens it for editing, where
 its woods, its sizes and which grain is on top are changed like any other board's. Among them are
-a chess board, always 8 × 8 squares and as wide as the board asked for, in walnut and maple (it stays 8 × 8 when its grain is changed), and a
+a chess board, always 8 × 8 squares, each of them square, and as wide as the board asked for,
+in walnut and maple (it stays 8 × 8 when its grain is changed), and a
 double border board. A double border board is square blocks, each
 ringed by a second wood, in a grid of a third wood that also frames the board, with every
 crossing matching. It starts as maple, walnut and white oak with a cheap spacer wood (poplar), and fits a whole
@@ -802,15 +847,17 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 649 tests: the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 61 checks of the real window: the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 657 tests: the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 64 checks of the real window: the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```
 
 `--pdf=out.pdf` writes the PDF that **Save as PDF** writes, with no file dialog, and exits.
 
-`--query` takes `preset=<key>`, `stage=<n>`, `tab=cutlist`, `preview`, `pictures` and `wizard` (or `wizard=designs` to open at its second page, `wizard=wood` to open on the wood on hand).
+`--query` takes `preset=<key>`, `stage=<n>`, `tab=cutlist`, `preview`, `pictures`, `tables`, `nobuy`
+and `wizard` (or `wizard=designs` to open at its second page, `wizard=wood` to open on the wood on
+hand).
 `--ready=<expression>` makes a test run look as soon as the expression is true in the page
 instead of waiting a fixed `--wait`, and `--profile=<name>` gives it a settings folder of its own
 so several can run at once; the smoke checks use both.

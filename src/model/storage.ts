@@ -64,7 +64,8 @@ export function validStock(raw: unknown): Stock | undefined {
  * Throws with a readable message when the object is not a design this version can open. Designs
  * saved before ripping the strips was a step (version 1) are not converted: they are refused.
  * Wood on hand that is damaged is mended or dropped (`validStock`), not refused. A chess board
- * saved before designs kept their counts (`Design.counts`) is given eight by eight.
+ * saved before designs kept their counts (`Design.counts`) is given eight by eight. The boards
+ * and spare slices of a batch (`Design.batch`) are made whole numbers within what is offered.
  */
 export function validateDesign(raw: unknown): Design {
   const d = raw as Partial<Design> | null;
@@ -81,6 +82,11 @@ export function validateDesign(raw: unknown): Design {
   const counts = d.counts && whole(d.counts.repeat) && whole(d.counts.slices) ? { repeat: d.counts.repeat, slices: d.counts.slices }
     : d.style === 'chess board' && whole(first.repeat) ? { repeat: first.repeat, slices: 2 * first.repeat } : undefined;
   // A 3D board from before its recipes were split into single operations is brought up to date.
+  // Several boards from one glue-up, spare slices and spare strips: whole numbers within what is offered
+  // (`MOST_BOARDS` and `MOST_SPARE` in pipeline.ts, which this file does not import), or left off.
+  const batch = d.batch && typeof d.batch === 'object'
+    ? { boards: Math.max(1, Math.min(12, Math.floor(Number(d.batch.boards)) || 1)), spare: Math.max(0, Math.min(24, Math.floor(Number(d.batch.spare)) || 0)), strips: Math.max(0, Math.min(24, Math.floor(Number(d.batch.strips)) || 0)) }
+    : undefined;
   return currentBlocks({
     version: 2,
     name: typeof d.name === 'string' && d.name ? d.name : 'Untitled board',
@@ -89,6 +95,7 @@ export function validateDesign(raw: unknown): Design {
     target: d.target ?? { length: 16, width: 12, thickness: 1.25 },
     autoFit: d.autoFit !== false,
     ...(counts ? { counts } : {}),
+    ...(batch ? { batch } : {}),
     allowance: d.allowance,
     dimensions: d.dimensions,
     finish: d.finish,
