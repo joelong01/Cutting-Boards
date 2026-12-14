@@ -106,8 +106,18 @@ export function validateDesign(raw: unknown): Design {
 }
 
 export const fileSafe = (name: string) => name.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'board';
-/** The file name a design saves under. */
-const fileFor = (design: Design) => `${fileSafe(design.name)}.board.json`;
+/** What a design file's name ends in. Files saved before this ended in `.board.json`, and are still opened. */
+export const BOARD_FILE = '.board';
+/** The file name a design saves under, and is shared as. */
+export const fileFor = (design: Design) => `${fileSafe(design.name)}${BOARD_FILE}`;
+/**
+ * Whether a saved file is where this design saves: its own file name, or that name with the old
+ * ending, which saving replaces. Capitals are not told apart, as Windows does not tell them apart.
+ */
+export const savesOver = (key: string, design: Design) => {
+  const mine = fileFor(design).toLowerCase(), theirs = key.toLowerCase();
+  return theirs === mine || theirs === `${mine}.json`;
+};
 /** A design as indented JSON with a final newline, so saved files diff cleanly in git. */
 const serialize = (design: Design) => JSON.stringify(design, null, 2) + '\n';
 
@@ -148,8 +158,7 @@ export const library = {
   },
   /** Whether saving this design would replace one that is already saved. */
   async exists(design: Design): Promise<boolean> {
-    const key = desktop ? fileFor(design) : design.name;
-    return (await this.list()).some((e) => e.key === key);
+    return (await this.list()).some((e) => (desktop ? savesOver(e.key, design) : e.key === design.name));
   },
   /** Delete a saved design: to the recycle bin on the desktop, permanently in the browser. */
   async remove(key: string): Promise<void> {
@@ -189,9 +198,14 @@ export function download(filename: string, href: string) {
   a.remove();
 }
 
-/** Save a copy of the design to a place the user chooses. */
+/**
+ * Save a copy of the design, as a `.board` file, to a place the user chooses: to keep, or to send
+ * to someone who opens it with Open. It is not called JSON to the browser, which might then put
+ * `.json` on the end of its name.
+ */
 export function exportDesign(design: Design) {
-  const url = URL.createObjectURL(new Blob([serialize(design)], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([serialize(design)], { type: 'application/octet-stream' }));
   download(fileFor(design), url);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Kept a minute: a phone asks whether to download before it fetches the file.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

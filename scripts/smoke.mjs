@@ -90,7 +90,7 @@ const ALL_PICTURES = `document.querySelectorAll('.print-steps img').length >= 10
 // The brick starter design has these stages: 0 first glue-up, 1 flatten, 2 trim, 3 cross cut,
 // 4 turn, 5 offset, 6 glue up, 7 trim, 8 flatten, 9 finish.
 const checks = [
-  ['save, list, open and delete a design file, and refuse a path outside the designs folder', async () => {
+  ['save, list, open and delete a design file (.board), replace one saved under the old ending (.board.json), and refuse a path outside the designs folder or another kind of file', async () => {
     const { code, out } = await launch(['--selftest']);
     if (code !== 0) throw new Error(out.slice(-400));
   }],
@@ -460,10 +460,15 @@ const checks = [
       rmSync(dir, { recursive: true, force: true });
     }
   }],
-  ['Export offers a PDF of the instructions as they are shown, and the design file', async () => {
+  ['Export offers a PDF of the instructions as they are shown, and the board as a .board file to share, which Open brings back', async () => {
     const r = await probe('preset=brick', later(`[...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Export')).click()`,
-      `({ items: [...document.querySelectorAll('.export-menu strong')].map((e) => e.textContent) })`));
-    if (r.items.length !== 2 || !/^PDF of the instructions/.test(r.items[0]) || !/Design file/.test(r.items[1])) throw new Error(JSON.stringify(r));
+      `({ items: [...document.querySelectorAll('.export-menu strong')].map((e) => e.textContent), note: document.querySelector('.export-menu button:last-child small').textContent, accept: document.querySelector('input[type=file]').accept })`));
+    if (r.items.length !== 2 || !/^PDF of the instructions/.test(r.items[0]) || r.items[1] !== 'Export for sharing…' || !/\.board file/.test(r.note) || /json/i.test(r.note)) throw new Error(JSON.stringify(r));
+    // Open offers every file, since a phone may not know what a .board file is and would grey it out; what is not a design is refused when read.
+    if (r.accept !== '') throw new Error(JSON.stringify(r));
+    const open = await probe('preset=brick', later(`[...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Open')).click()`,
+      `[...document.querySelectorAll('.dropdown strong')].map((e) => e.textContent)`));
+    if (!open.includes('Open a shared board (.board file)…')) throw new Error(JSON.stringify(open));
   }],
   ['the illustrated sheet puts each step picture beside its instruction', async () => {
     const r = await probe('preset=brick&preview&pictures', `({ steps: [...document.querySelectorAll('.print-steps figure')].map((f) => ({ picture: !!f.querySelector('img')?.src.startsWith('data:image/png'), text: f.querySelector('figcaption').innerText })), plainList: !!document.querySelector('.print-sheet .cutlist ol') })`, ALL_PICTURES);
