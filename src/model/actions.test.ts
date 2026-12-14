@@ -8,7 +8,8 @@ import { fitToTarget } from './fit';
 import { parseLength } from './fractions';
 import { LAST_CHANCE_BLOCKS, LAST_CHANCE_SLICES, LAST_CHANCE_THICKNESS, actionsOf, applyStep, perform, run as runStages, runSteps as run, stepStages } from './pipeline';
 import { PRESETS, newStep } from './presets';
-import type { Design, Stage, Step } from './types';
+import type { Design, Finish, Stage, Step } from './types';
+import { TOUCH_ORDER, moved, orderOf } from './finish';
 
 const names = (id: string) => id;
 /** Total volume of the wood on the bench. */
@@ -151,12 +152,12 @@ describe('primitive actions', () => {
     // The same board with its slices lying flat: only the strips' thickness matters, and it says so once.
     expect(said(withGrain(brick, 'edge')!)).toEqual([[], [], ['Rip the strips']]);
     // There it also counts the flattenings and says what each takes off the thickness.
-    expect(runStages(withGrain(brick, 'edge')!, names)[0].summary).toMatch(/It is flattened 2 times, allowing for up to 1\/8″ each time off the thickness, which leaves it 1 1\/2″ thick\.$/);
+    expect(runStages(withGrain(brick, 'edge')!, names)[0].summary).toMatch(/It is made flat 2 times, allowing for up to 1\/8″ each time off the thickness, which leaves it 1 1\/2″ thick\.$/);
     const once = PRESETS.find((p) => p.key === 'single-edge-grain')!.make();
     expect(once.steps.filter((s) => s.type === 'flatten')).toHaveLength(1);
-    expect(runStages(once, names)[0].summary).toMatch(/It is flattened once, allowing for up to \S+″ off the thickness, which leaves it [^.]+″ thick\.$/);
+    expect(runStages(once, names)[0].summary).toMatch(/It is made flat once, allowing for up to \S+″ off the thickness, which leaves it [^.]+″ thick\.$/);
     // A board stood on end is not told this: its thickness is the width of its slices.
-    expect(runStages(brick, names)[0].summary).not.toMatch(/It is flattened/);
+    expect(runStages(brick, names)[0].summary).not.toMatch(/It is made flat/);
     // The sentence ends the instruction it belongs to, after the sizes.
     expect(runStages(brick, names)[0].summary).toMatch(/^Mill 7 maple strips .* long\. Check both sizes before you go on/);
     // A 3D board's sizes follow from its diamonds: nothing is said.
@@ -166,7 +167,7 @@ describe('primitive actions', () => {
   it('the first step rips the strips and the second glues them: the blanks, then the panel', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const [strips, glued, flattened] = run(design, names);
-    expect([strips.title, glued.title, flattened.title]).toEqual(['Rip the strips', 'Glue up', 'Flatten']);
+    expect([strips.title, glued.title, flattened.title]).toEqual(['Rip the strips', 'Glue up', 'Make flat']);
     // 10 repeats of maple and purpleheart and a closing maple strip: 21 loose strips, in order across the width.
     expect(strips.kind).toBe('strips');
     expect(strips.slices).toHaveLength(21);
@@ -194,7 +195,7 @@ describe('primitive actions', () => {
   it('the order of operations has a line for each step, the ripping and the first glue-up among them', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const list = buildCutList(run(design, names), design);
-    expect(list.operations.slice(0, 3).map((o) => o.title)).toEqual(['Rip the strips', 'Glue up', 'Flatten']);
+    expect(list.operations.slice(0, 3).map((o) => o.title)).toEqual(['Rip the strips', 'Glue up', 'Make flat']);
     // The design's steps, four finishing touches and the sanding.
     expect(list.operations).toHaveLength(design.steps.length + 5);
   });
@@ -211,13 +212,17 @@ describe('primitive actions', () => {
     const stages = run(design, names);
     const first = design.steps.length;
     const touches = stages.slice(first);
-    expect(touches.map((s) => s.title)).toEqual(['Round the corners', 'Chamfer the bottom edges', 'Round over the top edges', 'Juice groove', 'Sand and oil']);
+    expect(touches.map((s) => s.title)).toEqual(['Corner detail', 'Bottom edge detail', 'Top edge detail', 'Juice groove', 'Sand and oil']);
     expect(touches.map((s) => s.finish)).toEqual(['corners', 'chamfer', 'roundover', 'groove', 'sand']);
     expect(touches[0].summary).toMatch(/^Round the four corners to a 1\/2″ radius/);
     expect(touches[1].summary).toMatch(/^Chamfer the bottom edges 1\/4″ at 45°/);
     expect(touches[2].summary).toMatch(/^Round over the top edges all the way round with a 1\/8″ roundover bit\.$/);
     expect(touches[3].summary).toMatch(/^Rout a juice groove in the top/);
-    expect(touches[4].summary).toBe('Sand through the grits and oil.');
+    // Sanding names its grits and when the grain is popped: after the last grit, before the oil.
+    expect(touches[4].summary).toMatch(/^Sand both faces and the edges through the grits: 80, 120, 180, 220 and 320\. .* Then pop the grain: wipe the whole board with a damp cloth, let it dry, and sand off the fibres that stand up with 320, lightly\. .* Clean off the dust and oil\.$/);
+    // Long grain stops a grit sooner.
+    const edge = run(PRESETS.find((p) => p.key === 'edge-grain-stripes')!.make(), names).at(-1)!;
+    expect(edge.summary).toMatch(/through the grits: 80, 120, 180 and 220\. .* stand up with 220, lightly\./);
     // No instruction mentions another touch.
     expect(touches[1].summary).not.toMatch(/corner|groove|Round over/);
     // Each cut takes wood off; sanding takes none.
@@ -232,7 +237,7 @@ describe('primitive actions', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const finish = { ...design.finish!, ...{ chamfer: { on: false, size: 0.25 } } };
     const all = run(design, names), without = run({ ...design, finish: { groove: all ? { on: true, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: true } : finish.groove, chamfer: { on: false, size: 0.25 }, corners: { on: true, radius: 0.5 }, roundover: { on: true, radius: 0.125 } } }, names);
-    expect(without.map((s) => s.title).slice(-4)).toEqual(['Round the corners', 'Round over the top edges', 'Juice groove', 'Sand and oil']);
+    expect(without.map((s) => s.title).slice(-4)).toEqual(['Corner detail', 'Top edge detail', 'Juice groove', 'Sand and oil']);
     expect(without).toHaveLength(all.length - 1);
     // The corners are cut first either way, so that stage is the same board.
     const at = design.steps.length;
@@ -246,7 +251,7 @@ describe('primitive actions', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const stages = run({ ...design, finish: { groove: { on: true, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: true }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 20 }, roundover: { on: true, radius: 0.125 } } }, names);
     const at = design.steps.length;
-    expect(stages[at].title).toBe('Round the corners');
+    expect(stages[at].title).toBe('Corner detail');
     expect(stages[at].warning).toMatch(/^Corners of 20″ radius do not fit/);
     expect(stages[at].summary).toBe('');
     expect(vol(stages[at])).toBeCloseTo(vol(stages[at - 1]), 9);
@@ -258,13 +263,86 @@ describe('primitive actions', () => {
   it('a roundover too big for the board says what is in the way and the largest bit that fits', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const finish = { groove: { on: false, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: true }, chamfer: { on: true, size: 0.25 }, corners: { on: false, radius: 0.5 }, roundover: { on: true, radius: 1 } };
-    const over = (f: typeof finish) => run({ ...design, finish: f }, names).find((s) => s.title === 'Round over the top edges')!;
+    const over = (f: typeof finish) => run({ ...design, finish: f }, names).find((s) => s.title === 'Top edge detail')!;
     // 1 1/8 thick less the 1/4 chamfer and a 1/16 land leaves 13/16 for the bit.
     expect(over(finish).warning).toBe('Not cut: a 1″ roundover does not fit a board 1 1/8″ thick with a 1/4″ chamfer underneath. The largest that fits is 13/16″.');
     expect(over({ ...finish, roundover: { on: true, radius: 0.8125 } }).warning).toBeUndefined();
     // With no chamfer the whole thickness less the land is there: 1 1/16, so 1 fits.
     expect(over({ ...finish, chamfer: { on: false, size: 0.25 } }).warning).toBeUndefined();
     expect(over({ ...finish, chamfer: { on: false, size: 0.25 }, roundover: { on: true, radius: 2 } }).warning).toBe('Not cut: a 2″ roundover does not fit a board 1 1/8″ thick. The largest that fits is 1 1/16″.');
+  });
+
+  it('an edge detail is a roundover or a chamfer, top or bottom, and the corner detail takes a jig, named as the jig is marked', () => {
+    const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
+    const base = { groove: { on: false, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: true }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 15 / 25.4, by: 'jig' as const }, roundover: { on: true, radius: 0.25 } };
+    const touches = (f: Finish) => run({ ...design, finish: f }, names).slice(design.steps.length);
+    const usual = touches(base);
+    const [corner, bottom, top] = touches({ ...base, chamfer: { on: true, size: 0.25, profile: 'roundover' }, roundover: { on: true, radius: 0.25, profile: 'chamfer' } });
+    // The steps are called the same whatever they cut; the instruction says which.
+    expect([corner.title, bottom.title, top.title]).toEqual(['Corner detail', 'Bottom edge detail', 'Top edge detail']);
+    expect(bottom.summary).toBe('Round over the bottom edges all the way round with a 1/4″ roundover bit.');
+    expect(top.summary).toBe('Chamfer the top edges 1/4″ at 45° all the way round.');
+    // A roundover leaves more wood than a chamfer of the same size, at the bottom as at the top.
+    expect(vol(corner)).toBeCloseTo(vol(usual[0]), 9);
+    expect(vol(bottom)).toBeGreaterThan(vol(usual[1]) + 1e-6);
+    expect(vol(bottom) - vol(top)).toBeGreaterThan(vol(usual[1]) - vol(usual[2]) + 1e-6);
+    // The jig's radius is written as the jig is marked; by hand it is a length like any other.
+    expect(corner.summary).toMatch(/^Round the four corners with the R15 corner radius jig: /);
+    expect(corner.summary).not.toMatch(/″/);
+    const hand = touches({ ...base, corners: { on: true, radius: 15 / 25.4 } })[0];
+    expect(hand.summary).toMatch(/^Round the four corners to a \S+″ radius: mark them/);
+    // A chamfer cut at the table saw is the saw's job, says how, and runs straight along the sides: it takes less at rounded corners than a bit that follows them.
+    const [, sawn, sawnTop] = touches({ ...base, chamfer: { on: true, size: 0.25, by: 'saw' }, roundover: { on: true, radius: 0.25, profile: 'chamfer', by: 'saw' } });
+    expect(sawn.summary).toMatch(/^Chamfer the bottom edges 1\/4″ at the table saw, so fingers can get under the board: tilt the blade to 45° and set the thin rip jig/);
+    expect(sawnTop.summary).toMatch(/^Chamfer the top edges 1\/4″ at the table saw: tilt the blade to 45°/);
+    expect([sawn.job, sawnTop.job, usual[1].job, usual[2].job]).toEqual(['rip', 'rip', 'rout', 'rout']);
+    expect(vol(sawn)).toBeGreaterThan(vol(usual[1]) + 1e-6);
+    // A roundover is always the router's, whatever tool its card was left on.
+    expect(touches({ ...base, roundover: { on: true, radius: 0.25, by: 'saw' } })[2].job).toBe('rout');
+    // One that does not fit names what it is and what is under it.
+    const big = touches({ ...base, chamfer: { on: true, size: 0.25, profile: 'roundover' }, roundover: { on: true, radius: 1, profile: 'chamfer' } })[2];
+    expect(big.warning).toBe('Not cut: a 1″ chamfer does not fit a board 1 1/8″ thick with a 1/4″ roundover underneath. The largest that fits is 13/16″.');
+  });
+
+  it('the finishing steps are done in the order the design gives, the template with its groove and the corners before the edges; a groove cut first is put where the edge to come leaves it room', () => {
+    // An order is made whole: each step once, the missing after the rest, the corners ahead of both edges.
+    expect(orderOf(undefined)).toEqual(TOUCH_ORDER);
+    expect(orderOf(['groove'])).toEqual(['groove', 'corners', 'chamfer', 'roundover']);
+    expect(orderOf(['roundover', 'groove', 'corners', 'chamfer', 'groove', 'feet'])).toEqual(['corners', 'roundover', 'groove', 'chamfer']);
+    // A step moves one place, unless that would put the corners after an edge.
+    expect(moved(TOUCH_ORDER, 'groove', -1)).toEqual(['corners', 'chamfer', 'groove', 'roundover']);
+    expect(moved(TOUCH_ORDER, 'chamfer', 1)).toEqual(['corners', 'roundover', 'chamfer', 'groove']);
+    expect(moved(TOUCH_ORDER, 'corners', 1)).toBeNull();
+    expect(moved(TOUCH_ORDER, 'chamfer', -1)).toBeNull();
+    expect(moved(TOUCH_ORDER, 'groove', 1)).toBeNull();
+    expect(moved(['groove', 'corners', 'chamfer', 'roundover'], 'corners', -1)).toEqual(['corners', 'groove', 'chamfer', 'roundover']);
+
+    const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
+    const first = design.steps.length;
+    const groove = { on: true, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: false };
+    const base = { groove, template: { on: true, stripWidth: 2, thickness: 0.5 }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 0.5 }, roundover: { on: true, radius: 0.125 } };
+    const usual = run({ ...design, finish: base }, names);
+    const early = run({ ...design, finish: { ...base, order: ['groove', 'corners', 'chamfer', 'roundover'] } }, names);
+    expect(early.slice(first).map((s) => s.title)).toEqual(['Juice groove template', 'Juice groove', 'Corner detail', 'Bottom edge detail', 'Top edge detail', 'Sand and oil']);
+    // The same board at the end, whichever way round, and each step says what it said.
+    expect(vol(early.at(-1)!)).toBeCloseTo(vol(usual.at(-1)!), 9);
+    for (const s of early.slice(first)) expect(s.summary, s.title).toBe(usual.find((u) => u.title === s.title)!.summary);
+    expect(early.slice(first).every((s) => !s.warning)).toBe(true);
+    // The groove is cut into a board that still has square corners and edges.
+    expect(vol(early[first + 1])).toBeLessThan(vol(early[first - 1]) - 1e-6);
+    expect(vol(early[first + 1])).toBeGreaterThan(vol(usual.at(-1)!) + 1e-6);
+
+    // A groove too near the edge for the roundover still to come is refused at the groove, as it is when the roundover is cut first.
+    const tight = { ...base, template: { on: false, stripWidth: 2, thickness: 0.5 }, groove: { ...groove, inset: 0.25 }, roundover: { on: true, radius: 0.5 } };
+    const said = (order?: Finish['order']) => run({ ...design, finish: { ...tight, order } }, names).find((s) => s.title === 'Juice groove')!.warning;
+    expect(said()).toMatch(/would cut into the 1\/2″ rounded edge/);
+    expect(said(['groove', 'corners', 'chamfer', 'roundover'])).toBe(said());
+
+    // A top edge that fits until the bottom edge is cut after it: the later step says the two do not fit.
+    const thick = { ...base, groove: { ...groove, on: false }, chamfer: { on: true, size: 0.5 }, roundover: { on: true, radius: 0.75 }, order: ['corners', 'roundover', 'chamfer', 'groove'] as Finish['order'] };
+    const [, top, bottom] = run({ ...design, finish: thick }, names).slice(first);
+    expect([top.title, top.warning]).toEqual(['Top edge detail', undefined]);
+    expect(bottom.warning).toMatch(/^This does not fit with a step before it\. Not cut: a 3\/4″ roundover does not fit a board 1 1\/8″ thick with a 1\/2″ chamfer underneath/);
   });
 
   it('a groove lined up with the pattern is set in eighths from the edge, never an odd decimal', () => {
@@ -288,7 +366,7 @@ describe('primitive actions', () => {
     const finish = { groove: { on: true, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: false }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 0.5 }, roundover: { on: true, radius: 0.125 }, template: { on: true, stripWidth: 2, thickness: 0.5 } };
     const stages = run({ ...design, finish }, names);
     const titles = stages.slice(design.steps.length).map((s) => s.title);
-    expect(titles).toEqual(['Round the corners', 'Chamfer the bottom edges', 'Round over the top edges', 'Juice groove template', 'Juice groove', 'Sand and oil']);
+    expect(titles).toEqual(['Corner detail', 'Bottom edge detail', 'Top edge detail', 'Juice groove template', 'Juice groove', 'Sand and oil']);
     const at = stages.findIndex((s) => s.title === 'Juice groove template');
     const [X, T, Z] = stages[at].size;
     const frame = stages[at].slices[0].pieces.filter((p) => p.species === 'template');

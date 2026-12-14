@@ -1,7 +1,37 @@
 import { bbox, box, clip, dot, faceNormal, normalize, volume, type Box3 } from './geometry';
 import { inches } from './fractions';
 import { TEMPLATE_WOOD } from './species';
-import type { Design, Finish, FinishPart, Piece, Plane, Vec3 } from './types';
+import type { Design, EdgeProfile, Finish, FinishPart, FinishTouch, Piece, Plane, Vec3 } from './types';
+
+/** The order the finishing steps are done in unless a design says another. */
+export const TOUCH_ORDER: FinishTouch[] = ['corners', 'chamfer', 'roundover', 'groove'];
+
+/**
+ * An order of the finishing steps made whole: each step once, any that is missing put after the
+ * rest in the usual order, and the corners before both edge details. An edge detail follows the
+ * corners round, so one cut before them would leave the corners without it.
+ */
+export function orderOf(raw: unknown): FinishTouch[] {
+  const given = Array.isArray(raw) ? raw.filter((p): p is FinishTouch => TOUCH_ORDER.includes(p as FinishTouch)) : [];
+  const order = [...new Set([...given, ...TOUCH_ORDER])];
+  const edge = Math.min(order.indexOf('chamfer'), order.indexOf('roundover'));
+  const corners = order.indexOf('corners');
+  if (corners > edge) {
+    order.splice(corners, 1);
+    order.splice(edge, 0, 'corners');
+  }
+  return order;
+}
+
+/** The order with one step moved a place earlier (-1) or later (1), or null when it cannot go there. */
+export function moved(order: FinishTouch[], part: FinishTouch, by: -1 | 1): FinishTouch[] | null {
+  const at = order.indexOf(part), to = at + by;
+  if (at < 0 || to < 0 || to >= order.length) return null;
+  const next = [...order];
+  [next[at], next[to]] = [next[to], next[at]];
+  const whole = orderOf(next);
+  return whole.join() === next.join() ? whole : null;
+}
 
 /** The usual finishing touches at ordinary sizes, all on unless turned off. */
 export const DEFAULT_FINISH: Required<Finish> = {
@@ -12,6 +42,7 @@ export const DEFAULT_FINISH: Required<Finish> = {
   template: { on: false, stripWidth: 2, thickness: 0.5 },
   // Off unless asked for. The sizes are those of the common brass-and-rubber screw-on feet.
   feet: { on: false, diameter: 0.82, height: 0.35, inset: 1 },
+  order: TOUCH_ORDER,
 };
 
 export const NO_FINISH: Finish = {
@@ -32,6 +63,7 @@ export function finishOf(design: Pick<Design, 'finish'>): Required<Finish> {
     chamfer: { ...DEFAULT_FINISH.chamfer, ...design.finish?.chamfer },
     corners: { ...DEFAULT_FINISH.corners, ...design.finish?.corners },
     roundover: { ...DEFAULT_FINISH.roundover, ...design.finish?.roundover },
+    order: orderOf(design.finish?.order),
   };
 }
 
@@ -253,6 +285,12 @@ function sidePlanes(X: number, Z: number, cornerRadius: number): { sides: Plane[
   return { sides, facets };
 }
 
+/** The radii corner radius jigs commonly come in, in millimetres. */
+export const JIG_RADII = [5, 10, 15, 20, 25, 30, 35, 40, 50];
+
+/** A radius in inches as a corner radius jig marks it: R and whole millimetres, as in R15. */
+export const jigMark = (radius: number) => `R${Math.round(radius * 25.4)}`;
+
 /** A panel with finishing touches cut into it, and what to say about each. */
 export interface Finished {
   pieces: Piece[];
@@ -264,13 +302,13 @@ export interface Finished {
   template?: Piece[];
 }
 
-/** The finishing touches, in the order they are done at the bench and checked against each other. */
+/** The finishing touches, in the order they are checked against each other. The order they are done in at the bench is the design's (`orderOf`). */
 export const FINISH_PARTS: FinishPart[] = ['corners', 'chamfer', 'roundover', 'template', 'groove'];
 
 /**
  * Cut the finishing touches that are turned on in `finish` into a panel `size` big made of the
- * pieces `before`: rounded corners, a chamfer round the bottom, a roundover round the top and a
- * juice groove. They are worked out together because each depends on the ones before it. A touch
+ * pieces `before`: the corner detail (rounded corners), the bottom edge detail and the top edge
+ * detail (each a chamfer or a roundover) and a juice groove. They are worked out together because each depends on the ones before it. A touch
  * that does not fit is left off and its reason given. The groove's template, when on, cuts nothing:
  * its pieces come back separately, placed from where the groove goes (which is worked out for it
  * even while the groove itself is not yet cut), and it changes how the groove turns its corners. Every piece that comes back carries
@@ -313,17 +351,29 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
       skip(`Corners of ${inches(finish.corners.radius)} radius do not fit a board ${inches(Math.min(X, Z))} wide.`);
     } else {
       r = finish.corners.radius;
-      say(`Round the four corners to a ${inches(r)} radius: mark them from a template, saw outside the line and sand to it.`);
+      say(finish.corners.by === 'jig'
+        ? `Round the four corners with the ${jigMark(r)} corner radius jig: saw most of the waste off each corner first, then fix the jig on the corner and run it against a bearing-guided bit, in light passes.`
+        : `Round the four corners to a ${inches(r)} radius: mark them from a template, saw outside the line and sand to it.`);
     }
   }
   part = 'chamfer';
   let c = 0;
+  // What each edge detail cuts: the bottom a chamfer and the top a roundover, unless it says the other.
+  const under: EdgeProfile = finish.chamfer.profile ?? 'chamfer', over: EdgeProfile = finish.roundover.profile ?? 'roundover';
+  // A chamfer cut at the table saw: straight along the four sides, whatever the corners are.
+  const sawUnder = under === 'chamfer' && finish.chamfer.by === 'saw', sawOver = over === 'chamfer' && finish.roundover.by === 'saw';
+  /** How a chamfer is cut at the table saw. */
+  const atSaw = (size: number) => `tilt the blade to 45° and set the thin rip jig so the cut takes ${inches(size)} off the face and ${inches(size)} off the edge. Cut the two ends first, then the two long edges, so the long cuts clean up any tear-out.`;
   if (finish.chamfer.on) {
     if (!(finish.chamfer.size > 0) || finish.chamfer.size > T / 2 || finish.chamfer.size > Math.min(X, Z) / 4) {
-      skip(`A ${inches(finish.chamfer.size)} chamfer does not fit a board ${inches(T)} thick.`);
+      skip(`A ${inches(finish.chamfer.size)} ${under} does not fit a board ${inches(T)} thick.`);
     } else {
       c = finish.chamfer.size;
-      say(`Chamfer the bottom edges ${inches(c)} at 45° all the way round, so fingers can get under the board.`);
+      say(under === 'roundover'
+        ? `Round over the bottom edges all the way round with a ${inches(c)} roundover bit.`
+        : sawUnder
+          ? `Chamfer the bottom edges ${inches(c)} at the table saw, so fingers can get under the board: ${atSaw(c)}`
+          : `Chamfer the bottom edges ${inches(c)} at 45° all the way round, so fingers can get under the board.`);
     }
   }
   part = 'roundover';
@@ -332,27 +382,31 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
     if (!(finish.roundover.radius > 0) || finish.roundover.radius > T - c - 1 / 16 || finish.roundover.radius > Math.min(X, Z) / 4) {
       // Say what is in the way and the biggest bit that would work, so the next try is not a guess.
       const most = Math.floor(Math.min(T - c - 1 / 16, Math.min(X, Z) / 4) * 16) / 16;
-      const why = c ? `a board ${inches(T)} thick with a ${inches(c)} chamfer underneath` : `a board ${inches(T)} thick`;
-      skip(`Not cut: a ${inches(finish.roundover.radius)} roundover does not fit ${why}. The largest that fits is ${inches(most)}.`);
+      const why = c ? `a board ${inches(T)} thick with a ${inches(c)} ${under} underneath` : `a board ${inches(T)} thick`;
+      skip(`Not cut: a ${inches(finish.roundover.radius)} ${over} does not fit ${why}. The largest that fits is ${inches(most)}.`);
     } else {
       ro = finish.roundover.radius;
-      say(`Round over the top edges all the way round with a ${inches(ro)} roundover bit.`);
+      say(over === 'chamfer'
+        ? sawOver ? `Chamfer the top edges ${inches(ro)} at the table saw: ${atSaw(ro)}` : `Chamfer the top edges ${inches(ro)} at 45° all the way round.`
+        : `Round over the top edges all the way round with a ${inches(ro)} roundover bit.`);
     }
   }
 
   // ---- corners, chamfer and roundover are all plain cuts: keep the inner side of each plane
   const { sides, facets } = sidePlanes(X, Z, r);
   const cuts: Plane[] = [...facets];
-  for (const { n: h, d: D } of [...sides, ...facets]) {
-    if (c) {
-      // Cut off everything closer than c to this side and to the bottom at once.
-      cuts.push({ n: [h[0] * K, -K, h[2] * K], d: (D - c) * K });
-    }
-    for (let i = 0; ro && i < EDGE_FACETS; i++) {
-      // Planes tangent to a quarter circle of radius ro tucked into the top edge of this side.
+  for (const [at, { n: h, d: D }] of [...sides, ...facets].entries()) {
+    // The saw runs along the four sides only; a router bit follows the rounded corners too.
+    const side = at < sides.length;
+    // A chamfer cuts off everything closer than its size to this side and to the face at once.
+    if (c && under === 'chamfer' && (side || !sawUnder)) cuts.push({ n: [h[0] * K, -K, h[2] * K], d: (D - c) * K });
+    if (ro && over === 'chamfer' && (side || !sawOver)) cuts.push({ n: [h[0] * K, K, h[2] * K], d: (D + T - ro) * K });
+    for (let i = 0; i < EDGE_FACETS; i++) {
+      // Planes tangent to a quarter circle tucked into the top or the bottom edge of this side.
       const t = (((i + 0.5) * 90) / EDGE_FACETS) * (Math.PI / 180);
       const cos = Math.cos(t), sin = Math.sin(t);
-      cuts.push({ n: [h[0] * cos, sin, h[2] * cos], d: cos * (D - ro) + sin * (T - ro) + ro });
+      if (ro && over === 'roundover') cuts.push({ n: [h[0] * cos, sin, h[2] * cos], d: cos * (D - ro) + sin * (T - ro) + ro });
+      if (c && under === 'roundover') cuts.push({ n: [h[0] * cos, -sin, h[2] * cos], d: cos * (D - c) - sin * c + c });
     }
   }
   if (cuts.length) {
@@ -378,12 +432,14 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
   };
   if (finish.groove.on || tpl) {
     const { inset, width, depth } = finish.groove;
+    // The top edge detail the groove stays clear of: the one cut already, or the one still to come.
+    const edge = Math.max(ro, finish.groove.clear ?? 0);
     const a = width / 2;
     // The path of the centre of the bit: a rectangle, its corners turned at radius rc. Each side
     // starts `inset` in from its edge and, when aligning, moves to sit evenly on the pattern.
     let x0 = inset + a, x1 = X - inset - a, z0 = inset + a, z1 = Z - inset - a;
     if (finish.groove.align && width > 0) {
-      const minWall = Math.max(0.375, ro + 1 / 16);
+      const minWall = Math.max(0.375, edge + 1 / 16);
       const xs = patternLines(before, 0, X, Z), zs = patternLines(before, 2, Z, X);
       x0 = alignGroove(xs, x0, width, minWall, true);
       x1 = alignGroove(xs, x1, width, minWall, false);
@@ -409,11 +465,11 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
     // A bearing rolling round the square corner of a template carries the centre of the bit round
     // it at the bearing's own radius, so with a template the path never turns tighter than that.
     const rc = Math.max(0, finish.groove.cornerRadius, tpl ? a : 0);
-    if (!(width > 0) || !(depth > 0) || !(inset >= 0) || room < 2 || depth > T - 0.25 || depth > width || wall < ro) {
+    if (!(width > 0) || !(depth > 0) || !(inset >= 0) || room < 2 || depth > T - 0.25 || depth > width || wall < edge) {
       refuse(room < 2
         ? `A juice groove ${inches(inset)} in from the edge leaves no room on a board ${inches(Math.min(X, Z))} wide.`
-        : wall < ro
-          ? `A juice groove ${inches(wall)} from the edge would cut into the ${inches(ro)} rounded edge.`
+        : wall < edge
+          ? `A juice groove ${inches(wall)} from the edge would cut into the ${inches(edge)} ${over === 'chamfer' ? 'chamfered' : 'rounded'} edge.`
           : `A juice groove ${inches(depth)} deep does not fit: it must be no deeper than it is wide and leave 1/4″ of board under it.`);
     } else if (rc > Math.min(x1 - x0, z1 - z0) / 2) {
       refuse(`A juice groove with ${inches(rc)} corners does not fit: the corners would meet.`);

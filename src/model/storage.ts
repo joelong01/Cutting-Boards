@@ -1,6 +1,7 @@
 import { currentBlocks } from './blocksFlat';
 import { Defaults } from './defaults';
 import { newId } from './ids';
+import { validTools, type Tools } from './tools';
 import type { Design, RoughBoard, Stock } from './types';
 
 /** What the desktop shell exposes (electron/preload.cts). Absent when run in a plain browser. */
@@ -23,6 +24,7 @@ declare global {
 
 const LIBRARY_KEY = 'cutting-boards.library.v1';
 const CURRENT_KEY = 'cutting-boards.current.v1';
+const TOOLS_KEY = 'cutting-boards.tools.v1';
 
 export const desktop: BoardsApi | undefined = typeof window !== 'undefined' ? window.boards : undefined;
 
@@ -159,6 +161,24 @@ export const library = {
     localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
   },
 };
+
+/** The tools of the shop (tools.ts), as they were last set on this machine; the defaults when none were, or they cannot be read. */
+export function loadTools(): Tools {
+  try {
+    return validTools(JSON.parse(localStorage.getItem(TOOLS_KEY) ?? 'null'));
+  } catch {
+    return validTools(null);
+  }
+}
+
+/** Remember the tools on this machine, for every design. Failure is ignored: they still hold until the window closes. */
+export function saveTools(tools: Tools) {
+  try {
+    localStorage.setItem(TOOLS_KEY, JSON.stringify(tools));
+  } catch {
+    // Storage full or blocked.
+  }
+}
 
 /** The design being worked on, kept between launches whether or not it was saved. */
 export function loadCurrent(): Design | null {

@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-11**.
+Last true on **2026-12-14**.
 
 ## What it is
 
@@ -11,10 +11,23 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- The last release is **0.12.0**; `package.json` on the working branch says 0.13.0, the version
-  its merge will release (a `model:` change is a minor one; the workflow works the number out
+- The last release is **0.13.0**; `package.json` on the working branch says 0.14.0, the version
+  its merge will release (a `ui:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 657 tests (`npm test`) and 64 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 669 tests (`npm test`) and 69 checks of the real window (`npm run smoke`) pass.
+- The Tools dialog (epic #25, first part): the shop's tools and how each is read, kept on the machine
+  and not in a design (`src/model/tools.ts`, `loadTools` in `storage.ts`). Each stage carries its
+  job (`Stage.job`, set in `act`), and the instructions write each size for that job's tool
+  (`showStep`, `showMilled`). The Make flat card and the finishing cards are typed in their tool's units.
+  Not yet: kerf by saw, the other fields typed in a tool's units, tools named in steps.
+- The flatten step is called Make flat (its type is still `flatten`, as saved designs say); it is
+  one of two jobs by the panel's grain (`flatten`, or `flattenAcross` for end grain and mixed grain,
+  `mixedGrain` in `actions.ts`), and its card leads with "Plane to" or "Sand to". A chamfer can be
+  cut at the table saw (`by: 'saw'`, the rip job), and sanding names its grits (`GRITS`). The
+  finishing steps are done in `finish.order` (`orderOf`, `moved` in `finish.ts`): corners before edges. The steps before finishing can no longer
+  be moved, only added and removed: their order is the board. The finishing steps are Corner detail, Bottom edge detail and Top edge
+  detail: an edge is a roundover or a chamfer (`profile`), and the corners take a corner radius
+  jig by its R mark (`corners.by`, `jigMark` in `src/model/finish.ts`).
 - A chess board (a design with `Design.counts`) always has square squares and is as many squares
   wide as it is long; its Squares tile sets the square, and its Length and Width follow
   (`squareOf`, `withSquare`, `squareTarget` in `src/model/fit.ts`).

@@ -68,7 +68,7 @@ describe('a custom board: start from the first two tiles and add the rest', () =
     expect(d.style).toBeUndefined();
     expect(madeFrom(d)).toBe('strips');
     const finish = finishOf(d);
-    expect(Object.values(finish).every((f) => f.on === false)).toBe(true);
+    expect(Object.values(finish).every((f) => Array.isArray(f) || f.on === false)).toBe(true);
     const stages = run(d);
     expect(stages.map((s) => s.title)).toEqual(['Rip the strips', 'Glue up']);
     expect(stages.some((s) => s.error)).toBe(false);
