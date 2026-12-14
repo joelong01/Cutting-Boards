@@ -453,7 +453,8 @@ const checks = [
         throw new Error(`illustrated sheet: ${images(illustrated)} images on ${morePages} pages (plain has ${pages})`);
       }
       // The preview shows the pages the PDF has: as many, each numbered at its foot, with nothing across the foot of a page.
-      const paged = `(() => { const sheet = document.querySelector('.print-sheet'), top = sheet.getBoundingClientRect().top; const pages = [...sheet.querySelectorAll('.sheet-page')].map((p) => ({ top: p.getBoundingClientRect().top - top, height: p.getBoundingClientRect().height, text: p.textContent, shown: getComputedStyle(p).display !== 'none' })); const mm = 96 / 25.4; const pieces = [...sheet.querySelectorAll('h1, h3, h4, p, li, tr, figure')].filter((e) => !e.parentElement.closest('h1, h3, h4, p, li, tr, figure')); const across = pieces.filter((e) => { const r = e.getBoundingClientRect(); return !pages.some((p) => r.top - top >= p.top + 12 * mm - 1 && r.bottom - top <= p.top + p.height - 16 * mm + 1); }).length; const starts = [...sheet.querySelectorAll('[data-page-push]')].map((e) => e.getBoundingClientRect().top - top); return { pages, pieces: pieces.length, across, starts, height: sheet.getBoundingClientRect().height }; })()`;
+      // A pushed table row keeps its top where it was and holds the space above its text, so it is measured from its text.
+      const paged = `(() => { const sheet = document.querySelector('.print-sheet'), top = sheet.getBoundingClientRect().top; const pages = [...sheet.querySelectorAll('.sheet-page')].map((p) => ({ top: p.getBoundingClientRect().top - top, height: p.getBoundingClientRect().height, text: p.textContent, shown: getComputedStyle(p).display !== 'none' })); const mm = 96 / 25.4; const pad = (row) => parseFloat(getComputedStyle(row.firstElementChild).paddingTop); const inkTop = (e) => { const r = e.getBoundingClientRect().top - top; if (e.tagName !== 'TR' || !e.hasAttribute('data-page-push')) return r; const plain = e.closest('table').querySelector('tbody tr:not([data-page-push])'); return r + pad(e) - (plain ? pad(plain) : 0); }; const pieces = [...sheet.querySelectorAll('h1, h3, h4, p, li, tr, figure')].filter((e) => !e.parentElement.closest('h1, h3, h4, p, li, tr, figure')); const across = pieces.filter((e) => { const r = e.getBoundingClientRect(); return !pages.some((p) => inkTop(e) >= p.top + 12 * mm - 1 && r.bottom - top <= p.top + p.height - 16 * mm + 1); }).length; const starts = [...sheet.querySelectorAll('[data-page-push]')].map(inkTop); const rows = sheet.querySelectorAll('tr[data-page-push]').length; return { pages, pieces: pieces.length, across, starts, rows, height: sheet.getBoundingClientRect().height }; })()`;
       const [seenPlain, seenPictures] = await Promise.all([probe('preset=brick&preview', paged), probe('preset=brick&preview&pictures', paged, ALL_PICTURES)]);
       for (const [seen, count, what] of [[seenPlain, pages, 'plain'], [seenPictures, morePages, 'illustrated']]) {
         const numbered = seen.pages.every((p, i) => p.shown && p.text === `Page ${i + 1} of ${count}` && Math.abs(p.height - 1056) < 1 && Math.abs(p.top - i * 1072) < 1);
@@ -461,6 +462,12 @@ const checks = [
         if (seen.pages.length !== count || !numbered || seen.across !== 0 || !atTops || seen.pieces < 10) {
           throw new Error(`the ${what} preview against a PDF of ${count} pages: ${JSON.stringify(seen)}`);
         }
+      }
+      // A table long enough to cross a page: the row that would cross starts the next page, with no more space above it than that.
+      const long = await probe('preset=brick&preview', later(`(() => { const body = document.querySelector('.print-sheet tbody'); for (let i = 0; i < 30; i++) body.appendChild(body.lastElementChild.cloneNode(true)); window.dispatchEvent(new Event('resize')); })()`, paged, 500));
+      const rowTops = long.starts.every((y, i) => Math.abs(y - ((i + 1) * 1072 + 12 * 96 / 25.4)) < 1);
+      if (long.rows < 1 || long.across !== 0 || !rowTops || long.starts.length !== long.pages.length - 1) {
+        throw new Error(`a table that crosses a page: ${JSON.stringify(long)}`);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

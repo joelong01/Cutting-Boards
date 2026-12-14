@@ -11,7 +11,7 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.14.0**; `package.json` on the working branch says 0.15.0, the version
+- `main` is at **0.14.1**; `package.json` on the working branch says 0.15.0, the version
   its merge will release (a `desktop:` change is a minor one; the workflow works the number out
   from the last tag). On
   Electron 45. 659 tests (`npm test`) and 64 checks of the real window (`npm run smoke`) pass.
