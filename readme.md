@@ -313,11 +313,15 @@ To get it on paper:
   The board you are working on is remembered between visits even if you never press Save.
 - **To send a board to someone, keep it safely, or move it to another device**, use
   **Export → Export for sharing…**. It saves one file, named for the design and ending in `.board`.
-  Send that file any way you like; they bring it in with **Open → Open a shared board (.board file)…**,
-  in the browser or the desktop app, and get the whole design to change as they please.
+  Send that file any way you like; they bring it in with **Open → Open a shared board (.board file)…**
+  in the browser, or **Open → Open a file…** in the desktop app, and get the whole design to change as they please.
   (Files ending in `.board.json`, the name before version 0.14, still open the same way.)
-- **In the desktop app**, Save writes a file in `Documents\Cutting Boards` (in the project's
-  `designs` folder when run from the source), and **Open → Show the designs folder…** opens it.
+- **In the desktop app**, Save as and Open are Windows' own Save and Open boxes. **Save as**
+  asks where to put the file, starting in `Documents\Cutting Boards` (the project's `designs`
+  folder when run from the source) with the design's name, and you can save anywhere; the design
+  takes the name of the file. **Save** writes that file again without asking, and asks where
+  the first time. **Open → Open a file…** (Ctrl+O) opens a `.board` file from anywhere. The Open
+  menu still lists the designs in that folder, and **Open → Show the designs folder…** opens it.
 
 ## On a phone or tablet
 
@@ -370,6 +374,7 @@ Every design in the table above can be built this way, step by step.
 | Keys | What it does |
 | --- | --- |
 | Ctrl+S, Ctrl+Shift+S | Save; Save as |
+| Ctrl+O | Open a file |
 | Ctrl+Z, Ctrl+Y | Undo; Redo |
 | Ctrl+P | Print preview |
 | Ctrl+B | Hide or show the side panel |
@@ -553,7 +558,8 @@ The sections above are the directions. This is the full list, for looking things
 - **Names.** A design names itself from its woods and pattern ("Hard maple and black walnut grid")
   and keeps that up to date as the woods change, until you save it or give it a name of your own
   with **Save as**. The name is shown in the window's title bar.
-- **Save, open, export.** In the desktop app, Save (Ctrl+S) writes `designs/<name>.board` in
+- **Save, open, export.** In the desktop app, Save as and Open are the system's own boxes and Save (Ctrl+S)
+  writes the file chosen, by default `designs/<name>.board` in
   the app's folder and Delete moves the file to the recycle bin; in a browser, designs are kept in
   the browser's storage. Undo and redo
   with Ctrl+Z and Ctrl+Y.

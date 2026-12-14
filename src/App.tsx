@@ -10,7 +10,7 @@ import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, canBatch, spareStrips, takesSpare
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
 import {
-  desktop, download, exportDesign, fileSafe, library as store, loadCurrent, saveCurrent, validateDesign, type LibraryEntry,
+  desktop, download, exportDesign, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, saveCurrent, validateDesign, type LibraryEntry,
 } from './model/storage';
 import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } from './model/types';
 import { About } from './ui/About';
@@ -93,8 +93,6 @@ export function App() {
   // The open design under a second name, for functions whose own `design` parameter hides it.
   const current = design;
   // The open design's name, for the keyboard handler, which is set up once and would otherwise see an old one.
-  const nameRef = useRef(design.name);
-  nameRef.current = design.name;
   /** Replace the design, pushing the old one onto the undo stack and clearing redo. */
   const setDesign = useCallback((next: Design) => {
     setHistory((h) => {
@@ -234,8 +232,11 @@ export function App() {
         else undo();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (e.shiftKey) setSaveAs(nameRef.current);
+        if (e.shiftKey) saveAsRef.current();
         else void saveRef.current();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        void openRef.current();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         redo();
@@ -312,9 +313,12 @@ export function App() {
   };
 
   const savedAs = useRef<string | null>(null);
-  /** Open a design, discarding undo history and showing its finished stage. fromLibrary marks it as already saved under its name. */
-  const load = (d: Design, fromLibrary = false) => {
+  // On the desktop, the file the open design was opened from or last saved to: Save writes it again without asking where.
+  const savedPath = useRef<string | null>(null);
+  /** Open a design, discarding undo history and showing its finished stage. fromLibrary marks it as already saved under its name, and `file` is the file it came from on the desktop. */
+  const load = (d: Design, fromLibrary = false, file: string | null = null) => {
     savedAs.current = fromLibrary ? d.name : null;
+    savedPath.current = file;
     // A board started here keeps the notation, rounding and minimum already in use; one opened from a file keeps its own.
     setHistory({ past: [], now: held(fromLibrary || d.dimensions ? d : { ...d, dimensions: design.dimensions }), future: [] });
     setSelected(9999);
@@ -323,11 +327,28 @@ export function App() {
   };
 
   /**
-   * Save a design, the open one unless another is given, under its name, asking before replacing
-   * a different saved design of the same name.
+   * Save a design, the open one unless another is given. On the desktop it is written to the file
+   * it came from; with no file yet, or with `ask` (Save as), the system's Save box says where, asks
+   * before replacing a file, and the design takes the name of the file chosen. In a browser it is
+   * saved under its name, asking before replacing a different saved design of the same name.
    */
-  const save = async (design = current) => {
+  const save = async (design = current, ask = false) => {
     try {
+      if (desktop) {
+        const known = ask ? null : savedPath.current;
+        const file = known ?? (await desktop.pickSave(offeredName(design)));
+        if (!file) return;
+        // A file just chosen names the design; a design saved back to its file keeps the name it has.
+        const name = known ? design.name : nameOfFile(file);
+        const where = await desktop.writeAt(file, serialize({ ...design, name, autoName: false }));
+        savedPath.current = where;
+        savedAs.current = name;
+        // Not a step to undo: the name and that it no longer follows the woods.
+        setHistory((h) => ({ ...h, now: { ...h.now, name, autoName: false } }));
+        setMessage(`Saved to ${where}`);
+        await refreshLibrary();
+        return;
+      }
       // Saving under a name that is already on disk replaces that file, so ask first unless
       // it is the design that was opened or saved in this session.
       if (savedAs.current !== design.name && (await store.exists(design))
@@ -344,6 +365,26 @@ export function App() {
   };
   const saveRef = useRef(save);
   saveRef.current = save;
+
+  /** Save as: the system's Save box on the desktop, the name box in a browser. */
+  const askSaveAs = () => (desktop ? void save(current, true) : setSaveAs(current.name));
+  const saveAsRef = useRef(askSaveAs);
+  saveAsRef.current = askSaveAs;
+
+  /** Open a design from a file: the system's Open box on the desktop, the browser's file chooser otherwise. */
+  const openFile = async () => {
+    setMenu(null);
+    if (!desktop) return fileInput.current?.click();
+    try {
+      const got = await desktop.pickOpen();
+      if (got) load(validateDesign(JSON.parse(got.text)), true, got.path);
+    } catch (e) {
+      setMessage(`Could not open the file: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return undefined;
+  };
+  const openRef = useRef(openFile);
+  openRef.current = openFile;
 
   /**
    * Give the design the name typed in the Save as box and save it under that name. The name is
@@ -546,7 +587,7 @@ export function App() {
               {library.map((entry) => (
                 <div className="saved" key={entry.key}>
                   <button
-                    onClick={() => store.open(entry.key).then((d) => load(d, true), (e) => setMessage(`Could not open ${entry.name}: ${e instanceof Error ? e.message : String(e)}`))}
+                    onClick={() => store.open(entry.key).then(async (d) => load(d, true, desktop ? await desktop.pathOf(entry.key) : null), (e) => setMessage(`Could not open ${entry.name}: ${e instanceof Error ? e.message : String(e)}`))}
                   ><strong>{entry.name}</strong></button>
                   <button
                     title={desktop ? 'Move this design to the recycle bin' : 'Delete this saved design'}
@@ -559,12 +600,12 @@ export function App() {
                 </div>
               ))}
               {desktop && <button onClick={() => void desktop?.reveal()}><strong>Show the designs folder…</strong></button>}
-              <button onClick={() => fileInput.current?.click()}><strong>Open a shared board (.board file)…</strong></button>
+              <button onClick={() => void openFile()} title="Ctrl+O"><strong>{desktop ? 'Open a file…' : 'Open a shared board (.board file)…'}</strong></button>
             </div>
           )}
         </div>
-        <button className="rb" onClick={() => void save()} title={desktop ? 'Save as a file in the designs folder (Ctrl+S)' : 'Save under this name in this browser (Ctrl+S)'}><Icon name="save" /><span>Save</span></button>
-        <button className="rb" onClick={() => setSaveAs(design.name)} title="Save under a new name (Ctrl+Shift+S)"><Icon name="saveas" /><span>Save as</span></button>
+        <button className="rb" onClick={() => void save()} title={desktop ? 'Save to this design\'s file; the first time, you choose where (Ctrl+S)' : 'Save under this name in this browser (Ctrl+S)'}><Icon name="save" /><span>Save</span></button>
+        <button className="rb" onClick={askSaveAs} title={desktop ? 'Save to a new file (Ctrl+Shift+S)' : 'Save under a new name (Ctrl+Shift+S)'}><Icon name="saveas" /><span>Save as</span></button>
         </div>
         <small>File</small>
         </div>
@@ -621,7 +662,7 @@ export function App() {
                   setMenu(null);
                   exportDesign(design);
                 }}
-              ><strong>Export for sharing…</strong><small>A .board file to send to someone, or to keep somewhere else. They bring it in with Open → Open a shared board.</small></button>
+              ><strong>Export for sharing…</strong><small>A .board file to send to someone, or to keep somewhere else. They bring it in with Open → {desktop ? 'Open a file' : 'Open a shared board'}.</small></button>
             </div>
           )}
         </div>

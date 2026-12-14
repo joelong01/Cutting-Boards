@@ -70,17 +70,115 @@ async function writeSheetPdf(contents: Electron.WebContents, file: string): Prom
 }
 
 /** Register the handlers behind the page API in preload.cts. Every file name from the page goes through designPath. */
+/** The kinds of file the system's Open and Save boxes offer for a design. */
+const DESIGN_FILTERS = [{ name: 'Cutting board design', extensions: ['board'] }];
+
+/**
+ * The files the page may read and write by their full path: only those the person chose in a
+ * system Open or Save box, or opened from the designs folder, in this run. The page never names
+ * a path of its own.
+ */
+const chosen = new Set<string>();
+
+/**
+ * What a test run answers the next Save box with (a file name, put in the designs folder) and the
+ * boxes it has been asked for. A test run shows no box, which would wait for a person: Save takes
+ * the name the box would have offered, or `next`, and Open takes the newest design in the folder.
+ */
+const boxes: { next: string | null; asked: { kind: 'save' | 'open'; defaultPath: string; extensions: string[] }[] } = { next: null, asked: [] };
+
+/** Write a design file whole: beside the target first, then renamed over it, so a crash cannot leave half a design. */
+async function writeWhole(full: string, text: string): Promise<void> {
+  const tmp = `${full}.tmp`;
+  await fs.writeFile(tmp, text, 'utf8');
+  await fs.rename(tmp, full);
+}
+
+/**
+ * Ask where to save a design, with the system's Save box, starting in the designs folder at
+ * `defaultName`. Resolves to the path chosen, ending in `.board`, or null when the box is
+ * cancelled. The box itself asks before replacing a file.
+ */
+async function pickSave(win: BrowserWindow, defaultName: string): Promise<string | null> {
+  await fs.mkdir(designsDir(), { recursive: true });
+  const defaultPath = path.join(designsDir(), `${path.basename(defaultName)}${SUFFIX}`);
+  let file: string | undefined;
+  if (TEST_RUN) {
+    boxes.asked.push({ kind: 'save', defaultPath, extensions: DESIGN_FILTERS[0].extensions });
+    file = boxes.next ? path.join(designsDir(), path.basename(boxes.next)) : defaultPath;
+    boxes.next = null;
+  } else {
+    const pick = await dialog.showSaveDialog(win, { title: 'Save as', defaultPath, filters: DESIGN_FILTERS });
+    file = pick.canceled ? undefined : pick.filePath;
+  }
+  if (!file) return null;
+  if (!suffixOf(path.basename(file))) file += SUFFIX;
+  chosen.add(file);
+  return file;
+}
+
+/** Ask which design to open, with the system's Open box, starting in the designs folder. Resolves to its path and text, or null when cancelled. */
+async function pickOpen(win: BrowserWindow): Promise<{ path: string; text: string } | null> {
+  await fs.mkdir(designsDir(), { recursive: true });
+  // Files saved before the ending changed are `name.board.json`, which the box lists as JSON.
+  const filters = [{ name: DESIGN_FILTERS[0].name, extensions: ['board', 'json'] }];
+  let file: string | undefined;
+  if (TEST_RUN) {
+    boxes.asked.push({ kind: 'open', defaultPath: designsDir(), extensions: filters[0].extensions });
+    const newest = (await listDesigns())[0];
+    file = newest && path.join(designsDir(), newest.file);
+  } else {
+    const pick = await dialog.showOpenDialog(win, { title: 'Open', defaultPath: designsDir(), filters, properties: ['openFile'] });
+    file = pick.canceled ? undefined : pick.filePaths[0];
+  }
+  if (!file) return null;
+  chosen.add(file);
+  return { path: file, text: await fs.readFile(file, 'utf8') };
+}
+
 function registerIpc() {
+  ipcMain.handle('designs:pickSave', (e, defaultName: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    return win ? pickSave(win, String(defaultName)) : null;
+  });
+  ipcMain.handle('designs:pickOpen', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    return win ? pickOpen(win) : null;
+  });
+  // The full path of a design in the designs folder, so that saving it again writes the file it was opened from.
+  ipcMain.handle('designs:pathOf', (_e, file: string) => {
+    const full = designPath(file);
+    chosen.add(full);
+    return full;
+  });
+  ipcMain.handle('designs:writeAt', async (_e, full: string, text: string) => {
+    if (!chosen.has(full)) throw new Error('Not a file chosen in an Open or Save box.');
+    // A design opened from a file with the old ending is saved under the new one, and the old file goes to the recycle bin (outright in a test run).
+    const target = full.endsWith(OLD_SUFFIX) ? `${full.slice(0, -OLD_SUFFIX.length)}${SUFFIX}` : full;
+    await writeWhole(target, text);
+    if (target !== full) {
+      chosen.add(target);
+      try {
+        await (TEST_RUN ? fs.rm(full) : shell.trashItem(full));
+      } catch {
+        // It could not be moved: the design is saved all the same.
+      }
+    }
+    return target;
+  });
+  // For the automated checks only: the Save and Open boxes asked for so far, and the file name the next Save box is answered with.
+  ipcMain.handle('designs:boxes', (_e, next?: string) => {
+    if (!TEST_RUN) return [];
+    if (typeof next === 'string') boxes.next = next;
+    return boxes.asked;
+  });
   ipcMain.handle('designs:dir', () => designsDir());
   ipcMain.handle('designs:list', () => listDesigns());
   ipcMain.handle('designs:read', (_e, file: string) => fs.readFile(designPath(file), 'utf8'));
   ipcMain.handle('designs:write', async (_e, file: string, text: string) => {
     const full = designPath(file);
     await fs.mkdir(designsDir(), { recursive: true });
-    // Write beside the target and rename, so a crash cannot leave half a design.
-    const tmp = `${full}.tmp`;
-    await fs.writeFile(tmp, text, 'utf8');
-    await fs.rename(tmp, full);
+    await writeWhole(full, text);
     // The same design under the old ending is now out of date: it is replaced, not left as a second
     // copy in the list. It goes to the recycle bin, as a deleted design does (outright in a test run),
     // and the design is saved whether or not the old file could be moved: a locked one just stays listed.
