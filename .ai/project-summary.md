@@ -11,8 +11,8 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- The last release is **0.13.0**; `package.json` on the working branch says 0.14.0, the version
-  its merge will release (a `ui:` change is a minor one; the workflow works the number out
+- `main` is at **0.14.0**; `package.json` on the working branch says 0.14.1, the version
+  its merge will release (a `fix:` change is a patch; the workflow works the number out
   from the last tag). On
   Electron 45. 658 tests (`npm test`) and 64 checks of the real window (`npm run smoke`) pass.
 - A design is saved and shared as a `.board` file (`BOARD_FILE` in `src/model/storage.ts`, `SUFFIX` in

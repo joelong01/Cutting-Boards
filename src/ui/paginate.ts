@@ -55,17 +55,16 @@ export function paginate(sheet: HTMLElement): number {
   const first = (page: number) => pageTop(page) + PAGE.top, last = (page: number) => first(page) + CONTENT;
   let page = 0;
   units.forEach((el, i) => {
-    let at = span(el);
+    const at = span(el), tall = at.bottom - at.top > CONTENT;
     // What has to fit: this piece, and whatever it stays with.
     let bottom = at.bottom;
     for (let j = i; j + 1 < units.length && units[j].matches(KEEPS); j++) bottom = span(units[j + 1]).bottom;
     if (bottom > last(page) + 0.5 && at.top > first(page) + 0.5) {
       page++;
       push(el, first(page), span);
-      at = span(el);
     }
-    // Taller than a page: it runs over onto as many as it needs.
-    if (at.bottom - at.top > CONTENT) while (at.bottom > last(page) + 0.5) page++;
+    // Taller than a page: it runs over onto as many as it needs. (Measured before the push: a pushed row's box holds the space above it.)
+    if (tall) while (span(el).bottom > last(page) + 0.5) page++;
   });
   return page + 1;
 }
@@ -74,13 +73,18 @@ export function paginate(sheet: HTMLElement): number {
  * Move a piece down so that its top is `to`, down from the top of the sheet. Space above an
  * ordinary piece is a margin, which can merge with the margin of the piece before it, so the
  * result is measured and put right until it lands. A table row has no margin: its cells are
- * padded.
+ * padded, which makes the row taller and leaves its top where it was, so the distance is set
+ * once and not measured again (measuring again would add it over and over).
  */
 function push(el: HTMLElement, to: number, span: (el: HTMLElement) => { top: number }): void {
   const row = el.tagName === 'TR';
   const base = parseFloat(getComputedStyle(row ? el.firstElementChild ?? el : el)[row ? 'paddingTop' : 'marginTop']) || 0;
   let space = base;
   el.setAttribute('data-page-push', '');
+  if (row) {
+    el.style.setProperty('--page-push', `${base + to - span(el).top}px`);
+    return;
+  }
   for (let n = 0; n < 5; n++) {
     const off = to - span(el).top;
     if (Math.abs(off) < 0.25) break;
