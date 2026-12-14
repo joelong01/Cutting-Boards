@@ -130,7 +130,7 @@ function selfTest() {
     const line = out.split(/\r?\n/).find((l) => l.startsWith('selftest '));
     if (!line) throw new Error(`the packed app printed no self test result: ${out.trim().slice(-300)}`);
     const result = JSON.parse(line.slice('selftest '.length));
-    for (const key of ['drawn', 'listed', 'same', 'gone', 'rejected']) {
+    for (const key of ['drawn', 'listed', 'same', 'gone', 'replaced', 'rejected']) {
       if (result[key] !== true) throw new Error(`the packed app failed its self test at "${key}": ${line}`);
     }
     // The design must have gone to the throwaway folder, not to anyone's Documents.

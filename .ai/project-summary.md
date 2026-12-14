@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-11**.
+Last true on **2026-12-14**.
 
 ## What it is
 
@@ -11,10 +11,12 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- The last release is **0.12.0**; `package.json` on the working branch says 0.13.0, the version
-  its merge will release (a `model:` change is a minor one; the workflow works the number out
+- `main` is at **0.14.0**; `package.json` on the working branch says 0.14.1, the version
+  its merge will release (a `fix:` change is a patch; the workflow works the number out
   from the last tag). On
-  Electron 45. 657 tests (`npm test`) and 64 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 658 tests (`npm test`) and 64 checks of the real window (`npm run smoke`) pass.
+- A design is saved and shared as a `.board` file (`BOARD_FILE` in `src/model/storage.ts`, `SUFFIX` in
+  `electron/main.cts`); `.board.json`, its ending before 0.14, is still listed and opened, and saving replaces it.
 - A chess board (a design with `Design.counts`) always has square squares and is as many squares
   wide as it is long; its Squares tile sets the square, and its Length and Width follow
   (`squareOf`, `withSquare`, `squareTarget` in `src/model/fit.ts`).
