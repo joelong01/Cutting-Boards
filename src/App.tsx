@@ -571,7 +571,7 @@ export function App() {
                 </div>
               ))}
               {desktop && <button onClick={() => void desktop?.reveal()}><strong>Show the designs folder…</strong></button>}
-              <button onClick={() => fileInput.current?.click()}><strong>Import a .board.json file…</strong></button>
+              <button onClick={() => fileInput.current?.click()}><strong>Open a shared board (.board file)…</strong></button>
             </div>
           )}
         </div>
@@ -621,7 +621,7 @@ export function App() {
         <div className="group">
         <div>
         <div className="menu">
-          <button className={`rb drop${menu === 'export' ? ' open' : ''}`} onClick={() => setMenu(menu === 'export' ? null : 'export')} title="Export a PDF or the design file"><Icon name="export" /><span>Export</span></button>
+          <button className={`rb drop${menu === 'export' ? ' open' : ''}`} onClick={() => setMenu(menu === 'export' ? null : 'export')} title="Export a PDF, or the board to share"><Icon name="export" /><span>Export</span></button>
           {menu === 'export' && (
             <div className="dropdown export-menu">
               <button onClick={exportPdf}>
@@ -633,14 +633,13 @@ export function App() {
                   setMenu(null);
                   exportDesign(design);
                 }}
-              ><strong>Design file (.board.json)…</strong><small>A copy of this design to keep somewhere else or send to someone.</small></button>
+              ><strong>Export for sharing…</strong><small>A .board file to send to someone, or to keep somewhere else. They bring it in with Open → Open a shared board.</small></button>
             </div>
           )}
         </div>
         <input
           ref={fileInput}
           type="file"
-          accept=".json,application/json"
           hidden
           onChange={async (e) => {
             const file = e.target.files?.[0];

@@ -14,7 +14,7 @@ import { describeSelector, expandStrips, matches, run as runStages, stepNeeds } 
 import { run } from './test-helpers';
 import { CHESS_SQUARES, PRESETS, basketWeave, chessBoard, doubleBorder, doubleBorderCount, insertStep, newStep } from './presets';
 import { allSpecies, speciesById } from './species';
-import { fileSafe, validateDesign } from './storage';
+import { fileFor, fileSafe, savesOver, validateDesign } from './storage';
 import type { Design, Piece, Stage, Step, StepType } from './types';
 
 /** Total wood volume in a stage. */
@@ -497,6 +497,18 @@ describe('design files', () => {
     expect(fileSafe('Hard maple and black walnut grid')).toBe('Hard-maple-and-black-walnut-grid');
     expect(fileSafe('  ../Pat\'s: board?  ')).toBe('..-Pat-s-board');
     expect(fileSafe('???')).toBe('board');
+  });
+
+  it('a design is saved and shared as a .board file, and saving replaces one kept under the old .board.json ending', () => {
+    const d = validateDesign({ version: 2, name: 'Hard maple brick', steps: [{ id: 's', type: 'strips', strips: [] }] });
+    expect(fileFor(d)).toBe('Hard-maple-brick.board');
+    expect(savesOver('Hard-maple-brick.board', d)).toBe(true);
+    expect(savesOver('Hard-maple-brick.board.json', d)).toBe(true);
+    expect(savesOver('Hard-maple-brick.json', d)).toBe(false);
+    expect(savesOver('Hard-maple-brick-2.board', d)).toBe(false);
+    // Windows keeps one file for names that differ only in capitals, so those count as the same place.
+    expect(savesOver('hard-maple-BRICK.board', d)).toBe(true);
+    expect(savesOver('HARD-MAPLE-BRICK.BOARD.JSON', d)).toBe(true);
   });
 });
 

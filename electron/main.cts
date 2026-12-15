@@ -24,11 +24,16 @@ const designsDir = (): string => {
   return app.isPackaged ? path.join(app.getPath('documents'), 'Cutting Boards') : path.join(app.getAppPath(), 'designs');
 };
 
-const SUFFIX = '.board.json';
+/** What a design file's name ends in. */
+const SUFFIX = '.board';
+/** What it ended in before: such files are still listed and opened, and saving the design again replaces one with a `.board` file. */
+const OLD_SUFFIX = '.board.json';
+/** The ending of a design file's name, or null when the name is not a design file's. */
+const suffixOf = (file: string): string | null => [SUFFIX, OLD_SUFFIX].find((s) => file.endsWith(s) && file.length > s.length) ?? null;
 
 /** Accept a bare design file name only: no folders, no other extensions. */
 function designPath(file: string): string {
-  if (typeof file !== 'string' || path.basename(file) !== file || !file.endsWith(SUFFIX) || file.length <= SUFFIX.length) {
+  if (typeof file !== 'string' || path.basename(file) !== file || !suffixOf(file)) {
     throw new Error(`Not a design file name: ${String(file)}`);
   }
   return path.join(designsDir(), file);
@@ -39,9 +44,10 @@ async function listDesigns() {
   await fs.mkdir(designsDir(), { recursive: true });
   const out: { file: string; name: string; modified: number }[] = [];
   for (const file of await fs.readdir(designsDir())) {
-    if (!file.endsWith(SUFFIX)) continue;
+    const suffix = suffixOf(file);
+    if (!suffix) continue;
     const full = path.join(designsDir(), file);
-    let name = file.slice(0, -SUFFIX.length);
+    let name = file.slice(0, -suffix.length);
     try {
       const parsed = JSON.parse(await fs.readFile(full, 'utf8')) as { name?: unknown };
       if (typeof parsed.name === 'string' && parsed.name) name = parsed.name;
@@ -75,6 +81,17 @@ function registerIpc() {
     const tmp = `${full}.tmp`;
     await fs.writeFile(tmp, text, 'utf8');
     await fs.rename(tmp, full);
+    // The same design under the old ending is now out of date: it is replaced, not left as a second
+    // copy in the list. It goes to the recycle bin, as a deleted design does (outright in a test run),
+    // and the design is saved whether or not the old file could be moved: a locked one just stays listed.
+    if (full.endsWith(SUFFIX)) {
+      const old = `${full.slice(0, -SUFFIX.length)}${OLD_SUFFIX}`;
+      try {
+        if ((await fs.stat(old)).isFile()) await (TEST_RUN ? fs.rm(old) : shell.trashItem(old));
+      } catch {
+        // No old file, or it could not be moved.
+      }
+    }
     return full;
   });
   // To the recycle bin, not gone: a mis-click must be recoverable.
@@ -179,19 +196,28 @@ async function createWindow() {
         };
         check();
       });
-      const file = 'zz-selftest.board.json';
+      const file = 'zz-selftest.board';
       const text = JSON.stringify({ version: 1, name: 'Self test', layup: { strips: [] }, steps: [] });
       const where = await window.boards.write(file, text);
       const listed = (await window.boards.list()).some((e) => e.file === file && e.name === 'Self test');
       const same = (await window.boards.read(file)) === text;
       await window.boards.remove(file);
       const gone = !(await window.boards.list()).some((e) => e.file === file);
+      // A design saved under the old ending is still listed and read, and saving it again leaves one file, with the new ending.
+      const old = 'zz-selftest.board.json';
+      await window.boards.write(old, text);
+      const oldListed = (await window.boards.list()).some((e) => e.file === old && e.name === 'Self test') && (await window.boards.read(old)) === text;
+      await window.boards.write(file, text);
+      const mine = (await window.boards.list()).filter((e) => e.file.startsWith('zz-selftest')).map((e) => e.file);
+      await window.boards.remove(file);
+      const replaced = oldListed && mine.length === 1 && mine[0] === file;
       let rejected = false;
-      try { await window.boards.write('../escape.board.json', text); } catch { rejected = true; }
-      return { where, listed, same, gone, rejected, drawn };
+      try { await window.boards.write('../escape.board', text); } catch { rejected = true; }
+      try { await window.boards.write('zz-selftest.json', text); rejected = false; } catch { /* refused, as it should be */ }
+      return { where, listed, same, gone, replaced, rejected, drawn };
     })()`);
     console.log(`selftest ${JSON.stringify(result)}`);
-    const ok = result.listed && result.same && result.gone && result.rejected && result.drawn;
+    const ok = result.listed && result.same && result.gone && result.replaced && result.rejected && result.drawn;
     app.exit(ok ? 0 : 1);
     return;
   }

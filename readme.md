@@ -347,9 +347,11 @@ To get it on paper:
   anywhere, nobody else can see them, and they are not on your other devices. Clearing the
   browser's site data removes them, and an iPhone or iPad can clear them after a week or so without a visit.
   The board you are working on is remembered between visits even if you never press Save.
-- **To keep a design safely, or move it to another device or person**, use
-  **Export → Design file (.board.json)…**, and bring it back with
-  **Open → Import a .board.json file…**.
+- **To send a board to someone, keep it safely, or move it to another device**, use
+  **Export → Export for sharing…**. It saves one file, named for the design and ending in `.board`.
+  Send that file any way you like; they bring it in with **Open → Open a shared board (.board file)…**,
+  in the browser or the desktop app, and get the whole design to change as they please.
+  (Files ending in `.board.json`, the name before version 0.14, still open the same way.)
 - **In the desktop app**, Save writes a file in `Documents\Cutting Boards` (in the project's
   `designs` folder when run from the source), and **Open → Show the designs folder…** opens it.
 
@@ -427,8 +429,9 @@ computer.
 
 After that, open it from the Start Menu as **Cutting Boards**.
 
-- **Your designs** are saved in `Documents\Cutting Boards`, one `.board.json` file each, so they
-  can be backed up, copied or sent like any other file.
+- **Your designs** are saved in `Documents\Cutting Boards`, one `.board` file each, so they
+  can be backed up, copied or sent like any other file. (A design saved before version 0.14 ends
+  in `.board.json`; it is still listed, and saving it again renames it.)
 - **To update**, download and run the newer installer. It replaces the old version and keeps your
   designs.
 - **To remove it**, use **Settings → Apps → Installed apps → Cutting Boards → Uninstall**. Your
@@ -586,7 +589,7 @@ The sections above are the directions. This is the full list, for looking things
 - **Names.** A design names itself from its woods and pattern ("Hard maple and black walnut grid")
   and keeps that up to date as the woods change, until you save it or give it a name of your own
   with **Save as**. The name is shown in the window's title bar.
-- **Save, open, export.** In the desktop app, Save (Ctrl+S) writes `designs/<name>.board.json` in
+- **Save, open, export.** In the desktop app, Save (Ctrl+S) writes `designs/<name>.board` in
   the app's folder and Delete moves the file to the recycle bin; in a browser, designs are kept in
   the browser's storage. Undo and redo
   with Ctrl+Z and Ctrl+Y.
@@ -594,7 +597,7 @@ The sections above are the directions. This is the full list, for looking things
   Instructions panel shows, with the buy list, step pictures and piece tables
   that are turned on in the toolbar. Print it or save it as a PDF from there. **Picture** saves the current 3D view as a PNG.
 - **Export.** A PDF of the instructions as they are shown, or
-  the design file itself.
+  **Export for sharing**: the design itself as a `.board` file, which **Open → Open a shared board** brings back.
 
 **New ▸ Board wizard** has two pages. The first asks for the finished size, or for the wood you
 have (see "Starting from the wood you have"). The second shows every

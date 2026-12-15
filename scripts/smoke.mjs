@@ -90,7 +90,7 @@ const ALL_PICTURES = `document.querySelectorAll('.print-steps img').length >= 10
 // The brick starter design has these stages: 0 first glue-up, 1 flatten, 2 trim, 3 cross cut,
 // 4 turn, 5 offset, 6 glue up, 7 trim, 8 flatten, 9 finish.
 const checks = [
-  ['save, list, open and delete a design file, and refuse a path outside the designs folder', async () => {
+  ['save, list, open and delete a design file (.board), replace one saved under the old ending (.board.json), and refuse a path outside the designs folder or another kind of file', async () => {
     const { code, out } = await launch(['--selftest']);
     if (code !== 0) throw new Error(out.slice(-400));
   }],
@@ -447,7 +447,8 @@ const checks = [
         throw new Error(`illustrated sheet: ${images(illustrated)} images on ${morePages} pages (plain has ${pages})`);
       }
       // The preview shows the pages the PDF has: as many, each numbered at its foot, with nothing across the foot of a page.
-      const paged = `(() => { const sheet = document.querySelector('.print-sheet'), top = sheet.getBoundingClientRect().top; const pages = [...sheet.querySelectorAll('.sheet-page')].map((p) => ({ top: p.getBoundingClientRect().top - top, height: p.getBoundingClientRect().height, text: p.textContent, shown: getComputedStyle(p).display !== 'none' })); const mm = 96 / 25.4; const pieces = [...sheet.querySelectorAll('h1, h3, h4, p, li, tr, figure')].filter((e) => !e.parentElement.closest('h1, h3, h4, p, li, tr, figure')); const across = pieces.filter((e) => { const r = e.getBoundingClientRect(); return !pages.some((p) => r.top - top >= p.top + 12 * mm - 1 && r.bottom - top <= p.top + p.height - 16 * mm + 1); }).length; const starts = [...sheet.querySelectorAll('[data-page-push]')].map((e) => e.getBoundingClientRect().top - top); return { pages, pieces: pieces.length, across, starts, height: sheet.getBoundingClientRect().height }; })()`;
+      // A pushed table row keeps its top where it was and holds the space above its text, so it is measured from its text.
+      const paged = `(() => { const sheet = document.querySelector('.print-sheet'), top = sheet.getBoundingClientRect().top; const pages = [...sheet.querySelectorAll('.sheet-page')].map((p) => ({ top: p.getBoundingClientRect().top - top, height: p.getBoundingClientRect().height, text: p.textContent, shown: getComputedStyle(p).display !== 'none' })); const mm = 96 / 25.4; const pad = (row) => parseFloat(getComputedStyle(row.firstElementChild).paddingTop); const inkTop = (e) => { const r = e.getBoundingClientRect().top - top; if (e.tagName !== 'TR' || !e.hasAttribute('data-page-push')) return r; const plain = e.closest('table').querySelector('tbody tr:not([data-page-push])'); return r + pad(e) - (plain ? pad(plain) : 0); }; const pieces = [...sheet.querySelectorAll('h1, h3, h4, p, li, tr, figure')].filter((e) => !e.parentElement.closest('h1, h3, h4, p, li, tr, figure')); const across = pieces.filter((e) => { const r = e.getBoundingClientRect(); return !pages.some((p) => inkTop(e) >= p.top + 12 * mm - 1 && r.bottom - top <= p.top + p.height - 16 * mm + 1); }).length; const starts = [...sheet.querySelectorAll('[data-page-push]')].map(inkTop); const rows = sheet.querySelectorAll('tr[data-page-push]').length; return { pages, pieces: pieces.length, across, starts, rows, height: sheet.getBoundingClientRect().height }; })()`;
       const [seenPlain, seenPictures] = await Promise.all([probe('preset=brick&preview', paged), probe('preset=brick&preview&pictures', paged, ALL_PICTURES)]);
       for (const [seen, count, what] of [[seenPlain, pages, 'plain'], [seenPictures, morePages, 'illustrated']]) {
         const numbered = seen.pages.every((p, i) => p.shown && p.text === `Page ${i + 1} of ${count}` && Math.abs(p.height - 1056) < 1 && Math.abs(p.top - i * 1072) < 1);
@@ -455,6 +456,12 @@ const checks = [
         if (seen.pages.length !== count || !numbered || seen.across !== 0 || !atTops || seen.pieces < 10) {
           throw new Error(`the ${what} preview against a PDF of ${count} pages: ${JSON.stringify(seen)}`);
         }
+      }
+      // A table long enough to cross a page: the row that would cross starts the next page, with no more space above it than that.
+      const long = await probe('preset=brick&preview', later(`(() => { const body = document.querySelector('.print-sheet tbody'); for (let i = 0; i < 30; i++) body.appendChild(body.lastElementChild.cloneNode(true)); window.dispatchEvent(new Event('resize')); })()`, paged, 500));
+      const rowTops = long.starts.every((y, i) => Math.abs(y - ((i + 1) * 1072 + 12 * 96 / 25.4)) < 1);
+      if (long.rows < 1 || long.across !== 0 || !rowTops || long.starts.length !== long.pages.length - 1) {
+        throw new Error(`a table that crosses a page: ${JSON.stringify(long)}`);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -511,10 +518,15 @@ const checks = [
     // The groove moved up three places is the first finishing step, numbered so, and nothing is refused.
     if (r.after !== ' Juice groove template|11 Juice groove|12 Corner detail|13 Bottom edge detail|14 Top edge detail|15 Sand and oil| Add the feet' || r.canAfter !== 'u-,-d,u-,-d' || r.info !== '11. Juice groove' || r.warnings) throw new Error(JSON.stringify(r));
   }],
-  ['Export offers a PDF of the instructions as they are shown, and the design file', async () => {
+  ['Export offers a PDF of the instructions as they are shown, and the board as a .board file to share, which Open brings back', async () => {
     const r = await probe('preset=brick', later(`[...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Export')).click()`,
-      `({ items: [...document.querySelectorAll('.export-menu strong')].map((e) => e.textContent) })`));
-    if (r.items.length !== 2 || !/^PDF of the instructions/.test(r.items[0]) || !/Design file/.test(r.items[1])) throw new Error(JSON.stringify(r));
+      `({ items: [...document.querySelectorAll('.export-menu strong')].map((e) => e.textContent), note: document.querySelector('.export-menu button:last-child small').textContent, accept: document.querySelector('input[type=file]').accept })`));
+    if (r.items.length !== 2 || !/^PDF of the instructions/.test(r.items[0]) || r.items[1] !== 'Export for sharing…' || !/\.board file/.test(r.note) || /json/i.test(r.note)) throw new Error(JSON.stringify(r));
+    // Open offers every file, since a phone may not know what a .board file is and would grey it out; what is not a design is refused when read.
+    if (r.accept !== '') throw new Error(JSON.stringify(r));
+    const open = await probe('preset=brick', later(`[...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Open')).click()`,
+      `[...document.querySelectorAll('.dropdown strong')].map((e) => e.textContent)`));
+    if (!open.includes('Open a shared board (.board file)…')) throw new Error(JSON.stringify(open));
   }],
   ['the illustrated sheet puts each step picture beside its instruction', async () => {
     const r = await probe('preset=brick&preview&pictures', `({ steps: [...document.querySelectorAll('.print-steps figure')].map((f) => ({ picture: !!f.querySelector('img')?.src.startsWith('data:image/png'), text: f.querySelector('figcaption').innerText })), plainList: !!document.querySelector('.print-sheet .cutlist ol') })`, ALL_PICTURES);
