@@ -61,7 +61,7 @@ That is the whole loop. The rest of this page explains each part.
 
 | Part | Where | What it is for |
 | --- | --- | --- |
-| Toolbar | Along the top | **New**, **Open**, **Save**, **Save as**; **Undo**, **Redo**; **Add step**; **Export**, **Print**, **Picture**; **Instructions**, **Buy list**, **Step pictures**, **Piece tables**, **Hide panel**; **About**. |
+| Toolbar | Along the top | **New**, **Open**, **Save**, **Save as**; **Undo**, **Redo**; **Add step**; **Export**, **Print**, **Picture**; **Instructions**, **Buy list**, **Step pictures**, **Piece tables**, **Hide panel**; **Tools**; **About**. |
 | Side panel | Left | Two views, swapped with **Instructions** in the toolbar, which is in reach however far down the panel is scrolled. The design is where you change the board. The cut list and steps are what you take to the shop; the button then reads **Design** and takes you back. |
 | The board | Right | The board in 3D, as the selected step leaves it. |
 | Step card | Top left of the board | The step being shown, the size it leaves, and how many pieces. |
@@ -98,12 +98,12 @@ not while you are still typing it.
   beside it, "Finishes at…", is the size the recipe really ends at.
 - **Starting thickness**: how thick your wood is when it goes into the first glue-up. It is the
   wood you have, and on an edge-grain board the app never changes it to suit the thickness you
-  want. Each flattening is an allowance of one rounding step off the thickness: its instruction
+  want. Each Make flat step is an allowance of one rounding step off the thickness: its instruction
   says to take only what the glue-up needs to come flat, up to that much. So flat stock 2″
   thick, rounding to 1/8″, in a board with two glue-ups comes out 1 3/4″. If that is over the
-  thickness you want, the last flattening's instruction says by how much and to keep going down
+  thickness you want, the last Make flat step's instruction says by how much and to keep going down
   to it; if it is under, it says so, and the board is made all the same. The step that mills
-  the wood says how many flattenings there are and what they leave. How much really comes off
+  the wood says how many Make flat steps there are and what they leave. How much really comes off
   depends on how flat your glue-ups are, and nobody can tell 1 1/2″ from 1 7/16″ in a finished
   board. On an end-grain board the slices are
   stood on end, so the wood's thickness becomes the length of each block and the board's
@@ -119,6 +119,27 @@ not while you are still typing it.
   loose pieces only: once a strip is glued to another it can be ripped or planed down further, so
   a line thinner than this in the finished board is not flagged. Set it to 0 to turn the check
   off.
+
+### Tools that read in different units
+
+A shop is rarely in one unit: a table saw's fence may read in fractions of an inch while the
+planer reads in millimetres. **Tools** in the toolbar is where you say so.
+
+- Tick the tools you use, and for each choose **How it is read**: as the board is written (the
+  notation above), fractions of an inch, decimal inches, or millimetres.
+- The instructions then write each size the way the tool that makes it is read. With the planer in
+  millimetres and the saw in fractions, a step reads "2″ wide, 34.9 mm thick and 23 1/4″ long", and
+  a piece in the cut list reads 34.9 mm × 2″ × 23 1/4″.
+- **Which tool does each job** matters when you have two that could do it: a mitre saw and a
+  table saw for cross cuts, a planer and a drum sander for flattening.
+- **Preferred measurement** is for sizes no tool makes: the buy list, the finished board, the
+  width of a glue-up.
+- The board is still built on the one rounding chosen above, so a size shown for another tool is
+  converted, not rounded again: 1 1/2″ reads 38.1 mm, not 38 mm.
+- The tools are kept on this device for every board. They are not saved in a design, so a board
+  you send to a friend is written for the friend's tools. Until you change something, every size
+  reads as it always has. **Reset** puts it all back.
+- The design panel, where you type sizes, stays in the board's own notation.
 
 To change the board to a different pattern at the same size, pick another one from **Design** in
 the **Target board** card. **End grain / Edge grain** in the same card turns the board round: end
@@ -166,7 +187,9 @@ A board is a list of steps, and you can change the list.
   added to that step's instruction.
 - **Add a step**: click the step it should follow, then **Add step** in the toolbar, and choose
   from the menu. Steps that do not fit there are greyed out and say what they need.
-- **Move or remove a step**: the arrows and the ✕ at the top right of its card.
+- **Remove a step**: the ✕ at the top right of its card. These steps cannot change places: each
+  works on what the one before it leaves, so their order is the board. To put a step somewhere
+  else, remove it and add it where it belongs. The finishing steps can change places (see below).
 - For **Turn**, **Flip** and **Offset**, click slices in the 3D view to choose which ones the
   step applies to.
 
@@ -182,7 +205,7 @@ The steps you can add:
 | Insert accent strips | Adds thin strips between the slices. |
 | Glue up | Glues the slices into a new panel. |
 | Trim | Squares up the edges. |
-| Flatten | Takes a little off both faces. |
+| Make flat | After a glue-up: the glue comes off and both faces are made flat, down to a thickness. **Plane to** is the thickness it leaves (**Sand to** where the drum sander does it), and typing it takes the same off the top and the bottom; **Off the top** and **Off the bottom** set each face on its own. Long grain running one way is the planer's job; end grain, and grain running more than one way (a border across the ends, a basket weave), is the drum sander's, and the instruction says so. The three sizes are in that tool's measurement (see Tools). |
 | Quarter-turn panel | Turns the panel 90° so the next cut is a rip. |
 | Add a border | Glues a frame round the panel, with a thin line inside it if you like, and **Mitred corners** if you want the four pieces to meet at 45°. A border with a line is made up first: each line is glued to its border piece, then the pair is mitred and glued on as one. |
 | Start another panel | Sets the slices aside and glues up a second panel, for a pattern one panel cannot make. |
@@ -196,9 +219,22 @@ allows), its card says so in plain words and the board is drawn up to the step b
 Under the steps are the finishing cards. Each is off until ticked, has its own sizes, and becomes
 a numbered step with its own picture and instruction:
 
-- Round the corners.
-- Chamfer the bottom edges.
-- Round over the top edges.
+- The finishing steps are done in the order of their cards, and the **↑** and **↓** on a card move
+  it: the juice groove can be cut first, while the board is still square, and the top edge before
+  the bottom. The corners always come before the two edge details, which follow them round, and
+  the groove's template stays with its groove.
+- **Corner detail**: the four corners rounded. **Tool** says how: sawn and sanded to a marked
+  line, to a radius you type, or at the router table with a corner radius jig, by the radius
+  marked on the jig in millimetres (15 for a jig marked R15). The instruction names the jig as
+  it is marked.
+- **Bottom edge detail**: a chamfer, which lets fingers get under the board, or a roundover.
+- **Top edge detail**: a roundover or a chamfer.
+- A chamfer has a **Tool**: a chamfer bit at the router, which follows rounded corners, or the
+  table saw with its blade at 45° and a thin rip jig, which cuts straight along the four sides.
+- The sizes on these cards are in the measurement of the tool that does the edges (see Tools); a
+  chamfer cut at the table saw is in the saw's.
+- **Sand and oil** names the grits in order (80, 120, 180, 220, and 320 on an end-grain board)
+  and says when to pop the grain: after the last grit, with a damp cloth, before the oil.
 - A juice groove in the top: the width of the router bit, the depth, and how it turns the corners.
 - **Add the feet**: a round foot under each corner, sized for the common screw-on brass-and-rubber
   feet (0.82″ across, 0.35″ tall, 1″ in from each edge). All three sizes can be changed.
@@ -365,7 +401,7 @@ Set up the strips in step 1, then build the rest with **Add step**. Checkered sq
 2. **Add step → Cross cut**, with slices as wide as the strips.
 3. **Add step → Turn to end grain** (leave this out for an edge-grain board).
 4. **Add step → Flip**, applied to every other slice.
-5. **Add step → Glue up**, then **Trim** and **Flatten**.
+5. **Add step → Glue up**, then **Trim** and **Make flat**.
 
 Every design in the table above can be built this way, step by step.
 
@@ -439,7 +475,7 @@ To use the browser version from your own machine instead of the public site, run
 The sections above are the directions. This is the full list, for looking things up.
 
 - **Toolbar.** Along the top, laid out like an Office ribbon: groups of buttons (File, Edit,
-  Share, View), each button an icon over its label. The design's name is in the window's title
+  Steps, Share, View, Shop, Help), each button an icon over its label. The design's name is in the window's title
   bar; **Save as** (Ctrl+Shift+S) gives it a new name. It is the same in the
   desktop app and the web page; on a phone the buttons shrink to one row and lose the group names.
 - **Hide the panel.** **Hide panel** in the toolbar, the blue **‹ Board** tab beside the panel,
@@ -525,7 +561,7 @@ The sections above are the directions. This is the full list, for looking things
   step off the thickness, half off each face (1/16″ in all with no rounding; `withAllowances`
   in `src/model/fit.ts`). Every flattening's instruction gives its amounts as "up to". A board
   that would finish over or under the thickness wanted, by more than half a rounding step, is
-  told so on the Dimensions tile and in the last flattening's instruction, and is not an error.
+  told so on the Dimensions tile and in the last Make flat step's instruction, and is not an error.
   Turning a board to the other grain is not a change of wood and leaves its flattenings alone.
   A stock length too short to build from (1 1/2″ typed into Stock length, say) does not leave
   the board broken: the stock is the fit's to find, and it finds it again. The target length and
@@ -610,7 +646,7 @@ not square (`src/model/blocks.ts`). Its steps are the ordinary ones:
 7. **Offset**: slide every other slice half a log along, so the points of one fit the hollows
    of the next.
 8. **Glue up** the slices. The top is the pattern.
-9. **Trim** the board out of the ragged block, and **Flatten**.
+9. **Trim** the board out of the ragged block, and **Make flat**.
 
 Nothing smaller than a slice is handled: eight slices for that board, not loose pieces.
 
@@ -622,13 +658,13 @@ face grain on top, made entirely from strips (`src/model/blocksFlat.ts`). Nothin
 slice of a panel is handled, and every step is an ordinary one:
 
 1. **Rip the strips**, square: the two face woods one width, the top wood about half that.
-   **Glue up** in the order left, top, right, top, repeated, and **Flatten**.
+   **Glue up** in the order left, top, right, top, repeated, and **Make flat**.
 2. **Cross cut** the panel 30° off square into slices.
 3. **Flip** every other slice face down and **Offset** it half a repeat, then **Glue up** and
-   **Flatten**: a zigzag panel.
+   **Make flat**: a zigzag panel.
 4. **Trim**, then **Rip the panel** into strips, each cut along the middle of a top-wood band.
 5. **Flip** every other strip face down and **Glue up**: the half-diamonds meet as whole ones.
-6. **Trim** to size and **Flatten**.
+6. **Trim** to size and **Make flat**.
 
 The fit sets every size from the face strips' width and the target, and finds the stock by
 running the recipe: the slices from the two ends of the angled cut are short and are sawn off.
@@ -697,6 +733,24 @@ drawn as steps of their own; a
 board uses one first glue-up, so a short thick plank limits an end-grain board's size even when
 there is plenty of wood in it; and the sizes tried are the usual ones, not every size.
 
+### Tools
+
+**Tools** in the toolbar lists the table saw, track saw, mitre saw, band saw, jointer, planer,
+drum sander and router table. Each has a tick (in my shop) and how it is read; the jointer sets no
+size in the instructions and has only the tick. Under them, each job (bringing strips to
+thickness, ripping to width, cross cutting to length, making a long-grain glue-up flat, making
+an end-grain or mixed-grain glue-up flat, edges and the juice groove) names the tool that does it,
+from those ticked that can; a job with no tool ticked is written the preferred way. An
+end-grain or mixed-grain glue-up is the drum sander's once it is ticked, and the planer's until then.
+
+In the instructions (the panel, the caption under the board, the print sheet and the PDF) a step
+that is one job is written whole the way that job's tool is read. A milling step is three jobs,
+so each of its sizes goes by what it is: the thickness is the planer's, the width the rip's, the
+length the cross cut's. Trimming is written as the rip is. Gluing, turning and sliding are no
+tool's. The cut list and the piece tables write thickness, width and length each by its tool.
+Kerf and rounding are still set under Dimensions, and the tools are kept in the browser's or the
+app's storage on the device.
+
 ### About and the version
 
 **About**, at the end of the toolbar, says who designed the app, that its code was written by
@@ -713,7 +767,7 @@ filling in their cards. `custom.test.ts` rebuilds every design on offer that way
 board in both grains, step by step with only what the cards can set, and checks each comes out
 identical to the original. What makes that possible:
 
-- Every step after the first can be moved or removed, and a step can be added straight after the
+- Every step after the first can be removed, none can be moved, and a step can be added straight after the
   first, before the strips are glued.
 - **Rip the panel** has a blade tilt. A rip with the blade tilted, straight after the first
   step, is the bevel rip of an end-grain 3D board: the first step then makes three boards, not
@@ -805,7 +859,7 @@ the things actually done at the bench (`src/model/actions.ts`):
 | `addStrips` | Put a stack of strips between the slices | Insert accent strips |
 | `setAside`, `interleave` | Put the slices to one side; bring them back between new ones | Start another panel; Interleave the slices |
 | `glue` | Glue what is on the bench into one panel: strips edge to edge, slices face to face | Glue up (step 2 of every starter board, and after any cross cut); Start another panel |
-| `trim`, `flatten` | Saw the edges square; take wood off the faces | Trim; Flatten |
+| `trim`, `flatten` | Saw the edges square; take wood off the faces | Trim; Make flat |
 | `ripPanel` | Saw a glued panel lengthways into strips, then worked as slices | Rip the panel |
 | `roundCorners`, `chamfer`, `roundOver`, `groove`, `sand` | The finishing touches, each cut together with the ones before it; then sand and oil | The finishing steps |
 | `border` | Glue a frame round a panel | Add a border |

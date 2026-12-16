@@ -139,7 +139,7 @@ describe('the board finishes at the size asked for', () => {
     /** What each flattening takes off the top and the bottom. */
     const passes = (d: Design) => d.steps.filter((s) => s.type === 'flatten').map((s) => { const f = s as { top: number; bottom: number }; return [f.top, f.bottom]; });
     /** The instructions of the flattenings, and of the step that mills the wood. */
-    const said = (d: Design) => ({ flat: run(d).filter((s) => s.title === 'Flatten').map((s) => s.summary), rip: run(d)[0].summary });
+    const said = (d: Design) => ({ flat: run(d).filter((s) => s.title === 'Make flat').map((s) => s.summary), rip: run(d)[0].summary });
 
     // Flat stock 2 thick, 1 1/2 wanted, eighths: two glue-ups, 1/8 off at each, and the board is 1 3/4.
     const over = board(1 / 8, 2, 1.5);
@@ -148,21 +148,21 @@ describe('the board finishes at the size asked for', () => {
     expect(passes(over)).toEqual([[0.0625, 0.0625], [0.0625, 0.0625]]);
     expect(finished(over).thick).toBeCloseTo(1.75, 9);
     expect(finished(over).long).toBeCloseTo(16, 0);
-    expect(said(over).rip).toMatch(/It is flattened 2 times, allowing for up to 1\/8″ each time off the thickness, which leaves it 1 3\/4″ thick\.$/);
-    expect(said(over).flat[0]).toMatch(/take off only what it needs to come flat, up to 1\/16″ off the top and 1\/16″ off the bottom, which leaves it 1 7\/8″ thick\.$/);
-    expect(said(over).flat[1]).toMatch(/which leaves it 1 3\/4″ thick\. This is the last flattening\. With every flattening taken in full the board is 1\/4″ over the 1 1\/2″ wanted: keep going, the same off each face, until it is 1 1\/2″ thick\.$/);
+    expect(said(over).rip).toMatch(/It is made flat 2 times, allowing for up to 1\/8″ each time off the thickness, which leaves it 1 3\/4″ thick\.$/);
+    expect(said(over).flat[0]).toMatch(/^Scrape off the glue, then make both faces flat, down to 1 7\/8″ thick \(planer or drum sander\): take off only what it needs to come flat, up to 1\/16″ off the top and 1\/16″ off the bottom\.$/);
+    expect(said(over).flat[1]).toMatch(/^Scrape off the glue, then make both faces flat, down to 1 3\/4″ thick .* off the bottom\. This is the last Make flat step\. With every Make flat step taken in full the board is 1\/4″ over the 1 1\/2″ wanted: keep going, the same off each face, until it is 1 1\/2″ thick\.$/);
 
     // Wood too thin for it: the same allowances, and it says how far under. Not an error.
     const under = board(1 / 8, 1.5, 1.5);
     expect(layupOf(under).thickness).toBe(1.5);
     expect(passes(under)).toEqual(passes(over));
     expect(finished(under).thick).toBeCloseTo(1.25, 9);
-    expect(said(under).flat[1]).toMatch(/This is the last flattening\. With every flattening taken in full the board is 1\/4″ under the 1 1\/2″ wanted\. Wherever a glue-up came out flat and less was taken, it is that much thicker\.$/);
+    expect(said(under).flat[1]).toMatch(/This is the last Make flat step\. With every Make flat step taken in full the board is 1\/4″ under the 1 1\/2″ wanted\. Wherever a glue-up came out flat and less was taken, it is that much thicker\.$/);
 
     // Wood that lands on it.
     const exact = board(1 / 8, 1.75, 1.5);
     expect(finished(exact).thick).toBeCloseTo(1.5, 9);
-    expect(said(exact).flat[1]).toMatch(/which leaves it 1 1\/2″ thick\. This is the last flattening\. That is the thickness wanted\.$/);
+    expect(said(exact).flat[1]).toMatch(/^Scrape off the glue, then make both faces flat, down to 1 1\/2″ thick .* off the bottom\. This is the last Make flat step\. That is the thickness wanted\.$/);
 
     // The allowance is the rounding step: sixteenths take 1/16 at each flattening, and so does a board that rounds nothing.
     for (const rounding of [1 / 16, 0]) {

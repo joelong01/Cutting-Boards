@@ -10,15 +10,17 @@ import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, canBatch, spareStrips, takesSpare
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
 import {
-  desktop, download, exportDesign, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, saveCurrent, validateDesign, type LibraryEntry,
+  desktop, download, exportDesign, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadTools, saveCurrent, saveTools, validateDesign, type LibraryEntry,
 } from './model/storage';
 import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } from './model/types';
+import { showStep, writeWith, type Tools } from './model/tools';
 import { About } from './ui/About';
+import { ToolsDialog } from './ui/ToolsDialog';
 import { BoardWizard } from './ui/BoardWizard';
 import { CutListPanel } from './ui/CutListPanel';
 import { PieceTable } from './ui/PieceTable';
 import { pageTop, paginate, sheetHeight, unpaginate } from './ui/paginate';
-import { ROUNDINGS, showLength, showSize, showText, unitsOf, usualRounding } from './model/units';
+import { ROUNDINGS, showLength, showSize, unitsOf, usualRounding } from './model/units';
 import { UnitsContext } from './ui/show';
 import { Icon } from './ui/icons';
 import { LayupEditor } from './ui/LayupEditor';
@@ -138,6 +140,14 @@ export function App() {
   const wizardParam = params.get('wizard');
   const [wizard, setWizard] = useState(wizardParam !== null);
   const [about, setAbout] = useState(false);
+  // The tools of the shop: the app's, not the design's, and kept on this machine.
+  const [tools, setToolsState] = useState<Tools>(loadTools);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  /** Change the tools and remember them. */
+  const setTools = (next: Tools) => {
+    setToolsState(next);
+    saveTools(next);
+  };
   const [message, setMessage] = useState<string | null>(null);
   const [sheet, setSheet] = useState<string[]>([]);
   const [preview, setPreview] = useState(params.get('preview') !== null);
@@ -471,6 +481,8 @@ export function App() {
   const errors = stages.filter((s) => s.error).length;
   // Every length in the window is written the way the design's Dimensions say.
   const units = unitsOf(design);
+  // The instructions write each size the way the tool that makes it is read; until a tool is set otherwise, that is the same.
+  const write = writeWith(tools, units);
   const dims = dimensionsOf(design);
   /** A length written that way. */
   const inches = (v: number) => showLength(v, units);
@@ -519,7 +531,7 @@ export function App() {
    */
   const sheetBody = (onChange?: (d: Design) => void) => (
     <>
-    <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={onChange} steps={!withPictures} buy={withBuy} tables={withTables ? operationPieces(stages) : undefined} units={units} />
+    <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={onChange} steps={!withPictures} buy={withBuy} tables={withTables ? operationPieces(stages) : undefined} write={write} />
     {withPictures && (
       <div className="print-steps">
         <h3>Order of operations</h3>
@@ -528,10 +540,10 @@ export function App() {
             {sheet[i] ? <img src={sheet[i]} alt="" /> : <div className="no-picture" />}
             <figcaption>
               <strong>{i + 1}. {s.title}</strong>
-              <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], units)} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
-              <p>{showText(s.summary, units)}</p>
-              {(s.error ?? s.warning) && <p className="warning">Check: {showText(s.error ?? s.warning ?? '', units)}</p>}
-              {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} units={units} />}
+              <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], write())} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
+              <p>{showStep(s.summary, s.job, write)}</p>
+              {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write)}</p>}
+              {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} write={write} />}
             </figcaption>
           </figure>
         ))}
@@ -636,7 +648,7 @@ export function App() {
                     }}
                   >
                     <strong>{STEP_TITLES[type]}</strong>
-                    <small>{hint}.{fits ? '' : stepNeeds(type) === 'panel' ? ' Needs a glued panel: select a glue-up, trim or flatten step first.' : ' Needs loose slices: select a cross cut, turn, flip or offset step first.'}</small>
+                    <small>{hint}.{fits ? '' : stepNeeds(type) === 'panel' ? ' Needs a glued panel: select a glue-up, trim or make flat step first.' : ' Needs loose slices: select a cross cut, turn, flip or offset step first.'}</small>
                   </button>
                 );
               })}
@@ -721,6 +733,12 @@ export function App() {
         ><Icon name="panel" /><span>{sideHidden ? 'Show panel' : 'Hide panel'}</span></button>
         </div>
         <small>View</small>
+        </div>
+        <div className="group">
+        <div>
+        <button className="rb" onClick={() => setToolsOpen(true)} title="The tools in your shop and how each is read: the instructions write each size for the tool that makes it"><Icon name="tools" /><span>Tools</span></button>
+        </div>
+        <small>Shop</small>
         </div>
         <div className="group">
         <div>
@@ -925,8 +943,8 @@ export function App() {
                   value={design.target.thickness}
                   min={0.125}
                   title={grainOf(design) === 'end'
-                    ? 'How thick you want the finished board. On an end-grain board this is how wide the slices are cut, less the flattening.'
-                    : 'How thick you want the finished board. Typing it sets the Starting thickness to the wood that finishes there, each flattening allowing for one rounding step, and the buy list follows. A board started from the wood you have keeps its wood.'}
+                    ? 'How thick you want the finished board. On an end-grain board this is how wide the slices are cut, less what making it flat takes off.'
+                    : 'How thick you want the finished board. Typing it sets the Starting thickness to the wood that finishes there, each Make flat step allowing for one rounding step, and the buy list follows. A board started from the wood you have keeps its wood.'}
                   onChange={(thickness) => setDesign({ ...design, target: { ...design.target, thickness } })}
                 />
                 <Len
@@ -935,7 +953,7 @@ export function App() {
                   min={0.125}
                   title={grainOf(design) === 'end'
                     ? 'How thick your wood is when it goes into the first glue-up. On an end-grain board the slices are stood on end, so this becomes the length of each block, not the thickness of the board.'
-                    : 'How thick your wood is when it goes into the first glue-up. The board finishes thinner by what the flattening takes off. It follows the Desired thickness when you type that; type it here and it is kept as the wood you have.'}
+                    : 'How thick your wood is when it goes into the first glue-up. The board finishes thinner by what making it flat takes off. It follows the Desired thickness when you type that; type it here and it is kept as the wood you have.'}
                   onChange={(thickness) => setDesign(withLayup(design, { thickness }))}
                 />
               </div>
@@ -974,7 +992,7 @@ export function App() {
               )}
               {thinner > 0 && (
                 <p className="warning thinner">
-                  If every flattening takes all it allows for, this wood finishes {inches(final.size[1])} thick, {inches(thinner)} under the {inches(design.target.thickness)} wanted. Take less wherever a glue-up comes out flat, or start from thicker wood.
+                  If every Make flat step takes all it allows for, this wood finishes {inches(final.size[1])} thick, {inches(thinner)} under the {inches(design.target.thickness)} wanted. Take less wherever a glue-up comes out flat, or start from thicker wood.
                   {/* Only where the wood's thickness is the board's, and the wood is not already on hand. */}
                   {flat && !design.stock && (
                     <>
@@ -988,7 +1006,7 @@ export function App() {
               )}
               {thicker > 0 && (
                 <p className="note over">
-                  With every flattening taken in full this wood is {inches(final.size[1])} thick, {inches(thicker)} over the {inches(design.target.thickness)} wanted. The last flattening's instruction says to keep going down to it.
+                  With every Make flat step taken in full this wood is {inches(final.size[1])} thick, {inches(thicker)} over the {inches(design.target.thickness)} wanted. The last Make flat step's instruction says to keep going down to it.
                   {!design.stock && (
                     <>
                       {' '}
@@ -1001,7 +1019,7 @@ export function App() {
               )}
             </section>
             <LayupEditor number={cards.numberOf(0)} warning={cards.whole[0]?.error ? undefined : cards.whole[0]?.warning} design={design} species={species} onChange={setDesign} onNotice={setMessage} selected={cards.cardOf(index) === 0} onSelect={() => setWantCard(0)} />
-            <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(index)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} />
+            <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(index)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} write={write} tools={tools} />
           </>
         ) : (
           sheetBody(setDesign)
@@ -1062,7 +1080,7 @@ export function App() {
           <strong>{index + 1}. {stage.title}</strong>
           <span>{inches(stage.size[0])} × {inches(stage.size[2])} × {inches(stage.size[1])} thick</span>
           <span>{stage.kind === 'slices' ? `${stage.slices.length} loose slices, ` : stage.kind === 'strips' ? `${stage.slices.length} loose strips, ` : ''}{pieceCount(stage)} pieces</span>
-          {stage.error && <span className="error">{showText(stage.error, units)}</span>}
+          {stage.error && <span className="error">{showStep(stage.error, stage.job, write)}</span>}
           {/* Selecting a step shows the board as that step leaves it, which looks as if the later steps were lost. */}
           {!playing && index < stages.length - 1 && (
             <span className="not-final">
@@ -1070,7 +1088,7 @@ export function App() {
               <button onClick={() => setSelected(stages.length - 1)}>Show finished board</button>
             </span>
           )}
-          {stage.warning && <span className="warning">{showText(stage.warning, units)}</span>}
+          {stage.warning && <span className="warning">{showStep(stage.warning, stage.job, write)}</span>}
         </div>
         <div className="overlay tools">
           <button onClick={() => viewport.current?.view('iso')}>3D</button>
@@ -1105,7 +1123,7 @@ export function App() {
             ))}
           </span>
         </div>
-        {stage.summary && <div className="overlay caption">{showText(stage.summary, units)}</div>}
+        {stage.summary && <div className="overlay caption">{showStep(stage.summary, stage.job, write)}</div>}
         {message && <div className="overlay toast">{message}</div>}
       </main>
 
@@ -1134,6 +1152,7 @@ export function App() {
       )}
 
       {about && <About onClose={() => setAbout(false)} />}
+      {toolsOpen && <ToolsDialog tools={tools} onChange={setTools} onClose={() => setToolsOpen(false)} />}
       {wizard && (
         <BoardWizard
           initial={design.target}

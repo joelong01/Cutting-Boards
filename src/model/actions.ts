@@ -6,7 +6,8 @@ import { blockBoards, blockLogs, blockRow, blockSide, blockStrips, boardWidth, p
 import { FEET } from './species';
 import { NO_FINISH, finishPanel } from './finish';
 import { inches } from './fractions';
-import type { AccentStrip, Finish, FinishPart, Layup, Piece, Selector, Slice, Stage, Step, StockLine, StripSpec, Vec3 } from './types';
+import { jobOf } from './tools';
+import type { AccentStrip, CornerTool, EdgeProfile, EdgeTool, Finish, FinishPart, Layup, Piece, Selector, Slice, Stage, Step, StockLine, StripSpec, Vec3 } from './types';
 
 /**
  * The primitive actions: the things that are actually done to wood at the bench. Each one is a
@@ -91,18 +92,18 @@ export type Action =
   /** Saw a panel lengthways into strips `width` wide, and turn them to lie across the bench as slices. */
   | { type: 'ripPanel'; width: number; kerf: number; tilt?: number }
   /** Round the four corners of the finished panel, seen from above, to `radius`. */
-  | { type: 'roundCorners'; radius: number }
-  /** Cut a 45° chamfer `size` wide round the bottom edges. */
-  | { type: 'chamfer'; size: number }
-  /** Round over the top edges with a bit of `radius`. */
-  | { type: 'roundOver'; radius: number }
+  | { type: 'roundCorners'; radius: number; by?: CornerTool }
+  /** The bottom edge detail: a 45° chamfer `size` wide round the bottom edges, or a roundover of that radius. */
+  | { type: 'chamfer'; size: number; profile?: EdgeProfile; by?: EdgeTool }
+  /** The top edge detail: a roundover of `radius` round the top edges, or a 45° chamfer that wide, cut at the router or the table saw (`by`). */
+  | { type: 'roundOver'; radius: number; profile?: EdgeProfile; by?: EdgeTool }
   /**
    * Make the template the router runs round to cut the juice groove and stick it on the board.
    * `groove` is the groove it is for, which sets where it goes. Nothing is cut.
    */
   | { type: 'grooveTemplate'; stripWidth: number; thickness: number; groove: Omit<Finish['groove'], 'on'> }
   /** Rout a juice groove round the top. See `Finish.groove` for what each number is. */
-  | { type: 'groove'; inset: number; width: number; depth: number; cornerRadius: number; align: boolean }
+  | { type: 'groove'; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number }
   /** Screw a round foot under each corner: `diameter` across, `height` tall, its centre `inset` in from both edges. Nothing is cut. */
   | { type: 'addFeet'; diameter: number; height: number; inset: number }
   /** Sand and oil the board. Nothing is cut. */
@@ -135,11 +136,11 @@ const TITLES: Record<ActionType, string> = {
   borderSides: 'Glue on the border sides',
   glue: 'Glue up',
   trim: 'Trim',
-  flatten: 'Flatten',
+  flatten: 'Make flat',
   ripPanel: 'Rip the panel',
-  roundCorners: 'Round the corners',
-  chamfer: 'Chamfer the bottom edges',
-  roundOver: 'Round over the top edges',
+  roundCorners: 'Corner detail',
+  chamfer: 'Bottom edge detail',
+  roundOver: 'Top edge detail',
   grooveTemplate: 'Juice groove template',
   groove: 'Juice groove',
   sand: 'Sand and oil',
@@ -618,6 +619,24 @@ function endGrainUp(pieces: Piece[]): boolean {
 
 /** Saw kerf allowed between slices when a patterned strip's own panel, or a border's, is cross cut. */
 const PANEL_KERF = 0.125;
+/**
+ * Whether the grain of a panel runs more than one way: more than a fiftieth of its wood, by
+ * volume, does not run with the direction most of it does. A border across the ends, a basket
+ * weave and a chevron are mixed; a sliver is not.
+ */
+function mixedGrain(pieces: Piece[]): boolean {
+  const ways: { grain: Vec3; volume: number }[] = [];
+  let total = 0;
+  for (const p of pieces) {
+    const v = volume(p);
+    total += v;
+    const way = ways.find((w) => Math.abs(w.grain[0] * p.grain[0] + w.grain[1] * p.grain[1] + w.grain[2] * p.grain[2]) > 0.98);
+    if (way) way.volume += v;
+    else ways.push({ grain: p.grain, volume: v });
+  }
+  return total > 0 && total - Math.max(...ways.map((w) => w.volume)) > total / 50;
+}
+
 /** A layer thinner than this cannot be milled or glued at its thickness: it goes on thicker and is planed down. */
 const TOO_THIN = 0.375;
 /** What a too-thin layer is left over its finished thickness when it is glued on. */
@@ -1094,7 +1113,7 @@ function glue(prev: Stage): Stage {
     `Glue the ${laid.length} slices face to face in this order, keeping the ends lined up as shown.`,
     { trimHint: { zLo: hint.zLo - b.min[2], zHi: hint.zHi - b.min[2] } });
   if (Math.max(...heights) - Math.min(...heights) > 1 / 64) {
-    st.warning = `Slices differ in height by ${inches(Math.max(...heights) - Math.min(...heights))}; flatten after glue-up.`;
+    st.warning = `Slices differ in height by ${inches(Math.max(...heights) - Math.min(...heights))}; plane after glue-up.`;
   }
   return st;
 }
@@ -1151,7 +1170,10 @@ function trim(prev: Stage, step: Extract<Action, { type: 'trim' }>): Stage {
 }
 
 /**
- * Take wood off the two faces of a panel, with a warning about planing when it is end grain.
+ * Make a panel flat after a glue-up: the glue comes off and wood comes off its two faces, down to
+ * a thickness the instruction leads with. Long grain running one way is the planer's job; end grain,
+ * or grain running more than one way (`mixedGrain`), is the drum sander's, the stage's job says
+ * which, and the instruction warns about the planer.
  *
  * A flattening is an allowance: nobody knows how much a glue-up needs until it is out of the
  * clamps, so the instruction says to take what it needs, up to the amounts given. The one given a
@@ -1163,7 +1185,7 @@ function trim(prev: Stage, step: Extract<Action, { type: 'trim' }>): Stage {
 function flatten(prev: Stage, step: Extract<Action, { type: 'flatten' }>): Stage {
   const title = TITLES.flatten;
   const lo = Math.max(0, step.bottom), hi = prev.size[1] - Math.max(0, step.top);
-  if (hi - lo < 1e-3) return failed(prev, title, 'Flattening removes the whole thickness.');
+  if (hi - lo < 1e-3) return failed(prev, title, 'Making it flat removes the whole thickness.');
   const pieces: Piece[] = [];
   for (const p of prev.slices[0].pieces) {
     const c = clipAxis(p, 1, lo, hi);
@@ -1173,23 +1195,27 @@ function flatten(prev: Stage, step: Extract<Action, { type: 'flatten' }>): Stage
   // How far the board is from the thickness wanted, when it is far enough to matter.
   const off = step.want === undefined ? 0 : hi - lo - step.want;
   const near = Math.max((step.grid ?? 0) / 2, 1 / 64) + 1e-6;
-  const how = `take off only what it needs to come flat, up to ${amounts}, which leaves it ${inches(hi - lo)} thick.`
+  const how = `take off only what it needs to come flat, up to ${amounts}.`
     + (step.want === undefined ? ''
-      : ' This is the last flattening.' + (off > near
-        ? ` With every flattening taken in full the board is ${inches(off)} over the ${inches(step.want)} wanted: keep going, the same off each face, until it is ${inches(step.want)} thick.`
+      : ' This is the last Make flat step.' + (off > near
+        ? ` With every Make flat step taken in full the board is ${inches(off)} over the ${inches(step.want)} wanted: keep going, the same off each face, until it is ${inches(step.want)} thick.`
         : off < -near
-          ? ` With every flattening taken in full the board is ${inches(-off)} under the ${inches(step.want)} wanted. Wherever a glue-up came out flat and less was taken, it is that much thicker.`
+          ? ` With every Make flat step taken in full the board is ${inches(-off)} under the ${inches(step.want)} wanted. Wherever a glue-up came out flat and less was taken, it is that much thicker.`
           : ' That is the thickness wanted.'));
-  return stage('panel', [{ pieces: toOrigin(pieces) }], title,
-    (endGrainUp(pieces)
-      ? 'Flatten both faces with a drum sander or router sled: '
-      : 'Flatten both faces (planer, drum sander or router sled): ')
+  const end = endGrainUp(pieces), mixed = !end && mixedGrain(pieces);
+  const lead = `Scrape off the glue, then make both faces flat, down to ${inches(hi - lo)} thick`;
+  const made = stage('panel', [{ pieces: toOrigin(pieces) }], title,
+    (end || mixed ? `${lead}, with a drum sander or router sled: ` : `${lead} (planer or drum sander): `)
     + how
-    + (endGrainUp(pieces)
+    + (end
       ? ' This is end grain: a thickness planer can tear out the trailing edge or throw the board. If you do plane it, '
         + 'glue a sacrificial long-grain strip across the trailing end, take very light passes, and cut the strip off after.'
-      : ''),
+      : mixed
+        ? ' The grain runs more than one way in this panel, and a planer tears out the wood it meets across the grain. If you do plane it, take very light passes.'
+        : ''),
     { trimHint: prev.trimHint });
+  made.job = end || mixed ? 'flattenAcross' : 'flatten';
+  return made;
 }
 
 /** What milling the boards of an end-grain 3D board is called. */
@@ -1242,10 +1268,13 @@ function touch<P extends Exclude<FinishPart, 'template'>>(prev: Stage, part: P, 
   const base = prev.finishing ?? { pieces: prev.slices[0].pieces, size: prev.size, applied: NO_FINISH };
   const applied = { ...base.applied, [part]: { ...options, on: true } } as Finish;
   const cutUp = finishPanel(base.size, base.pieces, applied);
+  // A touch cut earlier that no longer fits now this one is cut: said here, where the two meet.
+  const undone = (Object.keys(cutUp.skipped) as FinishPart[]).find((p) => p !== part && !(base.skipped ?? {})[p]);
   return {
     kind: 'panel', slices: [{ pieces: cutUp.pieces }], size: base.size, title: TITLES[TOUCH_TITLE[part]],
-    summary: cutUp.done[part] ?? '', warning: cutUp.skipped[part],
-    finish: part, finishing: { ...base, applied },
+    summary: cutUp.done[part] ?? '',
+    warning: cutUp.skipped[part] ?? (undone ? `This does not fit with a step before it. ${cutUp.skipped[undone]}` : undefined),
+    finish: part, finishing: { ...base, applied, skipped: cutUp.skipped },
   };
 }
 
@@ -1265,15 +1294,30 @@ function grooveTemplate(prev: Stage, a: Extract<Action, { type: 'grooveTemplate'
   return {
     kind: 'panel', slices: [{ pieces: [...made.pieces, ...(made.template ?? [])] }], size: base.size, title: TITLES.grooveTemplate,
     summary: made.done.template ?? '', warning: made.skipped.template,
-    finish: 'template', finishing: { ...base, applied },
+    finish: 'template', finishing: { ...base, applied, skipped: made.skipped },
   };
 }
 
-/** Sand and oil: the last thing done. The board is drawn as the last cut left it. */
+/** The grits a board is sanded through, coarsest first; an end-grain board goes one finer (`END_GRIT`). */
+export const GRITS = [80, 120, 180, 220];
+/** The last grit on end grain, which shows scratches that long grain hides. */
+export const END_GRIT = 320;
+
+/**
+ * Sand and oil: the last thing done. The board is drawn as the last cut left it. The instruction
+ * names the grits in order and says when to pop the grain: after the last grit, so the fibres
+ * that water raises are cut off before the oil goes on and the board stays smooth once it is washed.
+ */
 function sand(prev: Stage): Stage {
+  const grits = endGrainUp(prev.slices[0].pieces) ? [...GRITS, END_GRIT] : GRITS;
+  const last = grits[grits.length - 1];
   return {
     kind: 'panel', slices: prev.slices, size: prev.size, title: TITLES.sand,
-    summary: 'Sand through the grits and oil.', finish: 'sand', finishing: prev.finishing,
+    summary: `Sand both faces and the edges through the grits: ${grits.slice(0, -1).join(', ')} and ${last}. `
+      + `Stay at ${grits[0]} until the faces are flat and every machine mark is gone, and at each grit after it until the scratches of the one before are gone. `
+      + `Then pop the grain: wipe the whole board with a damp cloth, let it dry, and sand off the fibres that stand up with ${last}, lightly. `
+      + 'Do it once more if the board still feels rough when it is dry. Clean off the dust and oil.',
+    finish: 'sand', finishing: prev.finishing,
   };
 }
 
@@ -1336,11 +1380,11 @@ export const ACTIONS: { [K in ActionType]: Apply<K> } = {
   trim,
   flatten,
   ripPanel,
-  roundCorners: (prev, a) => touch(prev, 'corners', { radius: a.radius }),
-  chamfer: (prev, a) => touch(prev, 'chamfer', { size: a.size }),
-  roundOver: (prev, a) => touch(prev, 'roundover', { radius: a.radius }),
+  roundCorners: (prev, a) => touch(prev, 'corners', { radius: a.radius, by: a.by }),
+  chamfer: (prev, a) => touch(prev, 'chamfer', { size: a.size, profile: a.profile, by: a.by }),
+  roundOver: (prev, a) => touch(prev, 'roundover', { radius: a.radius, profile: a.profile, by: a.by }),
   grooveTemplate,
-  groove: (prev, a) => touch(prev, 'groove', { inset: a.inset, width: a.width, depth: a.depth, cornerRadius: a.cornerRadius, align: a.align }),
+  groove: (prev, a) => touch(prev, 'groove', { inset: a.inset, width: a.width, depth: a.depth, cornerRadius: a.cornerRadius, align: a.align, clear: a.clear }),
   sand,
   addFeet,
 };
@@ -1356,6 +1400,15 @@ export function act(prev: Stage, action: Action, names: Names): Stage {
   if (prev.finish && !finishing) return failed(prev, TITLES[action.type], 'Finishing comes last. Do this before the first finishing step.');
   if (finishing && (prev.kind !== 'panel' || prev.error)) return failed(prev, TITLES[action.type], 'Finishing needs a glued panel.');
   const out = (ACTIONS[action.type] as Apply<ActionType>)(prev, action, names);
+  // The stage is this action's work, whatever the stage before it was: its sizes are written for this action's tool.
+  // Making a panel flat is one of two jobs, by its grain, and says which itself.
+  // And a chamfer cut at the table saw is the saw's, not the router's.
+  const sawn = (action.type === 'chamfer' && action.profile !== 'roundover' && action.by === 'saw') || (action.type === 'roundOver' && action.profile === 'chamfer' && action.by === 'saw');
+  const job = action.type === 'flatten' && !out.error && out.job?.startsWith('flatten') ? out.job : sawn ? 'rip' : jobOf(action.type);
+  // An action with nothing to do hands back the stage it was given, which is another action's: that one keeps its job.
+  if (out === prev) return out;
+  if (job) out.job = job;
+  else delete out.job;
   if (prev.aside && !out.aside && (action.type !== 'interleave' || out.error)) out.aside = prev.aside;
   return out;
 }

@@ -35,7 +35,7 @@ describe('3D board (tumbling blocks)', () => {
     const stages = run(board());
     expect(stages.slice(0, 10).map((s) => `${s.title} (${s.kind})`)).toEqual([
       'Mill the boards (strips)', 'Bevel rip (strips)', 'Glue up (strips)', 'Glue up (panel)', 'Cross cut (slices)',
-      'Turn to end grain (slices)', 'Offset (slices)', 'Glue up (panel)', 'Trim (panel)', 'Flatten (panel)',
+      'Turn to end grain (slices)', 'Offset (slices)', 'Glue up (panel)', 'Trim (panel)', 'Make flat (panel)',
     ]);
     expect(stages.filter((s) => s.error || s.warning).map((s) => `${s.title}: ${s.error ?? s.warning}`)).toEqual([]);
     const size = stages.at(-1)!.size;
@@ -212,7 +212,7 @@ describe('3D board (tumbling blocks)', () => {
     it('is ordinary steps on ordinary strips, one operation each, with no error or warning', () => {
       const stages = run(flat());
       expect(stages.slice(0, 14).map((s) => s.title)).toEqual([
-        'Rip the strips', 'Glue up', 'Flatten', 'Cross cut', 'Flip', 'Offset', 'Glue up', 'Flatten', 'Trim', 'Rip the panel', 'Flip', 'Glue up', 'Trim', 'Flatten',
+        'Rip the strips', 'Glue up', 'Make flat', 'Cross cut', 'Flip', 'Offset', 'Glue up', 'Make flat', 'Trim', 'Rip the panel', 'Flip', 'Glue up', 'Trim', 'Make flat',
       ]);
       expect(stages.filter((s) => s.error || s.warning).map((s) => `${s.title}: ${s.error ?? s.warning}`)).toEqual([]);
       expect(stages.every((s) => !s.block)).toBe(true);

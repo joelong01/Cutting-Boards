@@ -112,7 +112,7 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
               value={layup.thickness}
               min={0.25}
               disabled={held}
-              title={held ? 'Set from the target thickness and the flattening. Untick "Keep the board at this size" to enter it yourself.' : undefined}
+              title={held ? 'Set from the target thickness and what making it flat takes off. Untick "Keep the board at this size" to enter it yourself.' : undefined}
               onChange={(thickness) => set({ thickness })}
             />
           )}

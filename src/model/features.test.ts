@@ -278,7 +278,7 @@ describe('each kind of step', () => {
     expect(blocks.length).toBeGreaterThan(4);
     expect(framed.summary).toMatch(/end grain like the board/);
     expect(framed.stock!.every((l) => /cut from/.test(l.use))).toBe(true);
-    expect(framed.warning).toMatch(/never flattened/);
+    expect(framed.warning).toMatch(/never made flat/);
   });
 
   it('swapping a wood out of the first glue-up swaps it in the second panel, its plank faces and the border', () => {
@@ -823,9 +823,9 @@ describe('basket weave board', () => {
 
   it('is built by ordinary steps: the second panel repeats the first one\'s, then the two are interleaved', () => {
     expect(stages.map((st) => st.title)).toEqual([
-      'First glue-up', 'Flatten', 'Trim', 'Cross cut', 'Turn to end grain',
-      'Start another panel', 'Flatten', 'Trim', 'Cross cut', 'Turn to end grain',
-      'Interleave the slices', 'Offset', 'Glue up', 'Flatten', 'Trim',
+      'First glue-up', 'Make flat', 'Trim', 'Cross cut', 'Turn to end grain',
+      'Start another panel', 'Make flat', 'Trim', 'Cross cut', 'Turn to end grain',
+      'Interleave the slices', 'Offset', 'Glue up', 'Make flat', 'Trim',
     ]);
     // No instruction is a wall of text: the longest is the second panel's milling list.
     expect(Math.max(...stages.map((st) => st.summary.length))).toBeLessThan(520);
@@ -877,7 +877,7 @@ describe('basket weave board', () => {
     // The lines are that thick in the wood: in the first glue-up as strips, in the second as strips and as the planed-down faces.
     const lines = own.flatMap((s) => s.stock ?? []).filter((l) => l.species === 'cherry').map((l) => Math.min(l.thickness, l.width));
     expect(Math.min(...lines)).toBe(t);
-    const face = own.find((s) => s.title === 'Flatten' && s.slices[0].pieces.some((p) => p.species === 'cherry' && bbox([p]).max[2] - bbox([p]).min[2] > 3))!
+    const face = own.find((s) => s.title === 'Make flat' && s.slices[0].pieces.some((p) => p.species === 'cherry' && bbox([p]).max[2] - bbox([p]).min[2] > 3))!
       .slices[0].pieces.find((p) => p.species === 'cherry' && bbox([p]).max[2] - bbox([p]).min[2] > 3)!;
     expect(+(bbox([face]).max[1] - bbox([face]).min[1]).toFixed(4)).toBe(t);
   });
