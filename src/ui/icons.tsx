@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about' | 'pictures' | 'tables' | 'buy';
+export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about' | 'pictures' | 'tables' | 'buy' | 'tools';
 
 /**
  * The drawing for each toolbar icon on a 24 × 24 grid. Outlines take the button's text colour;
@@ -8,6 +8,13 @@ export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 
  * which is what tells the icons apart at a glance.
  */
 const DRAWINGS: Record<IconName, ReactNode> = {
+  // A rule with its marks, and a saw blade's teeth over it.
+  tools: (
+    <>
+      <path d="M3 14h18v6H3zM7 14v3M11 14v2M15 14v3M19 14v2" />
+      <path className="accent" d="M4 9l3-4 3 4 3-4 3 4 3-4" />
+    </>
+  ),
   // A circled i.
   about: (
     <>

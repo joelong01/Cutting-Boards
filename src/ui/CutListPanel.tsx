@@ -8,7 +8,8 @@ import { speciesById } from '../model/species';
 import { Fragment } from 'react';
 import type { Design, Species, StockLine } from '../model/types';
 import { batchOf, spareStrips } from '../model/pipeline';
-import { cubicMetres, sensible, showBoardFeet, showLength, showSize, showText, type Units } from '../model/units';
+import { showMilled, showStep, type Write } from '../model/tools';
+import { cubicMetres, sensible, showBoardFeet, showLength, showText } from '../model/units';
 
 interface Props {
   design: Design;
@@ -24,8 +25,13 @@ interface Props {
   buy?: boolean;
   /** Given, puts under each instruction a table of the pieces that step cuts, one list for each of the cut list's operations (`operationPieces`): an option of the instructions, on screen and on paper. */
   tables?: StockLine[][];
-  /** How every length is written: the design's notation and rounding, chosen in the Dimensions tile. */
-  units: Units;
+  /**
+   * How every length is written: by the tool that makes it, as the Tools dialog says each is read
+   * (`writeWith` in tools.ts). A size no tool makes, the buy list and the finished board among
+   * them, is written the preferred way, which unless it is changed is the design's own notation
+   * and rounding, chosen in the Dimensions tile.
+   */
+  write: Write;
 }
 
 /**
@@ -33,15 +39,16 @@ interface Props {
  * thickness of lumber a row that says the board to ask for, and under it a line for each size
  * of piece cut from it (for a board not started from wood on hand: buying comes before milling, so it comes
  * first), the stock to mill, and (unless `steps` is false) the numbered
- * order of operations (with `tables`, each instruction followed by a table of the pieces it cuts), every length written the way the design's Dimensions ask. A board started
+ * order of operations (with `tables`, each instruction followed by a table of the pieces it cuts), every length written the way its tool is read (`write`). A board started
  * from the wood on hand has a section before the stock: for each rough board, the cuts that break
  * it down into that stock, one operation a line, then what is left over. When the board as it
  * now stands needs more wood than was listed, a warning that says what is short is there
  * instead: a plan that makes only part of the board is not one to take to the saw. Used on
  * screen and in the print sheet.
  */
-export function CutListPanel({ design, cutList, breakdown, species, onChange, steps = true, buy = true, tables, units }: Props) {
-  const u = sensible(units);
+export function CutListPanel({ design, cutList, breakdown, species, onChange, steps = true, buy = true, tables, write }: Props) {
+  // What no tool makes is written the preferred way.
+  const u = sensible(write());
   /** A length in the chosen units. */
   const len = (v: number) => showLength(v, u);
   /** A wood's name. */
@@ -148,10 +155,10 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
               <td><b className="swatch" style={{ background: speciesById(species, l.species).color }} />{speciesById(species, l.species).name}</td>
               <td>{l.count}</td>
               <td>
-                {showSize([l.rough.thickness, l.rough.width, l.rough.length], u)}
+                {showMilled([l.rough.thickness, l.rough.width, l.rough.length], write)}
                 {l.ripped && <span className="dim"> (rip thin)</span>}
               </td>
-              <td>{showSize([l.thickness, l.width, l.length], u)}</td>
+              <td>{showMilled([l.thickness, l.width, l.length], write)}</td>
               <td className="dim">{l.use}</td>
             </tr>
           ))}
@@ -170,8 +177,8 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
         {len(cutList.allowance.length)} of length for jointing, planing and snipe.
         Strips marked "rip thin" are too thin to joint or plane: mill a wider board to the other dimension, then
         rip them off it at their finished thickness, so they get no extra there.
-        Flattening and trimming after each glue-up are steps in the recipe, so the "Mill to" sizes already
-        allow for them; sanding comes out of the last flattening.
+        Making flat and trimming after each glue-up are steps in the recipe, so the "Mill to" sizes already
+        allow for them; sanding comes out of the last Make flat step.
         Rough stock totals {showBoardFeet(cutList.totalBf, u)}
         ({cutList.boardFeet.map((b) => `${speciesById(species, b.species).name} ${u.imperial ? b.bf.toFixed(2) : cubicMetres(b.bf)}`).join(', ')}).
         {' '}{Math.round(cutList.yield * 100)}% of that ends up in the board.
@@ -182,9 +189,9 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
       <ol>
         {cutList.operations.map((o, i) => (
           <li key={i}>
-            <strong>{o.title}.</strong> {showText(o.text, u)}
-            {o.warning && <span className="warning"> Check: {showText(o.warning, u)}</span>}
-            {tables?.[i] && <PieceTable pieces={tables[i]} species={species} units={u} />}
+            <strong>{o.title}.</strong> {showStep(o.text, o.job, write)}
+            {o.warning && <span className="warning"> Check: {showStep(o.warning, o.job, write)}</span>}
+            {tables?.[i] && <PieceTable pieces={tables[i]} species={species} write={write} />}
           </li>
         ))}
       </ol>

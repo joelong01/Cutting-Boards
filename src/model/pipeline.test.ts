@@ -81,7 +81,7 @@ describe('presets', () => {
     expect(last.size[2]).toBeCloseTo(12, 9);
     // Four border pieces and no line: the panel's 17 strips plus 4.
     const border = titled(stages, 'Add a border');
-    expect(pieceCount(border) - pieceCount(titled(stages, 'Flatten'))).toBe(4);
+    expect(pieceCount(border) - pieceCount(titled(stages, 'Make flat'))).toBe(4);
     const pieces = border.slices[0].pieces.filter((p) => p.species === 'purpleheart');
     // Long grain on the face: no piece has its fibres standing up.
     for (const p of pieces) expect(Math.abs(p.grain[1])).toBeLessThan(1e-9);
@@ -309,30 +309,30 @@ describe('room to flatten and mill', () => {
     const stages = run(d);
     expect(stages[0].size[1]).toBeCloseTo(1.125, 9);
     expect(stages[0].stock![0].thickness).toBeCloseTo(1.125, 9);
-    expect(titled(stages, 'Flatten').size[1]).toBeCloseTo(1, 9);
+    expect(titled(stages, 'Make flat').size[1]).toBeCloseTo(1, 9);
     expect(titled(stages, 'Trim').size[0]).toBeCloseTo(layupOf(d).length - 0.5, 9);
     // The last flattening takes the 1 1/4 slices down to the 1 1/8 board.
-    expect(titled(stages, 'Flatten', 1).size[1]).toBeCloseTo(1.125, 9);
+    expect(titled(stages, 'Make flat', 1).size[1]).toBeCloseTo(1.125, 9);
   });
 
   it('warns when a glue-up is cross cut with no flattening', () => {
     const base = preset('maple-purpleheart');
     const d = { ...base, steps: base.steps.filter((s, i) => !(s.type === 'flatten' && i === 2)) };
-    expect(titled(run(d), 'Cross cut').warning).toMatch(/Flatten step/);
+    expect(titled(run(d), 'Cross cut').warning).toMatch(/Make flat step/);
   });
 
   it('a warning on a step shows up in the order of operations', () => {
     const base = preset('maple-purpleheart');
     const d = { ...base, steps: base.steps.filter((s, i) => !(s.type === 'flatten' && i === 2)) };
     const cut = buildCutList(run(d), d).operations.find((o) => o.title === 'Cross cut')!;
-    expect(cut.warning).toMatch(/Flatten step/);
+    expect(cut.warning).toMatch(/Make flat step/);
     expect(buildCutList(run(base), base).operations.every((o) => !o.warning)).toBe(true);
   });
 
   it('warns when the finished board is never flattened', () => {
     const base = preset('checkerboard');
     const d = { ...base, steps: base.steps.slice(0, -1) };
-    expect(run(d).at(-1)!.warning).toMatch(/never flattened/);
+    expect(run(d).at(-1)!.warning).toMatch(/never made flat/);
   });
 
   it('the cut list gives a rough size bigger than the glue-up size by the allowance', () => {
@@ -574,8 +574,8 @@ describe('finish: groove, chamfer, rounded corners and top edge', () => {
 
   it('end-grain flattening warns about the planer and long-grain flattening does not', () => {
     const stages = run(preset('checkerboard'));
-    expect(titled(stages, 'Flatten', 0).summary).not.toMatch(/sacrificial/);
-    expect(titled(stages, 'Flatten', 1).summary).toMatch(/sacrificial long-grain strip/);
+    expect(titled(stages, 'Make flat', 0).summary).not.toMatch(/sacrificial/);
+    expect(titled(stages, 'Make flat', 1).summary).toMatch(/sacrificial long-grain strip/);
   });
 });
 

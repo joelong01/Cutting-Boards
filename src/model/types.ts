@@ -71,6 +71,12 @@ export interface Stage {
   title: string;
   /** Plain-language instruction for the order of operations. */
   summary: string;
+  /**
+   * What the step is, as far as its sizes go: the job that makes them, or milling, which is three
+   * jobs. The instructions write the step's sizes the way that job's tool is read (tools.ts).
+   * Absent on a step that sets no size at a tool: gluing, turning, sliding, sanding.
+   */
+  job?: import('./tools').StepJob;
   error?: string;
   warning?: string;
   /** Z range fully covered by every slice at the last glue-up; drives auto trim. */
@@ -148,10 +154,22 @@ export interface Stage {
    * ones before it, because they depend on each other: the roundover must clear the chamfer, the
    * groove must clear the roundover, and all three follow the rounded corners.
    */
-  finishing?: { pieces: Piece[]; size: Vec3; applied: Finish };
+  finishing?: { pieces: Piece[]; size: Vec3; applied: Finish; skipped?: Partial<Record<FinishPart, string>> };
 }
 
-/** The finishing touches, in the order they are done. */
+/**
+ * The tool a chamfer is cut with: a chamfer bit at the router (absent), or the table saw with its
+ * blade at 45° and a thin rip jig. A saw cuts straight, so its chamfer runs along the four sides
+ * and does not follow rounded corners. A roundover is always a router bit.
+ */
+export type EdgeTool = 'router' | 'saw';
+/** A finishing step whose place among the others can be changed. */
+export type FinishTouch = 'corners' | 'chamfer' | 'roundover' | 'groove';
+/** The shape an edge detail cuts. */
+export type EdgeProfile = 'roundover' | 'chamfer';
+/** How the corners are rounded: at the router table with a corner radius jig, or by hand to a marked line. */
+export type CornerTool = 'jig' | 'hand';
+/** The finishing touches. The order they are done in is the design's (`Finish.order`). */
 export type FinishPart = 'corners' | 'chamfer' | 'roundover' | 'template' | 'groove';
 
 export interface StripSpec {
@@ -324,15 +342,35 @@ export interface Finish {
    * a router guided by straight rails: the path turns a square corner, which leaves the outside of
    * the groove rounded to the bit's own radius and the inside sharp. With `align` on, `inset` is
    * only where to aim: each side of the groove moves to the nearest place that sits evenly on the
-   * pattern, centred in a row of blocks or on an accent line.
+   * pattern, centred in a row of blocks or on an accent line. `clear` is not the person's: it is the
+   * size of the top edge detail the groove must stay clear of, given to a groove cut before that
+   * edge is, so that it is put where it will still fit once the edge is cut.
    */
-  groove: { on: boolean; inset: number; width: number; depth: number; cornerRadius: number; align: boolean };
-  /** 45-degree chamfer on the bottom edges, all the way round. */
-  chamfer: { on: boolean; size: number };
-  /** The four corners rounded, seen from above. */
-  corners: { on: boolean; radius: number };
-  /** The top edges rounded over, all the way round. */
-  roundover: { on: boolean; radius: number };
+  groove: { on: boolean; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number };
+  /**
+   * The order the finishing steps are done in. Absent is corners, bottom edge, top edge, groove.
+   * The groove's template goes with the groove. The corners always come before the edge details,
+   * which follow them round (`orderOf` in finish.ts).
+   */
+  order?: FinishTouch[];
+  /**
+   * The bottom edge detail, all the way round: a 45-degree chamfer `size` wide, or with
+   * `profile` 'roundover' a roundover of that radius. It is called `chamfer` because that was
+   * all it could be, and saved designs say so.
+   */
+  chamfer: { on: boolean; size: number; profile?: EdgeProfile; by?: EdgeTool };
+  /**
+   * The corner detail: the four corners rounded, seen from above. `by` is how: sawn and sanded
+   * to a marked line (absent), or routed with a corner radius jig, whose radius is one of the
+   * jig's own, in whole millimetres, and is written as the jig marks it (R15).
+   */
+  corners: { on: boolean; radius: number; by?: CornerTool };
+  /**
+   * The top edge detail, all the way round: a roundover of `radius`, or with `profile` 'chamfer'
+   * a 45-degree chamfer that wide. It is called `roundover` because that was all it could be,
+   * and saved designs say so.
+   */
+  roundover: { on: boolean; radius: number; profile?: EdgeProfile; by?: EdgeTool };
   /**
    * A template stuck to the top for the router to rest on and run round while it cuts the juice
    * groove: a frame of strips `stripWidth` wide and `thickness` thick, inside the groove, whose

@@ -71,7 +71,7 @@ const STEPS: { [K in Step['type']]: StepDef<K> } = {
   glue: { title: 'Glue up', needs: 'slices', orStrips: true, actions: () => [{ type: 'glue' }], start: () => ({}) },
   trim: { title: 'Trim', needs: 'panel', actions: (s) => [{ type: 'trim', auto: s.auto, x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1 }], start: () => ({ auto: true, x0: 0, x1: 0, z0: 0, z1: 0 }) },
   // The flattening that mills the board to its final thickness is told the thickness wanted.
-  flatten: { title: 'Flatten', needs: 'panel', actions: (s, sizing) => [{ type: 'flatten', top: s.top, bottom: s.bottom, ...(sizing.millTo?.step === s.id ? { want: sizing.millTo.want } : {}) }], start: () => ({ top: 0.0625, bottom: 0.0625 }) },
+  flatten: { title: 'Make flat', needs: 'panel', actions: (s, sizing) => [{ type: 'flatten', top: s.top, bottom: s.bottom, ...(sizing.millTo?.step === s.id ? { want: sizing.millTo.want } : {}) }], start: () => ({ top: 0.0625, bottom: 0.0625 }) },
   rotate: { title: 'Quarter-turn panel', needs: 'panel', actions: () => [{ type: 'rotate', axis: 'y', angle: 90 }], start: () => ({}) },
   frame: { title: 'Add a border', needs: 'panel', actions: (s) => [{ type: 'millBorder', spec: s.give ? { ...s, width: s.width + s.give } : s }, { type: 'borderPanels' }, { type: 'borderCut' }, { type: 'borderGlue' }, { type: 'borderMitre' }, { type: 'borderEnds' }, { type: 'borderSides' }], start: () => ({ species: 'walnut', width: 1.5, lineSpecies: 'maple', line: Defaults.ThinnestStrip, block: 3 }) },
   // A second panel is the first two steps over again, once the slices are out of the way.
@@ -153,12 +153,14 @@ function rounded(a: Action, grid: number): Action {
       return { ...a, spec: { ...accent(a.spec), ...(a.spec.more ? { more: a.spec.more.map(accent) } : {}), ...(a.spec.stagger !== undefined ? { stagger: r(a.spec.stagger) } : {}) } };
     // The border's own stock follows from the board's size, so the action is told the step to mill it on.
     case 'millBorder': return { ...a, grid, spec: { ...a.spec, width: r(a.spec.width), line: r(a.spec.line), block: r(a.spec.block) } };
-    case 'roundCorners': case 'roundOver': return { ...a, radius: r(a.radius) };
+    // A jig's radius is the jig's, in whole millimetres: it is not moved to the board's steps.
+    case 'roundCorners': return a.by === 'jig' ? a : { ...a, radius: r(a.radius) };
+    case 'roundOver': return { ...a, radius: r(a.radius) };
     case 'chamfer': return { ...a, size: r(a.size) };
     case 'addFeet': return { ...a, diameter: r(a.diameter), height: r(a.height), inset: r(a.inset) };
-    case 'groove': return { ...a, inset: r(a.inset), width: r(a.width), depth: r(a.depth), cornerRadius: r(a.cornerRadius) };
+    case 'groove': return { ...a, inset: r(a.inset), width: r(a.width), depth: r(a.depth), cornerRadius: r(a.cornerRadius), ...(a.clear ? { clear: r(a.clear) } : {}) };
     case 'grooveTemplate':
-      return { ...a, stripWidth: r(a.stripWidth), thickness: r(a.thickness), groove: { ...a.groove, inset: r(a.groove.inset), width: r(a.groove.width), depth: r(a.groove.depth), cornerRadius: r(a.groove.cornerRadius) } };
+      return { ...a, stripWidth: r(a.stripWidth), thickness: r(a.thickness), groove: { ...a.groove, inset: r(a.groove.inset), width: r(a.groove.width), depth: r(a.groove.depth), cornerRadius: r(a.groove.cornerRadius), ...(a.groove.clear ? { clear: r(a.groove.clear) } : {}) } };
     default: return a;
   }
 }
@@ -207,19 +209,24 @@ export function perform(prev: Stage, actions: Action[], title: string, names: Na
   return whole(performEach(prev, actions, title, names), title);
 }
 
+/** What a groove cut before the top edge detail must stay clear of: that detail's size. Nothing when the edge is cut first, or not at all. */
+const clearOf = (f: Required<Finish>): { clear?: number } =>
+  (f.roundover.on && f.order.indexOf('groove') < f.order.indexOf('roundover') ? { clear: f.roundover.radius } : {});
+
 /**
- * The finishing steps a design can have, in the order they are done. They are not in its list of
- * steps: each is on or off in the design's `finish`, and they always come last.
+ * The finishing steps a design can have. They are not in its list of steps: each is on or off in
+ * the design's `finish`, they always come last, and they are done in the order the design gives
+ * (`Finish.order`), not the order of this list.
  */
 export const FINISH_STEPS: { part: FinishPart; title: string; action: (f: Required<Finish>) => Action }[] = [
-  { part: 'corners', title: 'Round the corners', action: (f) => ({ type: 'roundCorners', radius: f.corners.radius }) },
-  { part: 'chamfer', title: 'Chamfer the bottom edges', action: (f) => ({ type: 'chamfer', size: f.chamfer.size }) },
-  { part: 'roundover', title: 'Round over the top edges', action: (f) => ({ type: 'roundOver', radius: f.roundover.radius }) },
+  { part: 'corners', title: 'Corner detail', action: (f) => ({ type: 'roundCorners', radius: f.corners.radius, ...(f.corners.by === 'jig' ? { by: 'jig' as const } : {}) }) },
+  { part: 'chamfer', title: 'Bottom edge detail', action: (f) => ({ type: 'chamfer', size: f.chamfer.size, ...(f.chamfer.profile === 'roundover' ? { profile: 'roundover' as const } : f.chamfer.by === 'saw' ? { by: 'saw' as const } : {}) }) },
+  { part: 'roundover', title: 'Top edge detail', action: (f) => ({ type: 'roundOver', radius: f.roundover.radius, ...(f.roundover.profile === 'chamfer' ? { profile: 'chamfer' as const, ...(f.roundover.by === 'saw' ? { by: 'saw' as const } : {}) } : {}) }) },
   {
     part: 'template', title: 'Juice groove template',
-    action: (f) => ({ type: 'grooveTemplate', stripWidth: f.template.stripWidth, thickness: f.template.thickness, groove: { inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align } }),
+    action: (f) => ({ type: 'grooveTemplate', stripWidth: f.template.stripWidth, thickness: f.template.thickness, groove: { inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, ...clearOf(f) } }),
   },
-  { part: 'groove', title: 'Juice groove', action: (f) => ({ type: 'groove', inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align }) },
+  { part: 'groove', title: 'Juice groove', action: (f) => ({ type: 'groove', inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, ...clearOf(f) }) },
 ];
 export const SAND_TITLE = 'Sand and oil';
 export const FEET_TITLE = 'Add the feet';
@@ -481,7 +488,9 @@ function build(design: Design, names: Names): { parts: Stage[][]; steps: Stage[]
   if (last.kind === 'panel' && !last.error) {
     const finish = finishOf(design);
     // The template is for the groove: without a groove there is nothing to make one for.
-    const touches = FINISH_STEPS.filter((t) => finish[t.part].on && (t.part !== 'template' || finish.groove.on));
+    // In the design's order, the template just before its groove.
+    const inOrder = finish.order.flatMap((p) => (p === 'groove' ? ['template' as const, p] : [p])).map((p) => FINISH_STEPS.find((t) => t.part === p)!);
+    const touches = inOrder.filter((t) => finish[t.part].on && (t.part !== 'template' || finish.groove.on));
     for (const t of touches) finishing.push(perform(finishing[finishing.length - 1] ?? last, [rounded(t.action(finish), sizing.grid)], t.title, names));
     if (touches.length) finishing.push(perform(finishing[finishing.length - 1], [{ type: 'sand' }], SAND_TITLE, names));
     // Feet go on last of all, once the board is sanded and oiled, and with or without any other touch.
@@ -537,9 +546,9 @@ export function runSteps(design: Design, names: Names = (id) => id): Stage[] {
 /** Said where end-grain strips are milled: both their sizes are fixed in the pattern from here. */
 export const LAST_CHANCE_BLOCKS = 'Check both sizes before you go on: once the slices are stood on end, the width and thickness of these strips are the two sides of every block on the face of the board, and they cannot be changed.';
 /** Said where end-grain slices are cut: their width is the board's thickness. */
-export const LAST_CHANCE_SLICES = 'The width of these slices is the thickness of the board, so cut them all the same; from here it can only be flattened thinner.';
+export const LAST_CHANCE_SLICES = 'The width of these slices is the thickness of the board, so cut them all the same; from here it can only be made thinner.';
 /** Said where the strips of a board whose slices lie flat are milled: their thickness is the board's. */
-export const LAST_CHANCE_THICKNESS = 'The thickness of these strips is the thickness of the board, less what flattening takes off, so mill them all the same.';
+export const LAST_CHANCE_THICKNESS = 'The thickness of these strips is the thickness of the board, less what making it flat takes off, so mill them all the same.';
 
 /**
  * What stands between the wood and the board, in a sentence for the step that mills the wood of
@@ -554,7 +563,7 @@ function flatteningPlan(design: Design): string {
   const left = roundTo(layupOf(design).thickness, grid) - off.reduce((sum, v) => sum + v, 0);
   // When every flattening allows the same, say it once; otherwise each in turn.
   const each = off.every((v) => Math.abs(v - off[0]) < 1e-9) ? `${inches(off[0])}${off.length > 1 ? ' each time' : ''}` : off.map((v) => inches(v)).join(', then ');
-  return `It is flattened ${off.length === 1 ? 'once' : `${off.length} times`}, allowing for up to ${each} off the thickness, which leaves it ${inches(left)} thick.`;
+  return `It is made flat ${off.length === 1 ? 'once' : `${off.length} times`}, allowing for up to ${each} off the thickness, which leaves it ${inches(left)} thick.`;
 }
 
 /**
@@ -591,7 +600,7 @@ function sayLastChances(design: Design, parts: Stage[][]) {
 /**
  * Add a warning wherever a glue-up is used without being flattened first: cross cut straight
  * from the clamps, or left as the finished board. A glued panel is never flat, so the recipe
- * needs a Flatten step, and thickness to lose in it, before that point. Existing warnings and
+ * needs a Make flat step, and thickness to lose in it, before that point. Existing warnings and
  * errors are kept.
  */
 function warnUnflattened(design: Design, stages: Stage[]) {
@@ -605,13 +614,13 @@ function warnUnflattened(design: Design, stages: Stage[]) {
     else if (step.type === 'glue' || step.type === 'frame' || step.type === 'panel') flat = false;
     // The logs of a 3D board are cut into pieces as they are: there is no face to flatten on them.
     else if ((step.type === 'crosscut' || step.type === 'rip') && !flat && !stage.warning && !stage.block) {
-      stage.warning = 'This panel is cut straight from the glue-up. Add a Flatten step before it and mill the strips thicker to allow for it.';
+      stage.warning = 'This panel is cut straight from the glue-up. Add a Make flat step before it and mill the strips thicker to allow for it.';
     }
     if (step.type === 'crosscut' || step.type === 'rip') flat = false;
   });
   const last = stages[stages.length - 1];
   if (!flat && !last.error && !last.warning && last.kind === 'panel') {
-    last.warning = 'The finished board is never flattened. Add a Flatten step at the end and allow thickness for it.';
+    last.warning = 'The finished board is never made flat. Add a Make flat step at the end and allow thickness for it.';
   }
 }
 

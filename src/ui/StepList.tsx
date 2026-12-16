@@ -1,15 +1,18 @@
 import { Defaults } from '../model/defaults';
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { accentStrips, patternPeriod, withAccentStrips } from '../model/accent';
 import { dimensionsOf, layupOf, sizingOf, withLayup } from '../model/design';
 import { FEET_TITLE, FINISH_STEPS, SAND_TITLE, stepTitle } from '../model/pipeline';
-import { finishOf } from '../model/finish';
+import { JIG_RADII, finishOf, moved } from '../model/finish';
+import { roundTo } from '../model/fractions';
 import { grainOf } from '../model/grain';
 import { speciesById } from '../model/species';
 import { newId } from '../model/presets';
-import type { AccentStrip, Design, Finish, FinishPart, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
+import type { Units } from '../model/units';
+import type { AccentStrip, Design, EdgeProfile, EdgeTool, Finish, FinishPart, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
 import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
-import { useShow } from './show';
+import { UnitsContext, useShow } from './show';
+import { showStep, toolFor, type Job, type Tools, type Write } from '../model/tools';
 
 interface Props {
   design: Design;
@@ -23,6 +26,10 @@ interface Props {
    * instructions, as "8" or "8–9". Without it cards are numbered by their place in the list.
    */
   numberOf?: (card: number) => string;
+  /** The units a job's sizes are written in, from the shop's tools. Without it every field is in the board's own. */
+  write?: Write;
+  /** The shop's tools: a Make flat card names its thickness for the tool that does it. */
+  tools?: Tools;
 }
 
 /** The steps that can be added to a recipe, in the order the toolbar's Add step menu lists them, each with what it does. */
@@ -35,7 +42,7 @@ export const ADDABLE: { type: StepType; hint: string }[] = [
   { type: 'insert', hint: 'Add thin accent strips between slices' },
   { type: 'glue', hint: 'Glue the slices into a new panel' },
   { type: 'trim', hint: 'Square up the edges' },
-  { type: 'flatten', hint: 'Take a little off both faces' },
+  { type: 'flatten', hint: 'Take both faces down to a thickness' },
   { type: 'rotate', hint: 'Turn the panel 90° so the next cut is a rip' },
   { type: 'frame', hint: 'Glue a border round the panel, with a thin line inside it if you like' },
   { type: 'panel', hint: 'Set these slices aside and glue up a second panel, for a pattern one panel cannot make' },
@@ -48,8 +55,11 @@ export const ADDABLE: { type: StepType; hint: string }[] = [
  * settings, result size and any error, plus the buttons that add steps. Step 1, milling and gluing
  * the strips, is the LayupEditor card above this list.
  */
-export function StepList({ design, stages, species, selected, onSelect, onChange, numberOf = (card) => String(card + 1) }: Props) {
+export function StepList({ design, stages, species, selected, onSelect, onChange, numberOf = (card) => String(card + 1), write, tools }: Props) {
   const { len: inches, text } = useShow();
+  const board = useContext(UnitsContext);
+  /** A stage's warning or error, written the way its instruction is: for the tool that does the step. */
+  const say = (words: string, st: Stage) => (write ? showStep(words, st.job, write) : text(words));
   /** The blade's tilt for a rip: 0 is a square cut, and 30 rips the boards of a 3D board into diamond strips. */
   const tiltField = (step: Extract<Step, { type: 'rip' }>) => (
     <label className="field" title="How far the blade leans from upright. 0 is a square rip. 30° rips the boards of a 3D board into strips with a diamond cross-section; no other tilt makes diamonds that close into a hexagon.">
@@ -66,19 +76,36 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   /** Change some fields of one step. */
   const setStep = (id: string, patch: Partial<Step>) =>
     onChange({ ...design, steps: design.steps.map((s) => (s.id === id ? ({ ...s, ...patch } as Step) : s)) });
-  /** Swap step i with its neighbour d places away and keep it selected. */
-  const move = (i: number, d: number) => {
-    const j = i + d;
-    // The strips stay first: there is nothing to work on until they are made.
-    if (j < 1 || j >= design.steps.length) return;
-    const steps = [...design.steps];
-    [steps[i], steps[j]] = [steps[j], steps[i]];
-    onChange({ ...design, steps });
-    onSelect(j);
-  };
   // Which patterned strip has its panel open for editing, as "step id:strip number", or null.
   const [openPanel, setOpenPanel] = useState<string | null>(null);
   const finish = finishOf(design);
+  /** Which of the two jobs making this panel flat is: its stage says, by its grain. */
+  const flatJob = (st: Stage): Job => (st.job === 'flattenAcross' ? 'flattenAcross' : 'flatten');
+  // The finishing touches are routed, so their sizes are in the measurement of the tool that routs.
+  const routed = write ? write('rout') : board;
+  /** The choice of what an edge detail cuts, for the top or the bottom edge. */
+  const profileField = (name: string, value: EdgeProfile, onPick: (p: EdgeProfile) => void) => (
+    <label className="field"><span>Profile</span>
+      <select aria-label={name} value={value} onChange={(e) => onPick(e.target.value as EdgeProfile)}>
+        <option value="roundover">Round over</option>
+        <option value="chamfer">Chamfer</option>
+      </select>
+    </label>
+  );
+  /** The choice of what a chamfer is cut with, for the top or the bottom edge. */
+  const chamferTool = (name: string, value: EdgeTool, onPick: (by: EdgeTool | undefined) => void) => (
+    <label className="field" title="A chamfer bit at the router follows rounded corners. The table saw, its blade at 45° with a thin rip jig, cuts straight along the four sides."><span>Tool</span>
+      <select aria-label={name} value={value} onChange={(e) => onPick(e.target.value === 'saw' ? 'saw' : undefined)}>
+        <option value="router">Router and chamfer bit</option>
+        <option value="saw">Table saw and thin rip jig</option>
+      </select>
+    </label>
+  );
+  // A chamfer cut at the saw is written the way the saw is read.
+  const sawn = write ? write('rip') : board;
+  const sawUnder = finish.chamfer.profile !== 'roundover' && finish.chamfer.by === 'saw', sawOver = finish.roundover.profile === 'chamfer' && finish.roundover.by === 'saw';
+  // A corner radius jig is marked with its radius in whole millimetres: R15, R20.
+  const jigRadius = Math.round(finish.corners.radius * 25.4);
   /** Change part of the finishing options. */
   const setFinish = (patch: Partial<Finish>) => onChange({ ...design, finish: { ...finish, ...patch } });
   // The finishing steps, when the recipe ends in a panel, follow the last step: one for each
@@ -96,7 +123,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
    * moving back from there would take the later cuts off the board, as if the groove had been
    * lost by changing the chamfer.
    */
-  const touchCard = (part: FinishPart, fields: ReactNode) => {
+  const touchCard = (part: FinishPart, fields: ReactNode, units: Units = routed) => {
     const at = finishAt(part), st = at >= 0 ? stages[at] : undefined;
     const on = finish[part].on;
     const title = FINISH_STEPS.find((t) => t.part === part)!.title;
@@ -112,10 +139,17 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
             {!st && <strong>{title}</strong>}
           </label>
           {st && <strong>{title}</strong>}
+          {/* The finishing steps can change places, but for the template, which goes with its groove, and the corners, which come before the edges. */}
+          {part !== 'template' && (
+            <span className="icons" onClick={(e) => e.stopPropagation()}>
+              <button title="Do this earlier" disabled={!moved(finish.order, part, -1)} onClick={() => setFinish({ order: moved(finish.order, part, -1) ?? finish.order })}>↑</button>
+              <button title="Do this later" disabled={!moved(finish.order, part, 1)} onClick={() => setFinish({ order: moved(finish.order, part, 1) ?? finish.order })}>↓</button>
+            </span>
+          )}
         </header>
         {/* A click anywhere in the card selects it: on a label, on the space round the fields, or on a field, which takes the focus as well. Tabbing into a field selects it too. */}
-        {on && <div className="params" onFocus={() => st && onSelect(at)}>{fields}</div>}
-        {st?.warning && <p className="warning">{text(st.warning)}</p>}
+        {on && <div className="params" onFocus={() => st && onSelect(at)}><UnitsContext.Provider value={units}>{fields}</UnitsContext.Provider></div>}
+        {st?.warning && <p className="warning">{say(st.warning, st)}</p>}
       </div>
     );
   };
@@ -126,7 +160,9 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
         if (step.type === 'strips') return null;
         const st = stages[i];
         const before = stages[i - 1];
-        // Every step after the first can be moved or removed.
+        // Every step after the first can be removed. None can be moved: each works on what the one
+        // before it leaves, so the order of these steps is the board. A step goes where it is added.
+        // The finishing steps below are different, and can change places.
         const pinned = i < 1;
         return (
           <div key={step.id} className={`step${selected === i ? ' selected' : ''}${st.error ? ' broken' : ''}`} onClick={() => onSelect(i)}>
@@ -134,8 +170,6 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               <em>{numberOf(i)}</em>
               <strong>{stepTitle(step)}</strong>
               <span className="icons" onClick={(e) => e.stopPropagation()} style={pinned ? { display: 'none' } : undefined}>
-                <button title="Move earlier" disabled={i <= 1} onClick={() => move(i, -1)}>↑</button>
-                <button title="Move later" disabled={i === design.steps.length - 1} onClick={() => move(i, 1)}>↓</button>
                 <button
                   title="Remove step"
                   onClick={() => {
@@ -442,11 +476,32 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                   {!!step.give && <small className="hint">Cut {inches(step.width + step.give)} wide: the border takes up what rounding the squares does to the board's size.</small>}
                 </>
               )}
+              {/* The tool is set to a thickness, so that comes first: typing it shares what comes off between the
+                  two faces. The panel's grain says which job this is, and so which tool: the three sizes are in
+                  that tool's measurement, and the thickness is "Sand to" at a drum sander. */}
               {step.type === 'flatten' && (
-                <div className="row">
-                  <Len label="Off the top" value={step.top} onChange={(top) => setStep(step.id, { top })} />
-                  <Len label="Off the bottom" value={step.bottom} onChange={(bottom) => setStep(step.id, { bottom })} />
-                </div>
+                <UnitsContext.Provider value={write ? write(flatJob(st)) : board}>
+                  <div className="row">
+                    {before && (
+                      <Len
+                        label={tools && toolFor(tools, flatJob(st)) === 'drumSander' ? 'Sand to' : 'Plane to'}
+                        title="How thick this step leaves the panel. Typing it takes the same off the top and the bottom."
+                        value={st.error ? Math.max(0, before.size[1] - step.top - step.bottom) : st.size[1]}
+                        min={0.125}
+                        onChange={(to) => {
+                          // On the board's rounding steps, as the step is when it is done, so the three fields agree:
+                          // the whole of what comes off first, then half of it off the top and the rest off the bottom.
+                          const grid = dimensionsOf(design).rounding;
+                          const all = roundTo(Math.max(0, before.size[1] - to), grid);
+                          const top = roundTo(all / 2, grid);
+                          setStep(step.id, { top, bottom: all - top });
+                        }}
+                      />
+                    )}
+                    <Len label="Off the top" value={step.top} onChange={(top) => setStep(step.id, { top })} />
+                    <Len label="Off the bottom" value={step.bottom} onChange={(bottom) => setStep(step.id, { bottom })} />
+                  </div>
+                </UnitsContext.Provider>
               )}
             </div>
             <input
@@ -457,8 +512,8 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               value={step.note ?? ''}
               onChange={(e) => setStep(step.id, { note: e.target.value || undefined })}
             />
-            {st.error && <p className="error">{text(st.error)}</p>}
-            {st.warning && <p className="warning">{text(st.warning)}</p>}
+            {st.error && <p className="error">{say(st.error, st)}</p>}
+            {st.warning && <p className="warning">{say(st.warning, st)}</p>}
             {!st.error && (
               <p className="result">
                 {st.kind === 'slices' ? `${st.slices.length} slices · ` : ''}{sizeText(st)}{st.aside ? ` · ${st.aside.length} slices set aside` : ''}
@@ -468,22 +523,54 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
         );
       })}
       <h3 className="finishing">Finishing</h3>
-      {touchCard('corners', (
+      {(() => {
+        // One card for each finishing step, shown in the order they are done.
+        const cards: Record<FinishPart, ReactNode> = {
+        corners: touchCard('corners', (
         <div className="row">
-          <Len label="Corner radius" value={finish.corners.radius} min={0.0625} onChange={(radius) => setFinish({ corners: { ...finish.corners, radius } })} />
+          <label className="field" title="How the corners are rounded: at the router table with a corner radius jig, or marked, sawn and sanded by hand."><span>Tool</span>
+            <select
+              aria-label="Corner tool"
+              value={finish.corners.by ?? 'hand'}
+              onChange={(e) => {
+                if (e.target.value !== 'jig') return setFinish({ corners: { on: finish.corners.on, radius: finish.corners.radius } });
+                // Going over to a jig takes the jig nearest the radius there was.
+                const mm = JIG_RADII.reduce((best, r) => (Math.abs(r - jigRadius) < Math.abs(best - jigRadius) ? r : best));
+                return setFinish({ corners: { ...finish.corners, by: 'jig', radius: mm / 25.4 } });
+              }}
+            >
+              <option value="jig">Router table and corner radius jig</option>
+              <option value="hand">Saw and sand to a line</option>
+            </select>
+          </label>
+          {finish.corners.by === 'jig' ? (
+            <label className="field" title="The radius marked on the jig, in millimetres: 15 for a jig marked R15."><span>Jig radius R</span>
+              <input
+                className="int" type="number" aria-label="Jig radius" min={1} step={1} list="jig-radii" value={jigRadius}
+                onChange={(e) => Number(e.target.value) >= 1 && setFinish({ corners: { ...finish.corners, radius: Math.round(Number(e.target.value)) / 25.4 } })}
+              />
+              <datalist id="jig-radii">{JIG_RADII.map((r) => <option key={r} value={r} />)}</datalist>
+            </label>
+          ) : (
+            <Len label="Corner radius" value={finish.corners.radius} min={0.0625} onChange={(radius) => setFinish({ corners: { ...finish.corners, radius } })} />
+          )}
         </div>
-      ))}
-      {touchCard('chamfer', (
+      )),
+      chamfer: touchCard('chamfer', (
         <div className="row">
-          <Len label="Chamfer" value={finish.chamfer.size} min={0.0625} onChange={(size) => setFinish({ chamfer: { ...finish.chamfer, size } })} />
+          {profileField('Bottom edge profile', finish.chamfer.profile ?? 'chamfer', (profile) => setFinish({ chamfer: { ...finish.chamfer, profile } }))}
+          {finish.chamfer.profile !== 'roundover' && chamferTool('Bottom edge tool', finish.chamfer.by ?? 'router', (by) => setFinish({ chamfer: { ...finish.chamfer, by } }))}
+          <Len label={finish.chamfer.profile === 'roundover' ? 'Roundover (bit)' : 'Chamfer'} value={finish.chamfer.size} min={0.0625} onChange={(size) => setFinish({ chamfer: { ...finish.chamfer, size } })} />
         </div>
-      ))}
-      {touchCard('roundover', (
+      ), sawUnder ? sawn : routed),
+      roundover: touchCard('roundover', (
         <div className="row">
-          <Len label="Roundover (bit)" value={finish.roundover.radius} min={0.03125} onChange={(radius) => setFinish({ roundover: { ...finish.roundover, radius } })} />
+          {profileField('Top edge profile', finish.roundover.profile ?? 'roundover', (profile) => setFinish({ roundover: { ...finish.roundover, profile } }))}
+          {finish.roundover.profile === 'chamfer' && chamferTool('Top edge tool', finish.roundover.by ?? 'router', (by) => setFinish({ roundover: { ...finish.roundover, by } }))}
+          <Len label={finish.roundover.profile === 'chamfer' ? 'Chamfer' : 'Roundover (bit)'} value={finish.roundover.radius} min={0.03125} onChange={(radius) => setFinish({ roundover: { ...finish.roundover, radius } })} />
         </div>
-      ))}
-      {finish.groove.on && touchCard('template', (
+      ), sawOver ? sawn : routed),
+      template: finish.groove.on && touchCard('template', (
         <>
           <div className="row">
             <Len label="Strip width" value={finish.template.stripWidth} min={0.5} onChange={(stripWidth) => setFinish({ template: { ...finish.template, stripWidth } })} />
@@ -491,8 +578,8 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           </div>
           <small className="hint">A frame stuck to the top, inside the groove. The router rests on it and the bit's bearing runs round its outside edge.</small>
         </>
-      ))}
-      {touchCard('groove', (
+      )),
+      groove: touchCard('groove', (
         <>
           <label className="check" title="Moves each side of the groove to the nearest place that sits evenly on the pattern: centred in a row of blocks or on an accent line.">
             <input type="checkbox" checked={finish.groove.align} onChange={(e) => setFinish({ groove: { ...finish.groove, align: e.target.checked } })} />
@@ -510,7 +597,10 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
             />
           </div>
         </>
-      ))}
+      )),
+        };
+        return finish.order.flatMap((p) => (p === 'groove' ? [cards.template, cards.groove] : [cards[p]]));
+      })()}
       {finishAt('sand') >= 0 && (
         <div className={`step touch${selected === finishAt('sand') ? ' selected' : ''}`} onClick={() => onSelect(finishAt('sand'))}>
           <header><em>{numberOf(finishAt('sand'))}</em><strong>{SAND_TITLE}</strong></header>
@@ -540,7 +630,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                 <small className="hint">One under each corner, screwed on after the board is oiled.</small>
               </div>
             )}
-            {st?.warning && <p className="warning">{text(st.warning)}</p>}
+            {st?.warning && <p className="warning">{say(st.warning, st)}</p>}
           </div>
         );
       })()}

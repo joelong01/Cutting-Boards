@@ -11,10 +11,23 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.14.0**; `package.json` on the working branch says 0.14.1, the version
-  its merge will release (a `fix:` change is a patch; the workflow works the number out
+- `main` is at **0.14.1**; `package.json` on the working branch says 0.15.0, the version
+  its merge will release (a `model:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 658 tests (`npm test`) and 64 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 670 tests (`npm test`) and 69 checks of the real window (`npm run smoke`) pass.
+- The Tools dialog (epic #25, first part): the shop's tools and how each is read, kept on the machine
+  and not in a design (`src/model/tools.ts`, `loadTools` in `storage.ts`). Each stage carries its
+  job (`Stage.job`, set in `act`), and the instructions write each size for that job's tool
+  (`showStep`, `showMilled`). The Make flat card and the finishing cards are typed in their tool's units.
+  Not yet: kerf by saw, the other fields typed in a tool's units, tools named in steps.
+- The flatten step is called Make flat (its type is still `flatten`, as saved designs say); it is
+  one of two jobs by the panel's grain (`flatten`, or `flattenAcross` for end grain and mixed grain,
+  `mixedGrain` in `actions.ts`), and its card leads with "Plane to" or "Sand to". A chamfer can be
+  cut at the table saw (`by: 'saw'`, the rip job), and sanding names its grits (`GRITS`). The
+  finishing steps are done in `finish.order` (`orderOf`, `moved` in `finish.ts`): corners before edges. The steps before finishing can no longer
+  be moved, only added and removed: their order is the board. The finishing steps are Corner detail, Bottom edge detail and Top edge
+  detail: an edge is a roundover or a chamfer (`profile`), and the corners take a corner radius
+  jig by its R mark (`corners.by`, `jigMark` in `src/model/finish.ts`).
 - A design is saved and shared as a `.board` file (`BOARD_FILE` in `src/model/storage.ts`, `SUFFIX` in
   `electron/main.cts`); `.board.json`, its ending before 0.14, is still listed and opened, and saving replaces it.
 - A chess board (a design with `Design.counts`) always has square squares and is as many squares
