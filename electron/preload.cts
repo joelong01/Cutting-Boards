@@ -8,5 +8,10 @@ contextBridge.exposeInMainWorld('boards', {
   write: (file: string, text: string) => ipcRenderer.invoke('designs:write', file, text),
   remove: (file: string) => ipcRenderer.invoke('designs:delete', file),
   reveal: () => ipcRenderer.invoke('designs:reveal'),
+  pickSave: (defaultName: string) => ipcRenderer.invoke('designs:pickSave', defaultName),
+  pickOpen: () => ipcRenderer.invoke('designs:pickOpen'),
+  pathOf: (file: string) => ipcRenderer.invoke('designs:pathOf', file),
+  writeAt: (full: string, text: string) => ipcRenderer.invoke('designs:writeAt', full, text),
+  boxes: (next?: string) => ipcRenderer.invoke('designs:boxes', next),
   savePdf: (defaultName: string) => ipcRenderer.invoke('pdf:save', defaultName),
 });

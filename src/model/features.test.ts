@@ -14,7 +14,7 @@ import { describeSelector, expandStrips, matches, run as runStages, stepNeeds } 
 import { run } from './test-helpers';
 import { CHESS_SQUARES, PRESETS, basketWeave, chessBoard, doubleBorder, doubleBorderCount, insertStep, newStep } from './presets';
 import { allSpecies, speciesById } from './species';
-import { fileFor, fileSafe, savesOver, validateDesign } from './storage';
+import { fileFor, fileSafe, nameOfFile, offeredName, savesOver, validateDesign } from './storage';
 import type { Design, Piece, Stage, Step, StepType } from './types';
 
 /** Total wood volume in a stage. */
@@ -497,6 +497,20 @@ describe('design files', () => {
     expect(fileSafe('Hard maple and black walnut grid')).toBe('Hard-maple-and-black-walnut-grid');
     expect(fileSafe('  ../Pat\'s: board?  ')).toBe('..-Pat-s-board');
     expect(fileSafe('???')).toBe('board');
+  });
+
+  it('the system Save box is offered the design\'s name as a file name, and a design takes the name of the file it is saved in', () => {
+    // Spaces stay: only what no file name may hold is taken out.
+    expect(offeredName({ name: 'Hard maple brick' })).toBe('Hard maple brick');
+    expect(offeredName({ name: ' Pat\'s: board? <2> ' })).toBe('Pat\'s board 2');
+    expect(offeredName({ name: 'a/b\\c' })).toBe('a b c');
+    expect(offeredName({ name: '...' })).toBe('board');
+    // The folder and the ending go, whichever slashes and whichever ending.
+    expect(nameOfFile('C:\\Boards\\Walnut and maple.board')).toBe('Walnut and maple');
+    expect(nameOfFile('/home/pat/boards/Chess.BOARD')).toBe('Chess');
+    expect(nameOfFile('Old one.board.json')).toBe('Old one');
+    expect(nameOfFile('v1.2 brick.board')).toBe('v1.2 brick');
+    expect(nameOfFile('.board')).toBe('board');
   });
 
   it('a design is saved and shared as a .board file, and saving replaces one kept under the old .board.json ending', () => {

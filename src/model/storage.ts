@@ -12,6 +12,16 @@ interface BoardsApi {
   write(file: string, text: string): Promise<string>;
   remove(file: string): Promise<void>;
   reveal(): Promise<string>;
+  /** Ask where to save a design with the system's Save box. Resolves to the path chosen, or null if cancelled. */
+  pickSave(defaultName: string): Promise<string | null>;
+  /** Ask which design to open with the system's Open box. Resolves to its path and text, or null if cancelled. */
+  pickOpen(): Promise<{ path: string; text: string } | null>;
+  /** The full path of a design in the designs folder. */
+  pathOf(file: string): Promise<string>;
+  /** Write a design to a path that an Open or Save box, or `pathOf`, gave. */
+  writeAt(path: string, text: string): Promise<string>;
+  /** For the automated checks: the boxes asked for so far, and the file name the next Save box is answered with. */
+  boxes(next?: string): Promise<{ kind: 'save' | 'open'; defaultPath: string; extensions: string[] }[]>;
   /** Ask where to save the print sheet as a PDF and write it there. Resolves to the path, or null if cancelled. */
   savePdf(defaultName: string): Promise<string | null>;
 }
@@ -120,8 +130,18 @@ export const savesOver = (key: string, design: Design) => {
   const mine = fileFor(design).toLowerCase(), theirs = key.toLowerCase();
   return theirs === mine || theirs === `${mine}.json`;
 };
+/**
+ * The name the system's Save box offers for a design: its own name, spaces and all, less the
+ * characters no file name may hold. The box adds the ending.
+ */
+export const offeredName = (design: Pick<Design, 'name'>) => design.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '') || 'board';
+/** The name a design takes from the file it is saved in: the file's name without its folder and its ending. */
+export const nameOfFile = (path: string) => {
+  const file = path.split(/[\\/]/).pop() ?? '';
+  return file.replace(/\.board(\.json)?$/i, '').trim() || 'board';
+};
 /** A design as indented JSON with a final newline, so saved files diff cleanly in git. */
-const serialize = (design: Design) => JSON.stringify(design, null, 2) + '\n';
+export const serialize = (design: Design) => JSON.stringify(design, null, 2) + '\n';
 
 export interface LibraryEntry {
   /** File name on the desktop, design name in the browser. */

@@ -206,11 +206,17 @@ const checks = [
       && r.buttons.every((b) => b.icon >= 20 && b.above);
     if (!ok) throw new Error(JSON.stringify(r));
   }],
-  ['Save as asks for a name, puts it in the title bar and saves the design under it', async () => {
-    const r = await probe('preset=brick', later(
-      `[...document.querySelectorAll('.top .rb')].find((b) => b.textContent === 'Save as').click(); await new Promise((r) => setTimeout(r, 150)); const box = document.querySelector('.save-as input'); const offered = box.value; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, 'Smoke test board'); box.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 100)); document.querySelector('.save-as .primary').click()`,
-      `(async () => { [...document.querySelectorAll('.top .rb')].find((b) => b.textContent === 'Open').click(); await new Promise((r) => setTimeout(r, 200)); return { offered, title: document.title, open: !!document.querySelector('.save-as'), saved: [...document.querySelectorAll('.dropdown .saved strong')].map((e) => e.textContent) }; })()`, 600));
-    if (r.offered !== 'Hard maple brick' || r.title !== 'Smoke test board - Cutting Boards' || r.open || !r.saved.includes('Smoke test board')) throw new Error(JSON.stringify(r));
+  ['Save as and Open use the system\'s own boxes: Save as asks for a .board file in the designs folder under the design\'s name, the design takes the name of the file chosen, Save then writes that file without asking, and Open a file brings it back', async () => {
+    // A test run shows no box: it notes what was asked for, saves under the name given here, and opens the newest design.
+    const r = await probe('preset=brick', `(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const rb = (t) => [...document.querySelectorAll('.top .rb')].find((b) => b.textContent === t); await window.boards.boxes('Smoke test board.board'); rb('Save as').click(); await wait(500); const out = { modal: !!document.querySelector('.save-as'), title: document.title, toast: document.querySelector('.overlay.toast')?.textContent ?? '' }; rb('Open').click(); await wait(250); out.saved = [...document.querySelectorAll('.dropdown .saved strong')].map((e) => e.textContent); out.menu = [...document.querySelectorAll('.dropdown > button strong')].map((e) => e.textContent); rb('Open').click(); rb('Save').click(); await wait(400); out.afterSave = (await window.boards.boxes()).length; rb('New').click(); await wait(200); [...document.querySelectorAll('.dropdown button')].find((b) => b.querySelector('strong')?.textContent === 'Custom').click(); await wait(400); out.other = document.title; rb('Open').click(); await wait(200); [...document.querySelectorAll('.dropdown > button')].find((b) => b.textContent === 'Open a file…').click(); await wait(500); out.reopened = document.title; out.asked = await window.boards.boxes(); out.files = (await window.boards.list()).map((e) => e.file); return out; })()`);
+    const [save, open] = r.asked;
+    const ok = !r.modal && r.title === 'Smoke test board - Cutting Boards' && /^Saved to .*Smoke test board\.board$/.test(r.toast) && r.saved.includes('Smoke test board') && r.menu.includes('Open a file…')
+      // Save went back to the same file with no second box.
+      && r.afterSave === 1 && r.asked.length === 2
+      && save.kind === 'save' && /[\\/]designs[\\/]Hard maple brick\.board$/.test(save.defaultPath) && save.extensions.join() === 'board'
+      && open.kind === 'open' && /designs$/.test(open.defaultPath) && open.extensions.join() === 'board,json'
+      && r.other !== r.title && r.reopened === r.title && r.files.join() === 'Smoke test board.board';
+    if (!ok) throw new Error(JSON.stringify(r));
   }],
   ['the basket weave lists its second panel as ordinary steps, with the strips editable and a border step', async () => {
     const r = await probe('preset=basket-weave', later(
@@ -526,7 +532,7 @@ const checks = [
     if (r.accept !== '') throw new Error(JSON.stringify(r));
     const open = await probe('preset=brick', later(`[...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Open')).click()`,
       `[...document.querySelectorAll('.dropdown strong')].map((e) => e.textContent)`));
-    if (!open.includes('Open a shared board (.board file)…')) throw new Error(JSON.stringify(open));
+    if (!open.includes('Open a file…')) throw new Error(JSON.stringify(open));
   }],
   ['the illustrated sheet puts each step picture beside its instruction', async () => {
     const r = await probe('preset=brick&preview&pictures', `({ steps: [...document.querySelectorAll('.print-steps figure')].map((f) => ({ picture: !!f.querySelector('img')?.src.startsWith('data:image/png'), text: f.querySelector('figcaption').innerText })), plainList: !!document.querySelector('.print-sheet .cutlist ol') })`, ALL_PICTURES);
