@@ -307,15 +307,20 @@ describe('primitive actions', () => {
   it('the finishing steps are done in the order the design gives, the template with its groove and the corners before the edges; a groove cut first is put where the edge to come leaves it room', () => {
     // An order is made whole: each step once, the missing after the rest, the corners ahead of both edges.
     expect(orderOf(undefined)).toEqual(TOUCH_ORDER);
-    expect(orderOf(['groove'])).toEqual(['groove', 'corners', 'chamfer', 'roundover']);
-    expect(orderOf(['roundover', 'groove', 'corners', 'chamfer', 'groove', 'feet'])).toEqual(['corners', 'roundover', 'groove', 'chamfer']);
+    // An order saved before there were inlays has none: the inlay goes first in it.
+    expect(orderOf(['groove'])).toEqual(['inlay', 'groove', 'corners', 'chamfer', 'roundover']);
+    expect(orderOf(['groove', 'inlay'])).toEqual(['groove', 'inlay', 'corners', 'chamfer', 'roundover']);
+    expect(orderOf(['roundover', 'groove', 'corners', 'chamfer', 'groove', 'feet'])).toEqual(['inlay', 'corners', 'roundover', 'groove', 'chamfer']);
     // A step moves one place, unless that would put the corners after an edge.
-    expect(moved(TOUCH_ORDER, 'groove', -1)).toEqual(['corners', 'chamfer', 'groove', 'roundover']);
-    expect(moved(TOUCH_ORDER, 'chamfer', 1)).toEqual(['corners', 'roundover', 'chamfer', 'groove']);
+    expect(moved(TOUCH_ORDER, 'groove', -1)).toEqual(['inlay', 'corners', 'chamfer', 'groove', 'roundover']);
+    expect(moved(TOUCH_ORDER, 'chamfer', 1)).toEqual(['inlay', 'corners', 'roundover', 'chamfer', 'groove']);
+    // The inlay moves among the rest like any of them.
+    expect(moved(TOUCH_ORDER, 'inlay', 1)).toEqual(['corners', 'inlay', 'chamfer', 'roundover', 'groove']);
+    expect(moved(TOUCH_ORDER, 'inlay', -1)).toBeNull();
     expect(moved(TOUCH_ORDER, 'corners', 1)).toBeNull();
     expect(moved(TOUCH_ORDER, 'chamfer', -1)).toBeNull();
     expect(moved(TOUCH_ORDER, 'groove', 1)).toBeNull();
-    expect(moved(['groove', 'corners', 'chamfer', 'roundover'], 'corners', -1)).toEqual(['corners', 'groove', 'chamfer', 'roundover']);
+    expect(moved(['inlay', 'groove', 'corners', 'chamfer', 'roundover'], 'corners', -1)).toEqual(['inlay', 'corners', 'groove', 'chamfer', 'roundover']);
 
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const first = design.steps.length;

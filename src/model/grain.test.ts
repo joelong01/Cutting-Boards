@@ -78,6 +78,21 @@ describe('the same pattern in the other grain', () => {
     expect(back.steps.map((s) => s.type)).toEqual(grid.steps.map((s) => s.type));
   });
 
+  it('stripes turned to end grain and back are stripes again: no cross cut is left to saw the panel into squares', () => {
+    const stripes = fitThickness(fitToTarget({ ...PRESETS.find((p) => p.key === 'edge-grain-stripes')!.make(), target: { length: 18, width: 12, thickness: 1.5 }, autoFit: true }));
+    const end = withGrain(stripes, 'end')!;
+    expect(end.steps.map((s) => s.type)).toContain('crosscut');
+    const back = withGrain(end, 'edge')!;
+    expect(back.steps.map((s) => s.type)).toEqual(stripes.steps.map((s) => s.type));
+    const board = run(back).at(-1)!;
+    expect(board.size[1]).toBeCloseTo(1.5, 6);
+    expect(board.size[0]).toBeCloseTo(18, 6);
+    // One piece for each strip, the whole length of the board: nothing sawn across.
+    expect(board.slices[0].pieces).toHaveLength(run(stripes).at(-1)!.slices[0].pieces.length);
+    // A board whose slices are worked on before they are glued (flipped, slid, lined) keeps its cut.
+    expect(withGrain(PRESETS.find((p) => p.key === 'brick')!.make(), 'edge')!.steps.map((s) => s.type)).toContain('crosscut');
+  });
+
   it('the grain switch turns an open board round and keeps it at its target size and thickness', () => {
     // The board on the phone: the purpleheart grid held at 18 × 12 × 1 1/2.
     const grid = fitThickness(fitToTarget({ ...PRESETS.find((p) => p.key === 'maple-purpleheart')!.make(), target: { length: 18, width: 12, thickness: 1.5 }, autoFit: true }));

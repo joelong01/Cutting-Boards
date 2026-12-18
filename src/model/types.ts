@@ -59,6 +59,16 @@ export interface StockLine {
   wood?: number;
 }
 
+/**
+ * The line the centre of the bit follows to cut a juice groove: a rectangle from (x0, z0) to
+ * (x1, z1) on the face of the board, its corners turned at radius `rc` (0 is square), cut with a
+ * round-bottomed bit `width` across to `depth`. The face is the top unless `bottom` is set.
+ */
+export interface GroovePath { x0: number; x1: number; z0: number; z1: number; rc: number; width: number; depth: number; bottom?: boolean }
+
+/** The face of the board a juice groove is cut in. Absent is the top; the bottom makes a board with a plain face to turn up, or keeps the groove clear of an inlay. */
+export type GrooveSide = 'top' | 'bottom';
+
 export interface Stage {
   /**
    * A panel is one glued-up slab (a single slice). Slices are loose pieces in order along X, as a
@@ -77,6 +87,8 @@ export interface Stage {
    * Absent on a step that sets no size at a tool: gluing, turning, sliding, sanding.
    */
   job?: import('./tools').StepJob;
+  /** From the stage that cuts a juice groove on: the line the centre of the bit follows. The Origin's steps are written from it, and the view leaves an inlay off where a groove in the top has cut it away. */
+  groovePath?: GroovePath;
   error?: string;
   warning?: string;
   /** Z range fully covered by every slice at the last glue-up; drives auto trim. */
@@ -129,8 +141,20 @@ export interface Stage {
    * several operations has a stage for each, all with its number. Finishing stages have none.
    */
   step?: number;
-  /** Set on the stage of a finishing step: which touch it is. */
-  finish?: FinishPart | 'sand' | 'feet';
+  /** Set on the stage of a finishing step: which touch it is. An inlay is several stages, all marked 'inlay'. */
+  finish?: FinishPart | 'inlay' | 'sand' | 'feet';
+  /**
+   * What is done at this stage one action at a time, in order, where the step is one a person
+   * may never have done: the instructions number them under the summary.
+   */
+  actions?: string[];
+  /**
+   * The inlay on the top of the board from the stage its pockets are cut: each outline as path
+   * data in inches on the top face (x from end A, y from edge A), and the wood that fills it.
+   * Until `filled` they are empty pockets. The pieces of the board are not cut for it: the view
+   * draws these on the top face.
+   */
+  inlay?: { shapes: { d: string; wood: string }[]; filled: boolean };
   /**
    * Carried by the stages of a 3D board from its strips until its pieces are glued into the
    * block: the three woods, the thickness of the boards the strips were ripped from, and how many
@@ -164,7 +188,7 @@ export interface Stage {
  */
 export type EdgeTool = 'router' | 'saw';
 /** A finishing step whose place among the others can be changed. */
-export type FinishTouch = 'corners' | 'chamfer' | 'roundover' | 'groove';
+export type FinishTouch = 'inlay' | 'corners' | 'chamfer' | 'roundover' | 'groove';
 /** The shape an edge detail cuts. */
 export type EdgeProfile = 'roundover' | 'chamfer';
 /** How the corners are rounded: at the router table with a corner radius jig, or by hand to a marked line. */
@@ -362,12 +386,12 @@ export interface Finish {
    * the groove rounded to the bit's own radius and the inside sharp. With `align` on, `inset` is
    * only where to aim: each side of the groove moves to the nearest place that sits evenly on the
    * pattern, centred in a row of blocks or on an accent line. `clear` is not the person's: it is the
-   * size of the top edge detail the groove must stay clear of, given to a groove cut before that
+   * size of the edge detail on the groove's own face (the top's, or the bottom's for a groove with `side` bottom) that the groove must stay clear of, given to a groove cut before that
    * edge is, so that it is put where it will still fit once the edge is cut.
    */
-  groove: { on: boolean; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number };
+  groove: { on: boolean; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number; side?: GrooveSide };
   /**
-   * The order the finishing steps are done in. Absent is corners, bottom edge, top edge, groove.
+   * The order the finishing steps are done in. Absent is inlay, corners, bottom edge, top edge, groove.
    * The groove's template goes with the groove. The corners always come before the edge details,
    * which follow them round (`orderOf` in finish.ts).
    */
@@ -403,6 +427,62 @@ export interface Finish {
    * saved before there were feet, which is the same as off.
    */
   feet?: { on: boolean; diameter: number; height: number; inset: number };
+  /** See `Inlay`. */
+  inlay?: Inlay;
+}
+
+/** One outline of an inlay: see `InlayArt`. */
+export interface InlayShape {
+  /** Its name in the drawing it came from, unique within that drawing. */
+  id: string;
+  /** The outline as path data (M, L, C and Z, absolute), in inches from the top left corner of its drawing, y down. */
+  d: string;
+  /** The wood it is cut from. */
+  wood: string;
+  /** What the drawing said it is part of (a border, a word), when it said: shapes can be picked together by it. */
+  role?: string;
+}
+
+/**
+ * One drawing brought in to be inlaid: its outlines, copied into the design so the design stands
+ * on its own, and where the whole drawing sits. It is placed, sized and turned as one thing.
+ */
+export interface InlayArt {
+  id: string;
+  /** What it is called in the list: the file it came from. */
+  name: string;
+  /** The size of the box round its outlines as drawn, before `scale`. */
+  width: number;
+  height: number;
+  /** Where the middle of that box is on the top of the board, from the board's middle: `x` toward end B, `y` toward edge B. */
+  x: number;
+  y: number;
+  /** How much bigger than drawn it is cut: 1 is the size the file says. */
+  scale: number;
+  /** Quarter turns clockwise seen from above, 0 to 3. Absent is none. */
+  turn?: number;
+  shapes: InlayShape[];
+}
+
+/**
+ * Inlays cut with a Shaper Origin: pockets routed `depth` deep in the top of the board and a
+ * piece of another wood glued into each, cut from wood `stock` thick. What the wood is thicker
+ * than the pocket is deep stands above the board until it is made flush. A finishing step like
+ * the others, with its place in their order (`Finish.order`): first unless moved, while the
+ * board's edges are still square to set the Origin's grid from. Absent in designs saved before
+ * there were inlays, which is the same as off.
+ */
+export interface Inlay {
+  on: boolean;
+  depth: number;
+  stock: number;
+  art: InlayArt[];
+  /**
+   * Whether every outline is fitted to the Origin's small bit before it is cut (see `fitToBit`):
+   * corners rounded to the bit's radius, and anything thinner than the bit left out. Absent is
+   * yes; `false` keeps the outlines as drawn, for corners to be squared by hand.
+   */
+  round?: boolean;
 }
 
 export interface Allowance {

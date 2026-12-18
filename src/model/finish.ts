@@ -1,19 +1,21 @@
 import { bbox, box, clip, dot, faceNormal, normalize, volume, type Box3 } from './geometry';
 import { inches } from './fractions';
+import { inlayOf, NO_INLAY } from './inlay';
 import { TEMPLATE_WOOD } from './species';
-import type { Design, EdgeProfile, Finish, FinishPart, FinishTouch, Piece, Plane, Vec3 } from './types';
+import type { Design, EdgeProfile, Finish, FinishPart, FinishTouch, GroovePath, Piece, Plane, Vec3 } from './types';
 
 /** The order the finishing steps are done in unless a design says another. */
-export const TOUCH_ORDER: FinishTouch[] = ['corners', 'chamfer', 'roundover', 'groove'];
+export const TOUCH_ORDER: FinishTouch[] = ['inlay', 'corners', 'chamfer', 'roundover', 'groove'];
 
 /**
  * An order of the finishing steps made whole: each step once, any that is missing put after the
  * rest in the usual order, and the corners before both edge details. An edge detail follows the
- * corners round, so one cut before them would leave the corners without it.
+ * corners round, so one cut before them would leave the corners without it. An order saved
+ * before there were inlays has none: the inlay goes first in it, where it is usually done.
  */
 export function orderOf(raw: unknown): FinishTouch[] {
   const given = Array.isArray(raw) ? raw.filter((p): p is FinishTouch => TOUCH_ORDER.includes(p as FinishTouch)) : [];
-  const order = [...new Set([...given, ...TOUCH_ORDER])];
+  const order = [...new Set([...(given.includes('inlay') ? [] : ['inlay' as const]), ...given, ...TOUCH_ORDER])];
   const edge = Math.min(order.indexOf('chamfer'), order.indexOf('roundover'));
   const corners = order.indexOf('corners');
   if (corners > edge) {
@@ -42,6 +44,7 @@ export const DEFAULT_FINISH: Required<Finish> = {
   template: { on: false, stripWidth: 2, thickness: 0.5 },
   // Off unless asked for. The sizes are those of the common brass-and-rubber screw-on feet.
   feet: { on: false, diameter: 0.82, height: 0.35, inset: 1 },
+  inlay: NO_INLAY,
   order: TOUCH_ORDER,
 };
 
@@ -52,6 +55,7 @@ export const NO_FINISH: Finish = {
   roundover: { ...DEFAULT_FINISH.roundover, on: false },
   template: { ...DEFAULT_FINISH.template, on: false },
   feet: { ...DEFAULT_FINISH.feet, on: false },
+  inlay: NO_INLAY,
 };
 
 /** The finishing options of a design, with the defaults filled in for designs that predate them. */
@@ -63,6 +67,7 @@ export function finishOf(design: Pick<Design, 'finish'>): Required<Finish> {
     chamfer: { ...DEFAULT_FINISH.chamfer, ...design.finish?.chamfer },
     corners: { ...DEFAULT_FINISH.corners, ...design.finish?.corners },
     roundover: { ...DEFAULT_FINISH.roundover, ...design.finish?.roundover },
+    inlay: inlayOf(design.finish?.inlay),
     order: orderOf(design.finish?.order),
   };
 }
@@ -300,6 +305,8 @@ export interface Finished {
   skipped: Partial<Record<FinishPart, string>>;
   /** The pieces of the groove's template, lying on top of the board, when one is asked for and fits. They are not part of the board. */
   template?: Piece[];
+  /** The line the centre of the bit follows, when a groove is cut. */
+  groovePath?: GroovePath;
 }
 
 /** The finishing touches, in the order they are checked against each other. The order they are done in at the bench is the design's (`orderOf`). */
@@ -425,6 +432,7 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
   part = 'groove';
   const tpl = finish.template?.on ? finish.template : undefined;
   let template: Piece[] | undefined;
+  let groovePath: GroovePath | undefined;
   /** Leave the groove off, and with it the template that guides it. */
   const refuse = (why: string) => {
     if (finish.groove.on) skipped.groove = why;
@@ -432,8 +440,10 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
   };
   if (finish.groove.on || tpl) {
     const { inset, width, depth } = finish.groove;
-    // The top edge detail the groove stays clear of: the one cut already, or the one still to come.
-    const edge = Math.max(ro, finish.groove.clear ?? 0);
+    // The groove is worked out as if in the top, and turned over at the end when it goes in the bottom.
+    const bottom = finish.groove.side === 'bottom';
+    // The edge detail of its face that the groove stays clear of: the one cut already, or the one still to come.
+    const edge = Math.max(bottom ? c : ro, finish.groove.clear ?? 0);
     const a = width / 2;
     // The path of the centre of the bit: a rectangle, its corners turned at radius rc. Each side
     // starts `inset` in from its edge and, when aligning, moves to sit evenly on the pattern.
@@ -469,7 +479,7 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
       refuse(room < 2
         ? `A juice groove ${inches(inset)} in from the edge leaves no room on a board ${inches(Math.min(X, Z))} wide.`
         : wall < edge
-          ? `A juice groove ${inches(wall)} from the edge would cut into the ${inches(edge)} ${over === 'chamfer' ? 'chamfered' : 'rounded'} edge.`
+          ? `A juice groove ${inches(wall)} from the edge would cut into the ${inches(edge)} ${(bottom ? under : over) === 'chamfer' ? 'chamfered' : 'rounded'} edge.`
           : `A juice groove ${inches(depth)} deep does not fit: it must be no deeper than it is wide and leave 1/4″ of board under it.`);
     } else if (rc > Math.min(x1 - x0, z1 - z0) / 2) {
       refuse(`A juice groove with ${inches(rc)} corners does not fit: the corners would meet.`);
@@ -486,6 +496,14 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
       for (const [cx, cz, start] of turns) {
         for (const region of grooveCorner(cx, cz, start, rc, T, width, depth)) {
           regions.push({ region, min: [cx - reach, T - depth, cz - reach], max: [cx + reach, T, cz + reach] });
+        }
+      }
+      if (bottom) {
+        // Turned over: every height h becomes T - h, so each plane's upward part changes sign.
+        for (const g of regions) {
+          g.region = g.region.map(({ n, d }) => ({ n: [n[0], -n[1], n[2]] as Vec3, d: d - n[1] * T }));
+          g.min = [g.min[0], 0, g.min[2]];
+          g.max = [g.max[0], depth, g.max[2]];
         }
       }
       for (const { region, min, max } of finish.groove.on ? regions : []) {
@@ -509,9 +527,9 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
         else {
           // Strips too wide to leave a hole in the middle make one solid board.
           const solid = Math.min(L, W) <= 2 * w + 1e-9;
-          /** One piece of the template, lying on the top of the board. */
+          /** One piece of the template, lying on the face of the board the groove is cut in. */
           const strip = (lo: [number, number], hi: [number, number], grain: Vec3, n: number) =>
-            box([lo[0], T, lo[1]], [hi[0], T + th, hi[1]], TEMPLATE_WOOD, grain, 0.3 + n / 8);
+            box([lo[0], bottom ? -th : T, lo[1]], [hi[0], bottom ? 0 : T + th, hi[1]], TEMPLATE_WOOD, grain, 0.3 + n / 8);
           template = solid
             ? [strip([ix0, iz0], [ix1, iz1], [1, 0, 0], 0)]
             : [
@@ -525,12 +543,13 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
             + (solid
               ? `a board ${inches(L)} × ${inches(W)} and ${inches(th)} thick, ${corners}. `
               : `a frame ${inches(L)} × ${inches(W)} of strips ${inches(w)} wide and ${inches(th)} thick, two ${inches(L)} long and two ${inches(W - 2 * w)} long between them, ${corners}. `)
-            + `Stick it to the top of the board with double-sided tape, its outside edge ${pair([ix0, X - ix1])} in from the two ends and ${pair([iz0, Z - iz1])} in from the two long sides. `
+            + `${bottom ? 'With the board bottom face up, stick it to the bottom face' : 'Stick it to the top of the board'} with double-sided tape, its outside edge ${pair([ix0, X - ix1])} in from the two ends and ${pair([iz0, Z - iz1])} in from the two long sides. `
             + `The bit's bearing runs along that outside edge, which is the inner edge of the groove. `
             + `This is for a bit whose bearing is the same diameter as its cutter, ${inches(width)}: check yours.`;
         }
       }
-      if (finish.groove.on) say(`Rout a juice groove in the top with a ${inches(width)} round-bottomed bit, ${inches(depth)} deep, `
+      if (finish.groove.on) groovePath = { x0, x1, z0, z1, rc, width, depth, ...(bottom ? { bottom } : {}) };
+      if (finish.groove.on) say(`${bottom ? 'With the board bottom face up, rout a juice groove in the bottom face' : 'Rout a juice groove in the top'} with a ${inches(width)} round-bottomed bit, ${inches(depth)} deep, `
         + (even
           ? `its outer edge ${inches(walls.ends[0])} in from the edge of the board all round. `
           : `its outer edge ${pair(walls.ends)} in from the two ends and ${pair(walls.sides)} in from the two long sides. `)
@@ -546,5 +565,5 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
     }
   }
 
-  return { pieces, done, skipped, template };
+  return { pieces, done, skipped, template, groovePath };
 }

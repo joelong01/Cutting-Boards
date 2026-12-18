@@ -200,6 +200,44 @@ function registerIpc() {
     await fs.mkdir(designsDir(), { recursive: true });
     return shell.openPath(designsDir());
   });
+  // Several files saved from one Save box: the name chosen starts each of them, and `suffix` says what each is (" - pockets.svg").
+  ipcMain.handle('files:saveSet', async (e, defaultName: string, files: { suffix: string; text: string }[]) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || !Array.isArray(files)) return null;
+    await fs.mkdir(designsDir(), { recursive: true });
+    const defaultPath = path.join(designsDir(), `${path.basename(String(defaultName))}.svg`);
+    let file: string | undefined;
+    if (TEST_RUN) {
+      // A test run shows no box: it takes the name the box would have offered.
+      boxes.asked.push({ kind: 'save', defaultPath, extensions: ['svg'] });
+      file = defaultPath;
+    } else {
+      const pick = await dialog.showSaveDialog(win, { title: 'Save the Shaper Origin files as', defaultPath, filters: [{ name: 'SVG', extensions: ['svg'] }] });
+      file = pick.canceled ? undefined : pick.filePath;
+    }
+    if (!file) return null;
+    const dir = path.dirname(file), base = path.basename(file).replace(/\.svg$/i, '');
+    // Only ever a file beside the one chosen: nothing in a suffix can name another folder. And only a drawing or a list: the page cannot have any other kind of file written.
+    const wanted = files
+      .map((f) => ({ name: path.basename(`${base}${String(f?.suffix ?? '')}`), text: String(f?.text ?? '') }))
+      .filter((f) => /\.(svg|csv)$/i.test(f.name));
+    // The Save box asked about the one name typed, which is not itself written: the files that are, and are already there, are asked about here.
+    const there: string[] = [];
+    for (const f of wanted) if (await fs.stat(path.join(dir, f.name)).then(() => true, () => false)) there.push(f.name);
+    if (there.length && !TEST_RUN) {
+      const answer = await dialog.showMessageBox(win, {
+        type: 'question', buttons: ['Replace', 'Cancel'], defaultId: 1, cancelId: 1,
+        message: there.length === 1 ? 'Replace the file that is already there?' : `Replace the ${there.length} files that are already there?`, detail: there.join('\n'),
+      });
+      if (answer.response !== 0) return null;
+    }
+    const written: string[] = [];
+    for (const f of wanted) {
+      await fs.writeFile(path.join(dir, f.name), f.text, 'utf8');
+      written.push(f.name);
+    }
+    return { dir, files: written };
+  });
   ipcMain.handle('pdf:save', async (e, defaultName: string) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win) return null;

@@ -9,8 +9,14 @@ import { grainOf } from '../model/grain';
 import { speciesById } from '../model/species';
 import { newId } from '../model/presets';
 import type { Units } from '../model/units';
-import type { AccentStrip, Design, EdgeProfile, EdgeTool, Finish, FinishPart, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
+import type { AccentStrip, Design, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Inlay, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
 import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
+import { InlayEditor } from './InlayEditor';
+import { artFrom, newArtId, withArt, withoutArt } from '../model/inlay';
+import { fileBase, fitNote, shaperFiles } from '../model/shaper';
+import { download } from '../model/storage';
+import { readSvg } from '../model/svg';
+import { BEST_SHAPER } from '../model/tools';
 import { UnitsContext, useShow } from './show';
 import { showStep, toolFor, type Job, type Tools, type Write } from '../model/tools';
 
@@ -112,8 +118,137 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   // touch that is turned on, then the sanding.
   const firstFinish = design.steps.length;
   /** The number of the stage of a finishing step, or -1 when it is off or there is no panel to finish. */
-  const finishAt = (part: Stage['finish']) => stages.findIndex((st, n) => n >= firstFinish && st.finish === part);
-  const anyTouch = finish.groove.on || finish.chamfer.on || finish.corners.on || finish.roundover.on;
+  // A touch is one step but for a juice groove cut with the Origin, which is several: the card stands for the last, the one with the cut in it.
+  const finishAt = (part: Stage['finish']) => stages.reduce((found, st, n) => (n >= firstFinish && st.finish === part ? n : found), -1);
+  /** The number on a touch's card: its step's, or from its first step to its last when it is several. */
+  const touchNumber = (part: Stage['finish'], at: number) => {
+    const first = stages.findIndex((st, n) => n >= firstFinish && st.finish === part);
+    return first < at ? `${numberOf(first).split('–')[0]}–${numberOf(at).split('–').pop()}` : numberOf(at);
+  };
+  // A juice groove cut with the Origin is cut inside a rectangle drawn on the tool: there is no template.
+  const grooveByOrigin = !!tools && toolFor(tools, 'groove') === 'shaperOrigin';
+  const grooved = write ? write('groove') : board;
+  const anyTouch = finish.groove.on || finish.chamfer.on || finish.corners.on || finish.roundover.on || finish.inlay.on;
+  // ---- the inlay: drawings brought in as SVG files, placed and given woods in a window of their own
+  const inlay = finish.inlay;
+  const [placing, setPlacing] = useState(false);
+  // The drawing the placing window opens on: the one just added, or none for the first.
+  const [placeArt, setPlaceArt] = useState<string | null>(null);
+  const [inlayNote, setInlayNote] = useState<string | null>(null);
+  // The board an inlay goes on: the glued panel the recipe ends in, if it does.
+  const lastStep = stages[firstFinish - 1];
+  const panel = lastStep && lastStep.kind === 'panel' && !lastStep.error ? lastStep : undefined;
+  /** Change the inlay. */
+  const setInlay = (next: Inlay) => setFinish({ inlay: next });
+  /**
+   * Bring a drawing in from an SVG file and put it on the board, in a wood the board is not made
+   * of, so that it shows. What the file had that cannot be inlaid is said, and so is a file that
+   * cannot be read at all.
+   */
+  const addDrawing = async (file: File) => {
+    if (!panel) return;
+    try {
+      const drawing = readSvg(await file.text());
+      const onBoard = new Set(panel.slices[0].pieces.map((p) => p.species));
+      const wood = (species.find((s) => s.id === 'walnut' && !onBoard.has(s.id)) ?? species.find((s) => !onBoard.has(s.id)) ?? species[0]).id;
+      const art = artFrom(drawing, file.name, { length: panel.size[0], width: panel.size[2] }, species, wood, newArtId(inlay));
+      setInlay(withArt(inlay, art));
+      const left = [
+        drawing.left.open && `${drawing.left.open} open ${drawing.left.open === 1 ? 'line' : 'lines'}`,
+        drawing.left.text && `${drawing.left.text} of text, which has to be turned into outlines in a drawing program`,
+        drawing.left.images && `${drawing.left.images} ${drawing.left.images === 1 ? 'picture' : 'pictures'}`,
+        drawing.left.other && `${drawing.left.other} drawn by reference`,
+      ].filter(Boolean);
+      const sized = art.scale !== 1 ? ` It was too big for the board at the size the file says, and is shown at ${Math.round(art.scale * 100)}%.` : '';
+      setInlayNote(`Added ${art.shapes.length} ${art.shapes.length === 1 ? 'outline' : 'outlines'} from ${file.name}.${sized}${left.length ? ` Left out: ${left.join(', ')}.` : ''}`);
+      setPlaceArt(art.id);
+      setPlacing(true);
+    } catch (e) {
+      setInlayNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  // The files the Origin is given: made when asked for, from the inlay as it is.
+  const originFiles = panel && inlay.on ? shaperFiles(inlay, [panel.size[0], panel.size[2]], tools?.shaper ?? BEST_SHAPER, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
+  // What fitting the outlines to the Origin's small bit changes, said on the card.
+  const fitted = panel && inlay.on ? fitNote(inlay, [panel.size[0], panel.size[2]], tools?.shaper ?? BEST_SHAPER) : undefined;
+  /** Hand one of those files to the browser or the desktop shell to save. */
+  const saveFile = (f: { name: string; text: string; type: string }) => {
+    const url = URL.createObjectURL(new Blob([f.text], { type: f.type }));
+    download(f.name, url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  /**
+   * The card for the inlay, a finishing step like the others, with its tick and its place in their order: the depth of its pockets and the thickness of its
+   * wood, its drawings, and the ways in and out: add an SVG file, open the window that places it
+   * and sets its woods, and save the files for the Shaper Origin. An inlay is many steps at the
+   * bench; the card stands for them all, and clicking it shows the board with the inlay in it.
+   */
+  const inlayCard = () => {
+    const mine = stages.flatMap((st, n) => (n >= firstFinish && st.finish === 'inlay' ? [n] : []));
+    const at = mine.length ? mine[mine.length - 1] : -1, st = at >= 0 ? stages[mine[0]] : undefined;
+    const title = 'Shaper Origin inlay';
+    return (
+      <div key="inlay" className={`step touch inlay-card${st && mine.includes(selected) ? ' selected' : ''}${inlay.on ? '' : ' off'}`} onClick={() => st && onSelect(at)}>
+        <header>
+          {st && <em>{mine.length > 1 ? `${numberOf(mine[0]).split('–')[0]}–${numberOf(at).split('–').pop()}` : numberOf(at)}</em>}
+          <label className="check" onClick={(e) => e.stopPropagation()}>
+            <input type="checkbox" aria-label={title} checked={inlay.on} onChange={(e) => setInlay({ ...inlay, on: e.target.checked })} />
+            {!st && <strong>{title}</strong>}
+          </label>
+          {st && <strong>{title}</strong>}
+          <span className="icons" onClick={(e) => e.stopPropagation()}>
+            <button title="Do this earlier" disabled={!moved(finish.order, 'inlay', -1)} onClick={() => setFinish({ order: moved(finish.order, 'inlay', -1) ?? finish.order })}>↑</button>
+            <button title="Do this later" disabled={!moved(finish.order, 'inlay', 1)} onClick={() => setFinish({ order: moved(finish.order, 'inlay', 1) ?? finish.order })}>↓</button>
+          </span>
+        </header>
+        {inlay.on && (
+          <div className="params" onClick={(e) => e.stopPropagation()}>
+            <div className="row">
+              <Len label="Pocket depth" value={inlay.depth} min={0.03125} onChange={(depth) => setInlay({ ...inlay, depth })} />
+              <Len label="Inlay wood thickness" value={inlay.stock} min={0.0625} title="How thick the wood for the pieces is milled. What it is thicker than the pocket is deep stands above the board until it is made flush." onChange={(stock) => setInlay({ ...inlay, stock })} />
+            </div>
+            <div className="row">
+              <label className="check" title="Round every corner to the radius of the Origin's small bit, and leave out anything thinner than the bit, so that the pockets and the pieces can both be cut and fit each other. Unticked, the outlines are cut as drawn and sharp corners are squared by hand.">
+                <input type="checkbox" aria-label="Round corners to the bit" checked={inlay.round !== false} onChange={(e) => { const { round: _, ...rest } = inlay; setInlay(e.target.checked ? rest : { ...rest, round: false }); }} />
+                Round corners to the bit
+              </label>
+            </div>
+            {fitted && <small className="hint fit-note">{write ? showStep(fitted, 'inlay', write) : text(fitted)}</small>}
+            {inlay.art.map((a) => (
+              <div key={a.id} className="row drawing">
+                <span>{a.name} · {a.shapes.length} {a.shapes.length === 1 ? 'outline' : 'outlines'}</span>
+                <button title="Take this drawing off the board" onClick={() => { setInlayNote(null); setInlay(withoutArt(inlay, a.id)); }}>✕</button>
+              </div>
+            ))}
+            <div className="row">
+              <label className={`file-button${panel ? '' : ' disabled'}`} title="Bring in a drawing from an SVG file: one made for this board, or any downloaded. Only its closed shapes can be inlaid.">
+                Add an SVG drawing…
+                <input
+                  type="file" accept=".svg,image/svg+xml" aria-label="Add an SVG drawing" disabled={!panel}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void addDrawing(file);
+                  }}
+                />
+              </label>
+              <button className="place-inlay" disabled={!panel || !inlay.art.length} onClick={() => { setPlaceArt(null); setPlacing(true); }} title="Move, size and turn each drawing on the board, and set the wood of each outline">Place and set woods…</button>
+            </div>
+            {inlayNote && <small className="hint inlay-note">{inlayNote}</small>}
+            {originFiles.length > 0 && (
+              <div className="origin-files">
+                <small className="hint">Files for the Origin: copy them to it (ShaperHub, or a USB stick). The instructions name each one where it is used.</small>
+                {originFiles.map((f) => <button key={f.name} onClick={() => saveFile(f)} title={`Save ${f.name}`}>{f.name.slice(fileBase(design.name).length + 3)}</button>)}
+              </div>
+            )}
+            <small className="hint">Best done before the corners and edges are cut, while the board's edges are square to set the Origin's grid from. Tick Shaper Origin under Tools to set its bits and settings, and whether it is on a Workstation.</small>
+          </div>
+        )}
+        {st?.warning && <p className="warning">{say(st.warning, st)}</p>}
+        {placing && panel && <InlayEditor inlay={inlay} board={panel} species={species} bit={(tools?.shaper ?? BEST_SHAPER).detailBit} first={placeArt} onChange={setInlay} onClose={() => setPlacing(false)} />}
+      </div>
+    );
+  };
   /**
    * The card for one finishing touch: a tick to have it or not, and its sizes when it is on. A
    * touch that is on is a numbered step, and clicking its card shows the board as that cut leaves it.
@@ -128,9 +263,9 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     const on = finish[part].on;
     const title = FINISH_STEPS.find((t) => t.part === part)!.title;
     return (
-      <div key={part} className={`step touch${st && selected === at ? ' selected' : ''}${on ? '' : ' off'}`} onClick={() => st && onSelect(at)}>
+      <div key={part} className={`step touch${st && (selected === at || (selected < at && stages[selected]?.finish === part)) ? ' selected' : ''}${on ? '' : ' off'}`} onClick={() => st && onSelect(at)}>
         <header>
-          {st && <em>{numberOf(at)}</em>}
+          {st && <em>{touchNumber(part, at)}</em>}
           {/* Only the tick turns the touch on and off. The title is outside its label, so clicking
               the title selects the card like any other step's; a touch that is off has no step to
               select, so there its title works the tick instead. */}
@@ -525,7 +660,8 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
       <h3 className="finishing">Finishing</h3>
       {(() => {
         // One card for each finishing step, shown in the order they are done.
-        const cards: Record<FinishPart, ReactNode> = {
+        const cards: Record<FinishPart | 'inlay', ReactNode> = {
+        inlay: inlayCard(),
         corners: touchCard('corners', (
         <div className="row">
           <label className="field" title="How the corners are rounded: at the router table with a corner radius jig, or marked, sawn and sanded by hand."><span>Tool</span>
@@ -570,7 +706,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           <Len label={finish.roundover.profile === 'chamfer' ? 'Chamfer' : 'Roundover (bit)'} value={finish.roundover.radius} min={0.03125} onChange={(radius) => setFinish({ roundover: { ...finish.roundover, radius } })} />
         </div>
       ), sawOver ? sawn : routed),
-      template: finish.groove.on && touchCard('template', (
+      template: finish.groove.on && !grooveByOrigin && touchCard('template', (
         <>
           <div className="row">
             <Len label="Strip width" value={finish.template.stripWidth} min={0.5} onChange={(stripWidth) => setFinish({ template: { ...finish.template, stripWidth } })} />
@@ -578,7 +714,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           </div>
           <small className="hint">A frame stuck to the top, inside the groove. The router rests on it and the bit's bearing runs round its outside edge.</small>
         </>
-      )),
+      ), grooved),
       groove: touchCard('groove', (
         <>
           <label className="check" title="Moves each side of the groove to the nearest place that sits evenly on the pattern: centred in a row of blocks or on an accent line.">
@@ -586,18 +722,25 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
             Line the groove up with the pattern
           </label>
           <div className="row">
+            <label className="field" title="The face the groove is cut in. The bottom keeps it clear of an inlay in the top, and leaves a plain face to turn up."><span>Face</span>
+              <select aria-label="Juice groove face" value={finish.groove.side ?? 'top'} onChange={(e) => setFinish({ groove: { ...finish.groove, side: e.target.value as GrooveSide } })}>
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+              </select>
+            </label>
             <Len label={finish.groove.align ? 'About, from edge' : 'In from edge'} value={finish.groove.inset} onChange={(inset) => setFinish({ groove: { ...finish.groove, inset } })} />
             <Len label="Width (bit)" value={finish.groove.width} min={0.125} onChange={(width) => setFinish({ groove: { ...finish.groove, width } })} />
             <Len label="Depth" value={finish.groove.depth} min={0.0625} onChange={(depth) => setFinish({ groove: { ...finish.groove, depth } })} />
             <Len
               label="Path corner radius"
               value={finish.groove.cornerRadius}
-              title="How tightly the centre of the bit turns each corner. 0 is a router guided by straight rails: the outside of the groove's corner takes the bit's own radius and the inside stays sharp."
+              title="How tightly the centre of the bit turns each corner. 0 is a router guided by straight rails, or a Shaper Origin following square corners: the outside of the groove's corner takes the bit's own radius and the inside stays sharp."
               onChange={(cornerRadius) => setFinish({ groove: { ...finish.groove, cornerRadius } })}
             />
           </div>
+          {grooveByOrigin && <small className="hint origin-groove">Cut with the Shaper Origin, as Tools has it: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
         </>
-      )),
+      ), grooved),
         };
         return finish.order.flatMap((p) => (p === 'groove' ? [cards.template, cards.groove] : [cards[p]]));
       })()}

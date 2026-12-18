@@ -76,7 +76,9 @@ describe('the tools of the shop', () => {
     expect(job('Cross cut')).toBe('crosscut');
     expect(job('Make flat')).toBe('flatten');
     expect(job('Trim')).toBe('rip');
-    expect(job('Juice groove')).toBe('rout');
+    // The groove is a job of its own: a shop may cut it with another tool than its edges.
+    expect(job('Juice groove')).toBe('groove');
+    expect(job('Top edge detail')).toBe('rout');
     expect(job('Glue up')).toBeUndefined();
     expect(job('Offset')).toBeUndefined();
     // Making a panel flat is one of two jobs, by its grain: long grain one way, or end grain and grain that runs more than one way.

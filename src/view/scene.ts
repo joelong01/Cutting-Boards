@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { basisFor, bbox, boxCenter, boxSize, cross, dot, faceNormal, normalize, scale, sub } from '../model/geometry';
 import type { Piece, Plane, Slice, Species, Stage, Vec3 } from '../model/types';
+import { pathRuns } from '../model/svg';
+import { clearOfGroove, clipToBox, type Box2 } from './clip';
 import { makeWoodTexture } from './textures';
 
 export interface HoverInfo {
@@ -25,6 +27,77 @@ interface SliceNode {
   pieces: Piece[];
   triPiece: number[];
   outline?: THREE.Box3Helper;
+  /** Meshes drawn on the slice that are not its wood: the outlines of an inlay on a panel's top. */
+  extras?: THREE.Mesh[];
+}
+
+/** How far above the top of the board an inlay is drawn, so that it is not lost in the face under it. */
+const INLAY_LIFT = 0.012;
+
+/**
+ * A flat shape's geometry with only what lies in the boxes kept: every triangle is cut down to
+ * each box and what is left is made triangles again, turning the same way. Its uv is its place,
+ * as a shape's is.
+ */
+function clippedTo(geo: THREE.ShapeGeometry, boxes: Box2[]): THREE.BufferGeometry {
+  const flat = geo.toNonIndexed();
+  geo.dispose();
+  const at = flat.getAttribute('position');
+  const xy: number[] = [];
+  for (let i = 0; i < at.count; i += 3) {
+    const tri: [number, number][] = [0, 1, 2].map((k) => [at.getX(i + k), at.getY(i + k)] as [number, number]);
+    for (const box of boxes) {
+      const part = clipToBox(tri, box);
+      for (let k = 1; k + 1 < part.length; k++) xy.push(...part[0], ...part[k], ...part[k + 1]);
+    }
+  }
+  flat.dispose();
+  const out = new THREE.BufferGeometry();
+  const n = xy.length / 2;
+  const position = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    position[i * 3] = uv[i * 2] = xy[i * 2];
+    position[i * 3 + 1] = uv[i * 2 + 1] = xy[i * 2 + 1];
+  }
+  out.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setIndex([...Array(n).keys()]);
+  return out;
+}
+
+/**
+ * One outline of an inlay (path data of M, L, C and Z, in inches on the top of the board) as flat
+ * shapes to fill. A closed run that starts inside a bigger one is a hole in it, as the middle of
+ * a letter O is.
+ */
+function outlineShapes(d: string): THREE.Shape[] {
+  const runs = pathRuns(d).filter((r) => r.closed && r.parts.length).map((r) => {
+    const path = new THREE.Shape();
+    path.moveTo(r.start[0], r.start[1]);
+    for (const p of r.parts) {
+      if (p.length === 2) path.lineTo(p[0], p[1]);
+      else path.bezierCurveTo(p[0], p[1], p[2], p[3], p[4], p[5]);
+    }
+    path.closePath();
+    const points = path.getPoints(8);
+    return { path, points, area: Math.abs(THREE.ShapeUtils.area(points)), start: new THREE.Vector2(r.start[0], r.start[1]) };
+  }).sort((a, b) => b.area - a.area);
+  /** Whether a point is inside a closed line of points: the even-odd rule. */
+  const inside = (pt: THREE.Vector2, poly: THREE.Vector2[]) => {
+    let odd = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
+    }
+    return odd;
+  };
+  const outers: typeof runs = [];
+  for (const r of runs) {
+    const holder = outers.find((o) => inside(r.start, o.points));
+    if (holder) holder.path.holes.push(r.path);
+    else outers.push(r);
+  }
+  return outers.map((o) => o.path);
 }
 
 interface Shown {
@@ -110,6 +183,8 @@ export class BoardScene {
   private root = new THREE.Group();
   private materials = new Map<string, THREE.MeshStandardMaterial>();
   private lineMaterial = new THREE.LineBasicMaterial({ color: 0x1a120c, transparent: true, opacity: 0.32 });
+  // An empty pocket of an inlay: the shadow in it, over the wood of the board.
+  private pocketMaterial = new THREE.MeshBasicMaterial({ color: 0x1c130d, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
   private species = new Map<string, Species>();
   private shown: Shown | null = null;
   private gap = 0.5;
@@ -181,6 +256,7 @@ export class BoardScene {
       t.material.dispose();
     }
     this.controls.dispose();
+    this.pocketMaterial.dispose();
     for (const m of this.materials.values()) {
       m.map?.dispose();
       m.dispose();
@@ -347,6 +423,7 @@ export class BoardScene {
       n.mesh.geometry.dispose();
       n.lines.geometry.dispose();
       n.outline?.geometry.dispose();
+      for (const e of n.extras ?? []) e.geometry.dispose();
     }
     this.shown = null;
   }
@@ -357,6 +434,7 @@ export class BoardScene {
     const all = bbox(stage.slices.flatMap((s) => s.pieces));
     const size = boxSize(all);
     const nodes = stage.slices.map((s) => this.buildSlice(s));
+    if (stage.inlay && stage.kind === 'panel' && nodes[0]) this.buildInlay(nodes[0], stage.inlay, stage.size[1], stage.groovePath);
     for (const n of nodes) this.root.add(n.group);
     // Slices set aside sit past edge B of the work, clear of it, in the order they were cut.
     // Pieces just made for the next step (accent strips, milled but not yet placed) wait there too.
@@ -444,6 +522,47 @@ export class BoardScene {
     group.add(mesh, lines);
     const c = boxCenter(bbox(slice.pieces));
     return { group, mesh, lines, center: new THREE.Vector3(c[0], c[1], c[2]), motion: slice.motion, pieces: slice.pieces, triPiece };
+  }
+
+  /**
+   * Draw an inlay on the top of a panel, `top` above its underside: every outline of one wood as
+   * one flat mesh in that wood, or all of them as shadows while the pockets are still empty. The
+   * meshes belong to the panel's node, so they move and are cleared with it. They are not picked:
+   * the pointer still reads the board under them. Where a juice groove has been cut in the top
+   * (`groove`) the inlay is gone with the wood: nothing of it is drawn over the groove.
+   */
+  private buildInlay(node: SliceNode, inlay: NonNullable<Stage['inlay']>, top: number, groove?: Stage['groovePath']) {
+    const kept = groove && !groove.bottom ? clearOfGroove(groove) : null;
+    const byWood = new Map<string, THREE.Shape[]>();
+    for (const s of inlay.shapes) {
+      const key = inlay.filled ? s.wood : '';
+      byWood.set(key, [...(byWood.get(key) ?? []), ...outlineShapes(s.d)]);
+    }
+    node.extras = [];
+    for (const [wood, shapes] of byWood) {
+      const geo = kept ? clippedTo(new THREE.ShapeGeometry(shapes, 10), kept) : new THREE.ShapeGeometry(shapes, 10);
+      // Drawn in x and y, the outline is laid flat: its y is the board's z.
+      geo.rotateX(Math.PI / 2);
+      geo.translate(0, top + INLAY_LIFT, 0);
+      const count = geo.getAttribute('position').count;
+      const up = new Float32Array(count * 3), white = new Float32Array(count * 3).fill(1.02);
+      for (let i = 0; i < count; i++) up[i * 3 + 1] = 1;
+      geo.setAttribute('normal', new THREE.BufferAttribute(up, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(white, 3));
+      // The wood's grain runs along the board, as the pieces are cut.
+      const uv = geo.getAttribute('uv');
+      for (let i = 0; i < count; i++) uv.setXY(i, uv.getX(i) / 6, uv.getY(i) / 1.5);
+      // Laying the outline flat turned its face down: each triangle is wound the other way to face up again.
+      const index = geo.getIndex();
+      if (index) for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i);
+        index.setX(i, index.getX(i + 1));
+        index.setX(i + 1, a);
+      }
+      const mesh = new THREE.Mesh(geo, inlay.filled ? this.material(wood, 'long') : this.pocketMaterial);
+      node.group.add(mesh);
+      node.extras.push(mesh);
+    }
   }
 
   /** Add or remove the outline box on each slice to match the highlight list. Panels are never outlined. */

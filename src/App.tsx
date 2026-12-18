@@ -9,11 +9,13 @@ import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, sizingOf, withAlong, withLay
 import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, canBatch, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, pieceCount, run, stepFits, stepNeeds, wholeSteps } from './model/pipeline';
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
+import { finishOf } from './model/finish';
+import { fileBase, shaperFiles } from './model/shaper';
 import {
-  desktop, download, exportDesign, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadTools, saveCurrent, saveTools, validateDesign, type LibraryEntry,
+  desktop, download, exportDesign, exportFiles, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadTools, saveCurrent, saveTools, validateDesign, type LibraryEntry,
 } from './model/storage';
 import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } from './model/types';
-import { showStep, writeWith, type Tools } from './model/tools';
+import { originFor, showStep, toolFor, writeWith, type Tools } from './model/tools';
 import { About } from './ui/About';
 import { ToolsDialog } from './ui/ToolsDialog';
 import { BoardWizard } from './ui/BoardWizard';
@@ -121,11 +123,18 @@ export function App() {
     ? { past: [...h.past, h.now], now: h.future[0], future: h.future.slice(1) } : h)), []);
 
   const species = useMemo(() => allSpecies(design), [design.customSpecies]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The tools of the shop: the app's, not the design's, and kept on this machine.
+  const [tools, setToolsState] = useState<Tools>(loadTools);
+  // The Origin as this shop uses it: the same object until its setup or the juice groove's tool changes, so the recipe is not built again for nothing.
+  const grooveByOrigin = toolFor(tools, 'groove') === 'shaperOrigin';
+  const origin = useMemo(() => originFor(tools), [tools.shaper, grooveByOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
   const recipe = useMemo(
-    () => run(design, (id) => speciesById(species, id).name),
+    // The Shaper Origin's setup is the shop's: an inlay's steps name its bits and settings.
+    () => run(design, (id) => speciesById(species, id).name, origin),
     // The dimensions are in the list because the board is built from the rounded sizes and flags strips under the minimum.
     // And the batch: more boards or spare slices make the first glue-up longer and add the pick.
-    [design.steps, design.finish, design.dimensions, design.batch, species], // eslint-disable-line react-hooks/exhaustive-deps
+    // And the name, when there is an inlay: its steps name the files for the Origin, which are called after the board.
+    [design.steps, design.finish, design.dimensions, design.batch, design.finish?.inlay?.on ? design.name : '', species, origin], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // How the wood a board was started from is sawn into what its recipe asks for now: null for a board started from a size.
   const breakdown = useMemo(() => breakdownOf(design, recipe), [recipe, design.allowance, design.stock]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -170,8 +179,6 @@ export function App() {
   const wizardParam = params.get('wizard');
   const [wizard, setWizard] = useState(wizardParam !== null);
   const [about, setAbout] = useState(false);
-  // The tools of the shop: the app's, not the design's, and kept on this machine.
-  const [tools, setToolsState] = useState<Tools>(loadTools);
   const [toolsOpen, setToolsOpen] = useState(false);
   /** Change the tools and remember them. */
   const setTools = (next: Tools) => {
@@ -511,6 +518,9 @@ export function App() {
   };
 
   const final = finishedBoard(stages);
+  // The files an inlay gives the Origin, offered under Export only when the board has an inlay that is cut.
+  const inlayAt = stages.find((s) => s.finish === 'inlay');
+  const originFiles = inlayAt ? shaperFiles(finishOf(design).inlay, [inlayAt.size[0], inlayAt.size[2]], tools.shaper, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
   const errors = stages.filter((s) => s.error).length;
   // Every length in the window is written the way the design's Dimensions say.
   const units = unitsOf(design);
@@ -575,6 +585,7 @@ export function App() {
               <strong>{i + 1}. {s.title}</strong>
               <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], write())} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
               <p>{showStep(s.summary, s.job, write)}</p>
+              {s.actions && s.actions.length > 0 && <ol className="actions">{s.actions.map((a, n) => <li key={n}>{showStep(a, s.job, write)}</li>)}</ol>}
               {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write)}</p>}
               {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} write={write} />}
             </figcaption>
@@ -701,6 +712,22 @@ export function App() {
               <button onClick={exportPdf}>
                 <strong>PDF of the instructions…</strong><small>The cut list and steps as Instructions shows them, with step pictures and piece tables if those are on.</small>
               </button>
+              {originFiles.length > 0 && (
+                <>
+                  <hr />
+                  <button
+                    className="export-origin"
+                    onClick={() => {
+                      setMenu(null);
+                      // What happened is said either way: a file that could not be written must not pass in silence.
+                      exportFiles(fileBase(design.name), originFiles).then(
+                        (saved) => saved && setMessage(saved.dir ? `Saved ${saved.files.length} files to ${saved.dir}` : `Downloaded ${saved.files[0]}`),
+                        (e) => setMessage(`Could not save the Shaper Origin files: ${String(e)}`),
+                      );
+                    }}
+                  ><strong>SVG files for the Shaper Origin…</strong><small>The inlay's {originFiles.length} files: the pockets, the pieces of each wood, and a list of the pieces. {desktop ? 'You are asked for one name, and each file is that name and what it is: "name - pockets.svg".' : 'They come as one zip.'} Keep the name offered and they are called what the instructions call them.</small></button>
+                </>
+              )}
               <hr />
               <button
                 onClick={() => {
@@ -1168,7 +1195,13 @@ export function App() {
             ))}
           </span>
         </div>
-        {stage.summary && <div className="overlay caption">{showStep(stage.summary, stage.job, write)}</div>}
+        {stage.summary && (
+          <div className={`overlay caption${stage.actions?.length ? ' with-actions' : ''}`}>
+            {showStep(stage.summary, stage.job, write)}
+            {/* A step written out one action at a time: an inlay's. The list scrolls inside the caption. */}
+            {stage.actions && stage.actions.length > 0 && <ol className="actions">{stage.actions.map((a, n) => <li key={n}>{showStep(a, stage.job, write)}</li>)}</ol>}
+          </div>
+        )}
         {message && <div className="overlay toast">{message}</div>}
       </main>
 
