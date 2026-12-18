@@ -51,11 +51,42 @@ export function isLocked(strip: StripSpec): boolean {
   return strip.locked ?? (!!strip.spacer || strip.width < 0.375);
 }
 
-/** The strips at the widths they are milled to: those that are not locked take the fit's scale, and all are rounded to `grid` when the design rounds its sizes. */
+/**
+ * The strips at the widths they are milled to: those that are not locked take the fit's scale, and
+ * all are rounded to `grid` when the design rounds its sizes.
+ *
+ * The strips of one place of a base (`StripSpec.place`) are milled to add up to what a single
+ * strip as wide as the place is milled to. The thin lines among them keep their widths and the
+ * rest share what is left in proportion, the widest taking up what rounding leaves over; a place
+ * of nothing but lines, or one whose lines leave no room, is milled strip by strip.
+ */
 export function milledStrips(layup: Pick<Layup, 'strips' | 'scale'>, grid = 0): StripSpec[] {
   const scale = layup.scale ?? 1;
   if (scale === 1 && !grid) return layup.strips;
-  return layup.strips.map((s) => ({ ...s, width: roundTo(isLocked(s) ? s.width : s.width * scale, grid) }));
+  /** The width a strip is milled to when it stands alone. */
+  const alone = (width: number, locked: boolean) => roundTo(locked ? width : width * scale, grid);
+  const out: StripSpec[] = [];
+  for (let i = 0; i < layup.strips.length;) {
+    let j = i + 1;
+    while (layup.strips[i].place !== undefined && j < layup.strips.length && layup.strips[j].place === layup.strips[i].place) j++;
+    const group = layup.strips.slice(i, j);
+    i = j;
+    const whole = group.reduce((w, s) => w + s.width, 0);
+    const free = group.filter((s) => !isLocked(s));
+    const lines = group.filter(isLocked).reduce((w, s) => w + alone(s.width, true), 0);
+    // What is left of the place for the strips that give way, once the lines have theirs.
+    const room = alone(whole, isLocked({ id: '', species: '', width: whole })) - lines;
+    if (group.length === 1 || !free.length || !(room > 0)) {
+      out.push(...group.map((s) => ({ ...s, width: alone(s.width, isLocked(s)) })));
+      continue;
+    }
+    const asked = free.reduce((w, s) => w + s.width, 0);
+    const milled = group.map((s) => ({ ...s, width: isLocked(s) ? alone(s.width, true) : roundTo((s.width * room) / asked, grid) }));
+    const widest = milled.reduce((k, s, n) => (!isLocked(group[n]) && (k < 0 || s.width > milled[k].width) ? n : k), -1);
+    milled[widest].width += room + lines - milled.reduce((w, s) => w + s.width, 0);
+    out.push(...milled);
+  }
+  return out;
 }
 
 /** What a new board starts with: fractions, and the rounding, thinnest strip and saw kerf in `Defaults`. */

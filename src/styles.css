@@ -153,6 +153,19 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 
 .strips { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .strip-row { display: flex; align-items: center; gap: 8px; }
+/* A base wood with stripes: each place is numbered, and a place still the base wood is drawn quieter than one that was changed. */
+.place-no { flex: 0 0 1.5em; text-align: right; color: #8a7f73; font-variant-numeric: tabular-nums; }
+.strips.places .strip-row.plain select { color: #8a7f73; }
+.row.base-wood { align-items: flex-end; flex-wrap: wrap; }
+/* The handle a strip of a base is picked and dragged by; a picked row is tinted, and a line shows where a drag would drop. */
+.grip { flex: 0 0 1.2em; padding: 2px 0; border: 0; background: none; color: #8a7f73; font-size: 16px; line-height: 1; cursor: grab; }
+.grip:active { cursor: grabbing; }
+.grip.none { cursor: default; }
+.strips.places .strip-row { border-radius: 6px; }
+.strips.places .strip-row.picked { background: #dbe8fb; }
+.strips.places .strip-row.picked .grip { color: #1f6fd6; }
+.strips.places .strip-row.drop-before { box-shadow: 0 -4px 0 -1px #1f6fd6; }
+.strips.places .strip-row.drop-after { box-shadow: 0 4px 0 -1px #1f6fd6; }
 /* An accent strip that is a slice of another glue-up: its strips listed in place of a wood picker. */
 .patterned { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.3; color: var(--dim); text-align: left; background: transparent; border-color: transparent; padding: 2px 4px; }
 .patterned b { color: var(--ink); font-weight: 600; margin-right: 4px; white-space: nowrap; }

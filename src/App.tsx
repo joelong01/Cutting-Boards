@@ -68,6 +68,16 @@ function savedSideWidth(): number {
 }
 
 const HIDDEN_KEY = 'cutting-boards.side-hidden.v1';
+/** Where the choice between showing the step picked and always showing the finished board is kept between sessions. */
+const VIEW_KEY = 'cutting-boards.view-finished.v1';
+/** Whether the view was left always showing the finished board. */
+function savedViewFinished(): boolean {
+  try {
+    return localStorage.getItem(VIEW_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 /** Below this window width (a phone) the side panel starts hidden unless it was shown last time. */
 const NARROW = 700;
 
@@ -127,11 +137,31 @@ export function App() {
   const cutList = useMemo(() => buildCutList(stages, design), [stages, design.allowance]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selected, setSelected] = useState(() => Number(params.get('stage') ?? 9999));
-  const index = Math.min(Math.max(0, selected), stages.length - 1);
+  // The step picked: the one whose card is outlined, that a new step goes after, and that the view shows unless it is held on the finished board.
+  const at = Math.min(Math.max(0, selected), stages.length - 1);
   const [tab, setTab] = useState<'design' | 'cutlist'>(params.get('tab') === 'cutlist' ? 'cutlist' : 'design');
   const [gap, setGap] = useState(0.5);
   const [lines, setLines] = useState(true);
   const [playing, setPlaying] = useState(false);
+  // "Show finished" on the toolbar: the view stays on the finished board whichever step is picked,
+  // so a change to any step is seen in the board it makes. Playing the build still runs through the steps.
+  const [viewFinished, setViewFinishedState] = useState(savedViewFinished);
+  /** Hold the view on the finished board, or let it follow the step picked, and remember which. */
+  const setViewFinished = (on: boolean) => {
+    setViewFinishedState(on);
+    try {
+      localStorage.setItem(VIEW_KEY, on ? '1' : '0');
+    } catch {
+      // Private browsing may refuse storage: the choice still holds for this session.
+    }
+  };
+  // The stage the view shows.
+  const index = viewFinished && !playing ? stages.length - 1 : at;
+  /** Show one stage in the view, by the buttons under it or the arrow keys: asking for a step is asking to see steps again. */
+  const watch = (i: number) => {
+    setViewFinished(false);
+    setSelected(i);
+  };
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
   /** Reload the list of saved designs, reporting a failure in the message bar. */
   const refreshLibrary = useCallback(() => store.list().then(setLibrary, (e) => setMessage(`Could not list saved designs: ${String(e)}`)), []);
@@ -260,8 +290,8 @@ export function App() {
         // The browser's own Ctrl+P would print the hidden sheet unseen; show it first.
         e.preventDefault();
         setPreview(true);
-      } else if (!typing && e.key === 'ArrowRight') setSelected((s) => Math.min(Math.min(s, stages.length - 1) + 1, stages.length - 1));
-      else if (!typing && e.key === 'ArrowLeft') setSelected((s) => Math.max(0, Math.min(s, stages.length - 1) - 1));
+      } else if (!typing && e.key === 'ArrowRight') watch(Math.min(index + 1, stages.length - 1));
+      else if (!typing && e.key === 'ArrowLeft') watch(Math.max(0, index - 1));
       else if (!typing && e.key === ' ') {
         e.preventDefault();
         setPlaying((p) => !p);
@@ -269,9 +299,9 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo, stages.length]);
+  }, [undo, redo, stages.length, index]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The step that produced the stage on screen; its selection is outlined and clickable.
+  // The step picked, which is the step that produced the stage on screen unless the view is held on the finished board; its selection is outlined and clickable.
   // The step cards show each step whole, while the view steps through every operation: these
   // go between a card's place in the list and a stage's.
   const cards = useMemo(() => {
@@ -290,7 +320,7 @@ export function App() {
     return { whole, stageOf, cardOf, numberOf };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stages]);
-  const step: Step | undefined = stages[index].step === undefined ? undefined : design.steps[stages[index].step!];
+  const step: Step | undefined = stages[at].step === undefined ? undefined : design.steps[stages[at].step!];
   // A card picked in the list shows its step's result: its last operation. The card is noted and
   // turned into a stage once the stages are those of the design as it now is, because picking a
   // card and changing the design (adding a step, say) can happen in one go.
@@ -299,13 +329,14 @@ export function App() {
   // the recipe: an accent strip between the cross cut and the glue-up, say. With a finishing step
   // selected it goes at the end. With the first step selected it goes straight after the strips,
   // before they are glued: where a 3D board's bevel rip goes. `addAt` is the step the new one follows.
-  const addAt = Math.max(0, Math.min(cards.cardOf(index), design.steps.length - 1));
+  const addAt = Math.max(0, Math.min(cards.cardOf(at), design.steps.length - 1));
   useEffect(() => {
     if (wantCard === null) return;
     setSelected(cards.stageOf(wantCard));
     setWantCard(null);
   }, [wantCard, cards]);
-  const sel: Selector | null = step && 'sel' in step ? step.sel : null;
+  // With the view held on the finished board there are no slices of the picked step on screen to outline or click.
+  const sel: Selector | null = step && 'sel' in step && index === at ? step.sel : null;
   const stage = stages[index];
   const highlights = useMemo(
     () => (sel && sel.mode !== 'all' && stage.kind === 'slices' ? stage.slices.map((_, i) => i).filter((i) => matches(sel, i)) : []),
@@ -313,6 +344,8 @@ export function App() {
   );
   /** Toggle a clicked slice in the selected step's selection, switching that step to hand-picked. */
   const onPick = (slice: number) => {
+    // Held on the finished board there are no slices of the step picked to click.
+    if (index !== at) return;
     if (!step || !sel) {
       setMessage('Select a Turn, Flip or Offset step to choose its slices by clicking.');
       return;
@@ -709,6 +742,17 @@ export function App() {
           }}
           title={tab === 'design' ? 'Show the cut list and the step-by-step instructions in the side panel' : 'Go back to the design in the side panel'}
         ><Icon name={tab === 'design' ? 'instructions' : 'design'} /><span>{tab === 'design' ? 'Instructions' : 'Design'}</span></button>
+        {/* What the 3D view shows: the step picked, or the finished board whichever step is picked. */}
+        <button
+          className="rb toggle view-step" aria-pressed={!viewFinished}
+          onClick={() => setViewFinished(false)}
+          title="The board is drawn as the step you pick leaves it: click a step's card to see that step"
+        ><Icon name="step" /><span>Show step</span></button>
+        <button
+          className="rb toggle view-finished" aria-pressed={viewFinished}
+          onClick={() => setViewFinished(true)}
+          title="The finished board is always drawn, whichever step you pick or change. Play still runs through the steps."
+        ><Icon name="finished" /><span>Show finished</span></button>
         {/* How the instructions look, on screen and on paper alike: set here, then printed or exported as shown. */}
         <button
           className="rb toggle" aria-pressed={withBuy}
@@ -1018,8 +1062,8 @@ export function App() {
                 </p>
               )}
             </section>
-            <LayupEditor number={cards.numberOf(0)} warning={cards.whole[0]?.error ? undefined : cards.whole[0]?.warning} design={design} species={species} onChange={setDesign} onNotice={setMessage} selected={cards.cardOf(index) === 0} onSelect={() => setWantCard(0)} />
-            <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(index)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} write={write} tools={tools} />
+            <LayupEditor number={cards.numberOf(0)} warning={cards.whole[0]?.error ? undefined : cards.whole[0]?.warning} design={design} species={species} onChange={setDesign} onNotice={setMessage} selected={cards.cardOf(at) === 0} onSelect={() => setWantCard(0)} />
+            <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(at)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} write={write} tools={tools} />
           </>
         ) : (
           sheetBody(setDesign)
@@ -1074,7 +1118,7 @@ export function App() {
       <main className="stage">
         <Viewport ref={viewport} stage={stage} from={from} species={species} gap={gap} lines={lines} highlights={highlights} onPick={onPick}
           // A Trim step names the sides it cuts, so the view names them too while one is selected.
-          edgeLabels={step?.type === 'trim'}
+          edgeLabels={step?.type === 'trim' && index === at}
         />
         <div className="overlay info">
           <strong>{index + 1}. {stage.title}</strong>
@@ -1105,21 +1149,22 @@ export function App() {
           )}
         </div>
         <div className="overlay stepper">
-          <button onClick={() => setSelected(0)} disabled={index === 0} title="First stage">⏮</button>
-          <button onClick={() => setSelected(index - 1)} disabled={index === 0} title="Previous (←)">◀</button>
+          <button onClick={() => watch(0)} disabled={index === 0} title="First stage">⏮</button>
+          <button onClick={() => watch(index - 1)} disabled={index === 0} title="Previous (←)">◀</button>
           <button
             className="play"
             onClick={() => {
-              if (!playing && index >= stages.length - 1) setSelected(0);
+              // Played from the last step it starts over; held on the finished board it plays on from the step picked.
+              if (!playing && at >= stages.length - 1) setSelected(0);
               setPlaying(!playing);
             }}
             title="Play the build (Space)"
           >{playing ? '❚❚ Pause' : '▶ Play'}</button>
-          <button onClick={() => setSelected(index + 1)} disabled={index >= stages.length - 1} title="Next (→)">▶</button>
+          <button onClick={() => watch(index + 1)} disabled={index >= stages.length - 1} title="Next (→)">▶</button>
           <button onClick={() => setSelected(stages.length - 1)} disabled={index >= stages.length - 1} title="Finished board">⏭</button>
           <span className="dots">
             {stages.map((s, i) => (
-              <i key={i} className={`${i === index ? 'on' : ''}${s.error ? ' bad' : ''}`} title={`${i + 1}. ${s.title}`} onClick={() => setSelected(i)} />
+              <i key={i} className={`${i === index ? 'on' : ''}${s.error ? ' bad' : ''}`} title={`${i + 1}. ${s.title}`} onClick={() => watch(i)} />
             ))}
           </span>
         </div>

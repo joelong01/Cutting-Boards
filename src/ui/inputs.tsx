@@ -44,12 +44,20 @@ export function Len({ value, onChange, min = 0, label, name, title, disabled, on
   const live = useRef({ text, value, units, onChange });
   live.current = { text, value, units, onChange };
   const shownIn = useRef(mode);
+  // True from a keystroke until what was typed is taken up or the field is rewritten from its
+  // value. Only typed text is ever taken up: when the value is changed from outside, the text is
+  // a render behind it, and the pause timer or a blur landing in that moment would otherwise put
+  // the old value back as if it had been typed.
+  const typing = useRef(false);
   useEffect(() => {
     // Leave the text alone when it already says this value: the change came from this field's
     // own pause timer, and rewriting "0.75" as "3/4" would move the cursor mid-edit. A change of
     // units always rewrites it.
     const typed = typedLength(live.current.text, units);
-    if (shownIn.current !== mode || typed === null || Math.abs(typed - value) > 1e-9) setText(fieldLength(value, units));
+    if (shownIn.current !== mode || typed === null || Math.abs(typed - value) > 1e-9) {
+      setText(fieldLength(value, units));
+      typing.current = false;
+    }
     shownIn.current = mode;
     setBad(false);
   }, [value, mode]);
@@ -61,7 +69,7 @@ export function Len({ value, onChange, min = 0, label, name, title, disabled, on
     if (onLeave) return undefined;
     const timer = setTimeout(() => {
       const now = live.current;
-      if (now.text === fieldLength(now.value, now.units)) return;
+      if (!typing.current || now.text === fieldLength(now.value, now.units)) return;
       const v = typedLength(now.text, now.units);
       if (v !== null && v >= min && Math.abs(v - now.value) > 1e-9) now.onChange(v);
       // Text that is not a length is marked, so it is plain why the board did not change.
@@ -71,13 +79,14 @@ export function Len({ value, onChange, min = 0, label, name, title, disabled, on
   }, [text, min, onLeave]);
   /** Read the typed text and pass it up, rewritten in the design's units; mark the field bad and keep the old value when it is not a valid length. */
   const commit = () => {
-    if (text === fieldLength(value, units)) return;
+    if (!typing.current || text === fieldLength(value, units)) return;
     const v = typedLength(text, units);
     if (v === null || v < min) {
       setBad(true);
       return;
     }
     setBad(false);
+    typing.current = false;
     setText(fieldLength(v, units));
     if (Math.abs(v - value) > 1e-9) onChange(v);
   };
@@ -105,6 +114,7 @@ export function Len({ value, onChange, min = 0, label, name, title, disabled, on
         aria-label={name}
         disabled={disabled}
         onChange={(e) => {
+          typing.current = true;
           setText(e.target.value);
           setBad(false);
         }}

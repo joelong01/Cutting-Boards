@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-16**.
+Last true on **2026-12-18**.
 
 ## What it is
 
@@ -11,10 +11,22 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.15.0**; `package.json` on the working branch says 0.16.0, the version
-  its merge will release (a `desktop:` change is a minor one; the workflow works the number out
+- `main` is at **0.16.0**; `package.json` on the working branch says 0.17.0, the version
+  its merge will release (a `model:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 671 tests (`npm test`) and 69 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 690 tests (`npm test`) and 72 checks of the real window (`npm run smoke`) pass.
+- Show step and Show finished on the toolbar: `viewFinished` in `App.tsx` holds the view on the
+  last stage (`index`) while the step picked (`at`) still outlines its card and places a new step.
+- A board can start as one wood, the base (`Layup.base`, `src/model/base.ts`): a row of places of
+  one width, any of which can be given another wood or be split into stripes that add up to it
+  (`withPlace`, `madeToFit`), in a mirror while it is symmetrical (`placesOf`). The strips of a
+  place are milled to add up to a base strip (`StripSpec.place`, `milledStrips`), places keep their
+  distance from the middle when the count changes, and a base read from a file is made sound
+  (`baseOf`, `mendedBase` in `storage.ts`). Rows are picked and dragged by their handles
+  (`withStripsMoved`). The layup's strips are written from the base each time (`withBase`) and taken
+  once; the fit counts places where it counts a pattern's repeats (`withRepeats` in `fit.ts`), and
+  the strips run the long way. The Rip the strips card chooses it under Layout. Not yet: a starter
+  design for it in the New list.
 - The Tools dialog (epic #25, first part): the shop's tools and how each is read, kept on the machine
   and not in a design (`src/model/tools.ts`, `loadTools` in `storage.ts`). Each stage carries its
   job (`Stage.job`, set in `act`), and the instructions write each size for that job's tool
@@ -24,10 +36,11 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   one of two jobs by the panel's grain (`flatten`, or `flattenAcross` for end grain and mixed grain,
   `mixedGrain` in `actions.ts`), and its card leads with "Plane to" or "Sand to". A chamfer can be
   cut at the table saw (`by: 'saw'`, the rip job), and sanding names its grits (`GRITS`). The
-  finishing steps are done in `finish.order` (`orderOf`, `moved` in `finish.ts`): corners before edges. The steps before finishing can no longer
-  be moved, only added and removed: their order is the board. The finishing steps are Corner detail, Bottom edge detail and Top edge
-  detail: an edge is a roundover or a chamfer (`profile`), and the corners take a corner radius
-  jig by its R mark (`corners.by`, `jigMark` in `src/model/finish.ts`).
+  finishing steps are done in `finish.order` (`orderOf`, `moved` in `finish.ts`): corners before
+  edges. The steps before finishing can no longer be moved, only added and removed: their order is
+  the board. The finishing steps are Corner detail, Bottom edge detail and Top edge detail: an edge
+  is a roundover or a chamfer (`profile`), and the corners take a corner radius jig by its R mark
+  (`corners.by`, `jigMark` in `src/model/finish.ts`).
 - A design is saved and shared as a `.board` file (`BOARD_FILE` in `src/model/storage.ts`, `SUFFIX` in
   `electron/main.cts`); `.board.json`, its ending before 0.14, is still listed and opened, and saving replaces it.
 - On the desktop, Save as and Open are the system's boxes (`pickSave`, `pickOpen` in

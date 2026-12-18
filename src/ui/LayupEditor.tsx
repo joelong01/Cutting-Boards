@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { baseOf, movedTo, placesOf, toBase, toPattern, withBase, withStripeAdded, withStripeMoved, withStripeRemoved, withStripeWidth, wholePlaces, withStripsMoved, withSymmetry, withWood, type Picked } from '../model/base';
 import { dimensionsOf, isLocked, layupOf, milledStrips, sizingOf, withAlong, withLayup } from '../model/design';
 import { changeStrip } from '../model/link';
 import { blockSide, boardWidth } from '../model/blocks';
@@ -33,6 +34,10 @@ interface Props {
  * A 3D board has a different card here, since its strips are ripped to a diamond section and are
  * all one size: the thickness of the boards they are ripped from, which sets the size of the
  * blocks, how long they are, and the three woods.
+ *
+ * A board that starts as one wood (`Layup.base`) lists its base wood, how wide its places are,
+ * and then every place across the board, where one can be given another wood or split into
+ * stripes; it has no pattern and no repeat.
  */
 export function LayupEditor({ design, number = '1', species, onChange, onNotice, selected, onSelect, warning }: Props) {
   const layup = layupOf(design);
@@ -48,6 +53,9 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
   // Several boards from this glue-up, or slices to spare: the panel is longer than one board's stock.
   const batch = batchOf(design);
   const milled = milledStrips(layup, sizing.grid);
+  // A board that starts as one wood, with its places, or null for a pattern that repeats.
+  const base = baseOf(layup);
+  const places = base ? placesOf(base) : [];
   const strips = expandStrips({ ...layup, strips: milled });
   /** What the fit changed from the sizes asked for, in words, or nothing when it changed nothing. */
   const fitNote = [
@@ -61,6 +69,14 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState('#a06a3c');
+  // A base wood with stripes: the rows picked to be moved together, the row last picked (a
+  // Shift-click picks from it to the row clicked), what is being dragged, and where it would drop.
+  // Rows are remembered by their strip's id, so a pick stays with its strip when the rows around
+  // it change, and is forgotten when the strip is gone: after an undo, or with another design open.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<Picked[] | null>(null);
+  const [drop, setDrop] = useState<Picked | null>(null);
 
   /**
    * Change one strip's wood or width through the model, which also updates matching inserted
@@ -82,6 +98,29 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
     const next = [...layup.strips];
     [next[i], next[j]] = [next[j], next[i]];
     set({ strips: next });
+  };
+
+  /** Whether two rows of the base are the same row. */
+  const same = (a: Picked, b: Picked) => a.at === b.at && a.j === b.j;
+  // The rows that can be picked and dragged, in order down the card: not the far half of a symmetrical board, which only follows the near half.
+  const movable = places.filter((p) => !p.mirrored).flatMap((p) => p.strips.map((s, j) => ({ at: p.at, j, id: s.id })));
+  // The rows picked that are still on the card, as rows.
+  const chosen: Picked[] = movable.filter((r) => picked.includes(r.id));
+  /** Pick a row with a click on its handle: alone, added or taken away with Ctrl, or with every row from the last one picked with Shift. */
+  const pick = (id: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
+    const from = movable.findIndex((r) => r.id === anchor), to = movable.findIndex((r) => r.id === id);
+    const now = movable.filter((r) => picked.includes(r.id)).map((r) => r.id);
+    if (e.shiftKey && from >= 0) setPicked(movable.slice(Math.min(from, to), Math.max(from, to) + 1).map((r) => r.id));
+    else if (e.ctrlKey || e.metaKey) setPicked(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+    else setPicked(now.length === 1 && now[0] === id ? [] : [id]);
+    if (!e.shiftKey) setAnchor(id);
+  };
+  /** Drop what is being dragged where the pointer is, and let go of it and of what was picked. */
+  const dropIt = () => {
+    if (dragging && drop) onChange(withStripsMoved(design, dragging, drop));
+    setDragging(null);
+    setDrop(null);
+    setPicked([]);
   };
 
   if (layup.blocks) {
@@ -167,8 +206,97 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
         />
         <Len label="Thickness" value={layup.thickness} min={0.125} onChange={(thickness) => set({ thickness })} />
       </div>
-      <div className="strips">
-        {layup.strips.map((s, i) => (
+      {/* A chess board is squares: it keeps its counts, and cannot be a base. */}
+      {!chess && (
+        <div className="row">
+          <label className="field" title="A pattern that repeats is the strips below, taken in order as many times as the board's width needs. A base wood with stripes starts as a board of one wood, in strips all the same width; any of them can then be given another wood, or be split into stripes that add up to its width.">
+            <span>Layout</span>
+            <select aria-label="Layout" value={base ? 'base' : 'pattern'} onChange={(e) => onChange(e.target.value === 'base' ? toBase(design) : toPattern(design, milled))}>
+              <option value="pattern">A pattern that repeats</option>
+              <option value="base">A base wood with stripes</option>
+            </select>
+          </label>
+        </div>
+      )}
+      {base && (
+        <div className="row base-wood">
+          <label className="field"><span>Base wood</span>
+            <SpeciesSelect name="Base wood" value={base.species} species={species} onChange={(id) => onChange(withBase(design, { species: id }))} />
+          </label>
+          <Len
+            label="Strip width"
+            value={base.width}
+            min={0.25}
+            title="How wide each strip of the base is. Every place below is this wide, whatever is put in it."
+            onChange={(width) => onChange(withBase(design, { width }))}
+          />
+          <Int
+            label={held ? 'Strips (from target)' : 'Strips'} value={base.count} min={1} max={80} disabled={held}
+            title={held ? 'How many strips wide the base is, set from the board\'s width. Untick "Keep the board at this size" to enter it yourself.' : 'How many strips wide the base is.'}
+            onChange={(count) => onChange(withBase(design, { count }))}
+          />
+          <label className="check" title="What is done to a strip on one side of the board is done to the strip opposite it on the other side, in a mirror. Untick it to change one side only.">
+            <input type="checkbox" checked={base.symmetric} onChange={(e) => onChange(withSymmetry(design, e.target.checked))} />
+            Symmetrical
+          </label>
+        </div>
+      )}
+      <div className={`strips${base ? ' places' : ''}`}>
+        {places.map((p) => p.strips.map((s, j) => (
+          <div
+            className={`strip-row${p.plain ? ' plain' : ''}${chosen.some((r) => same(r, { at: p.at, j })) ? ' picked' : ''}${drop && dragging && !p.mirrored && drop.at === p.at && drop.j === j ? ' drop-before' : ''}${drop && dragging && !p.mirrored && drop.at === p.at && drop.j === j + 1 && j === p.strips.length - 1 ? ' drop-after' : ''}`}
+            key={`${p.at}:${s.id}`}
+            // The top half of a row is a drop before it, the bottom half a drop after it. Whole places
+            // being dragged go before a place or after it, never into it, so the line is drawn there:
+            // before only from the top half of the place's first row.
+            onDragOver={(e) => {
+              if (!dragging || !base || p.mirrored) return;
+              e.preventDefault();
+              const box = e.currentTarget.getBoundingClientRect();
+              const low = e.clientY > box.top + box.height / 2;
+              const to = wholePlaces(base, dragging) ? { at: p.at, j: j === 0 && !low ? 0 : p.strips.length } : { at: p.at, j: low ? j + 1 : j };
+              if (!drop || !same(drop, to)) setDrop(to);
+            }}
+            onDrop={(e) => { e.preventDefault(); dropIt(); }}
+          >
+            {p.mirrored ? <span className="grip none" /> : (
+              <button
+                className="grip"
+                draggable
+                aria-label={`Move place ${p.at + 1}, strip ${j + 1}`}
+                aria-pressed={chosen.some((r) => same(r, { at: p.at, j }))}
+                title="Drag to move this strip. Click to pick it; Ctrl-click picks several and Shift-click a run, and dragging one of them moves them all together. Every strip of a place picked moves the place; some of them move into the place they are dropped in."
+                onClick={(e) => { e.stopPropagation(); pick(s.id, e); }}
+                // Dragging a row that is picked takes all that are picked; dragging another takes that one alone.
+                onDragStart={(e) => {
+                  e.dataTransfer?.setData('text/plain', `${p.at + 1}`);
+                  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+                  setDragging(chosen.some((r) => same(r, { at: p.at, j })) ? chosen : [{ at: p.at, j }]);
+                }}
+                onDragEnd={() => { setDragging(null); setDrop(null); }}
+              >⠿</button>
+            )}
+            <small className="place-no" title={`Place ${p.at + 1} of ${places.length}, counted across the board`}>{j === 0 ? p.at + 1 : ''}</small>
+            <SpeciesSelect name={`Place ${p.at + 1}, strip ${j + 1}: wood`} value={s.species} species={species} onChange={(id) => onChange(withWood(design, p.at, j, id))} />
+            <Len
+              name={`Place ${p.at + 1}, strip ${j + 1}: width`}
+              value={s.width}
+              min={0.03125}
+              disabled={p.strips.length === 1}
+              title={p.strips.length === 1
+                ? 'A place is as wide as the base strips. Add a stripe to it to split it.'
+                : 'How wide this stripe is. The widest other stripe in this place gives up or takes the difference, so the place stays as wide as it was.'}
+              onChange={(width) => onChange(withStripeWidth(design, p.at, j, width))}
+            />
+            <span className="icons">
+              {p.strips.length > 1 && <button title="Move up" disabled={movedTo(p.strips, j, -1) === null} onClick={() => onChange(withStripeMoved(design, p.at, j, -1))}>↑</button>}
+              {p.strips.length > 1 && <button title="Move down" disabled={movedTo(p.strips, j, 1) === null} onClick={() => onChange(withStripeMoved(design, p.at, j, 1))}>↓</button>}
+              <button title="Add a stripe to this place, after this one. Its width comes out of the widest stripe here, so the place stays as wide as it was." aria-label={`Add a stripe to place ${p.at + 1}`} onClick={() => onChange(withStripeAdded(design, p.at, j))}>＋</button>
+              <button title={p.strips.length > 1 ? 'Remove this stripe. Its width goes to the widest stripe left in this place.' : 'Put this place back to the base wood'} disabled={p.plain} onClick={() => onChange(withStripeRemoved(design, p.at, j))}>✕</button>
+            </span>
+          </div>
+        )))}
+        {!base && layup.strips.map((s, i) => (
           <div className="strip-row" key={s.id}>
             <SpeciesSelect
               value={s.species}
@@ -199,9 +327,11 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
         ))}
       </div>
       <div className="row">
-        <button onClick={() => set({ strips: [...layup.strips, { id: newId(), species: layup.strips.at(-1)?.species ?? 'maple', width: 1 }] })}>
-          + Add strip
-        </button>
+        {!base && (
+          <button onClick={() => set({ strips: [...layup.strips, { id: newId(), species: layup.strips.at(-1)?.species ?? 'maple', width: 1 }] })}>
+            + Add strip
+          </button>
+        )}
         <button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : '+ Custom wood'}</button>
       </div>
       {adding && (
@@ -228,7 +358,7 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
           ))}
         </div>
       )}
-      <div className="row">
+      {!base && <div className="row">
         <Int
           label={held ? 'Repeat (from target)' : 'Repeat pattern'} value={layup.repeat} min={1} max={80} disabled={held || chess}
           title={chess
@@ -240,7 +370,7 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
           <input type="checkbox" checked={layup.closeWithFirst} onChange={(e) => set({ closeWithFirst: e.target.checked })} />
           End with first strip
         </label>
-      </div>
+      </div>}
       <div className="strip-preview" title="The panel across its width">
         {strips.map((s, i) => (
           <i key={i} style={{ flex: s.width, background: speciesById(species, s.species).color }} />
