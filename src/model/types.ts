@@ -194,6 +194,13 @@ export interface StripSpec {
    * `thickness` thick as glued on. The strip and its two faces together are as thick as the panel.
    */
   faces?: { species: string; thickness: number };
+  /**
+   * On a board that starts as one wood (`Layup.base`), the place this strip is in, counted from
+   * the first edge from 0. It is written with the strips, never typed. The strips of one place
+   * are milled to add up to what a strip of the base is milled to, so a place that was split is
+   * still as wide as its neighbours when the board is fitted to its size (`milledStrips`).
+   */
+  place?: number;
 }
 
 export interface Layup {
@@ -203,6 +210,18 @@ export interface Layup {
   repeat: number;
   /** Add the first strip once more at the end so the panel is symmetric. */
   closeWithFirst: boolean;
+  /**
+   * Set on a board that starts as one wood, the base, with some of it replaced (see base.ts).
+   * The base is `count` strips of `species` side by side, each `width` wide as asked for: the
+   * places. A place listed in `places`, by its number from the first edge counting from 0, has
+   * the strips given there in its stead, which together are as wide as the place, so replacing
+   * one does not change the board's width. With `symmetric` the places in the far half of the
+   * board are those of the near half in a mirror, and only the near half's are read. The layup's
+   * `strips` are then worked out from all this, the whole panel in order, taken once (`repeat` is
+   * 1), and are never edited themselves. A fit to the board's size sets `count`, as it sets
+   * `repeat` for a pattern.
+   */
+  base?: { species: string; width: number; count: number; symmetric: boolean; places: { at: number; strips: StripSpec[] }[] };
   /**
    * Set by fitting the board to its target, never typed. `scale` multiplies the width of every
    * strip that is not locked, so the board comes out exactly the target width. `along` is added,

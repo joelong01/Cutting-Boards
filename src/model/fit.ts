@@ -1,3 +1,4 @@
+import { baseOf, withBase } from './base';
 import { isBlocks, reblock } from './blocks';
 import { fitFlatBlocks, inferBlocks } from './blocksFlat';
 import { dimensionsOf, isLocked, layupOf, milledStrips, sizingOf, unfitted, withLayup, woodSetsThickness } from './design';
@@ -70,9 +71,14 @@ function stockFor(d: Design, slices: number): Design {
   return withLayup(d, { length: hi / 4 });
 }
 
+/** How many times a design's strips are taken across the board: a pattern's repeats, or the places of a base. */
+const repeatsOf = (d: Design): number => baseOf(layupOf(d))?.count ?? layupOf(d).repeat;
+/** The design with its strips taken `r` times: a pattern repeated, or a base of that many places. */
+const withRepeats = (d: Design, r: number): Design => (baseOf(layupOf(d)) ? withBase(d, { count: r }) : withLayup(d, { repeat: r }));
+
 /** Which finished side the strip count moves, and which the stock length: a quarter-turn step can swap them. */
 function axesOf(design: Design, base: readonly number[]): { repeatAxis: 0 | 2; lengthAxis: 0 | 2 } {
-  const withRepeat = finalSize(withLayup(design, { repeat: layupOf(design).repeat + 1 }));
+  const withRepeat = finalSize(withRepeats(design, repeatsOf(design) + 1));
   const repeatAxis = withRepeat && Math.abs(withRepeat[0] - base[0]) > Math.abs(withRepeat[2] - base[2]) ? 0 : 2;
   return { repeatAxis, lengthAxis: repeatAxis === 0 ? 2 : 0 };
 }
@@ -209,8 +215,10 @@ function exactly(d: Design, slices = 0): Design {
   const base = finalSize(d);
   if (!base || !canGiveWay(d)) return d;
   const long = Math.max(d.target.length, d.target.width), short = Math.min(d.target.length, d.target.width);
-  /** The target for a finished side: the longer target side for whichever side is longer now. */
-  const goalFor = (axis: 0 | 2) => ((axis === 0 ? base[0] >= base[2] : base[2] > base[0]) ? long : short);
+  // A base with some of it replaced has its strips the long way of the board, however near square it is.
+  const along = baseOf(layupOf(d)) ? axesOf(d, base).lengthAxis : null;
+  /** The target for a finished side: the longer target side for whichever side is longer now, or on a base for the side the strips run along. */
+  const goalFor = (axis: 0 | 2) => ((along !== null ? axis === along : axis === 0 ? base[0] >= base[2] : base[2] > base[0]) ? long : short);
   /**
    * Find the value of one adjustment that puts the side it moves exactly on its target, starting
    * from `start` and staying between `lo` and `hi`. The side moves in a straight line with the
@@ -265,6 +273,7 @@ function exactly(d: Design, slices = 0): Design {
  * follows whatever steps are in it. On most boards each knob moves one finished side; on an
  * angled-cut board both move both, so if the first pass falls short it keeps adding a repeat and
  * re-finding the stock length. Returns the closest design found when the target cannot be reached.
+ * A base with some of it replaced (`Layup.base`) has no repeat: its number of places is what is found.
  * A design that cannot be built only because its stock is too short is fitted from longer stock;
  * one that cannot be built for any other reason comes back as it is.
  * `orientation` is as for `fitToTarget`.
@@ -284,7 +293,8 @@ function fitCounts(asGiven: Design, orientation: Design): Design {
   const short = Math.min(design.target.length, design.target.width);
   // With nothing to say how the board lay (it could not be built, and neither could the design
   // it is to lie like), the stock runs the long way of the board, as it does in every starter.
-  const across = lie ? lie[repeatAxis] >= lie[lengthAxis] : design === asGiven && base[repeatAxis] >= base[lengthAxis];
+  // A base with some of it replaced is always strips the long way of the board.
+  const across = baseOf(layupOf(design)) ? false : lie ? lie[repeatAxis] >= lie[lengthAxis] : design === asGiven && base[repeatAxis] >= base[lengthAxis];
   const repeatTarget = across ? long : short;
   const lengthTarget = across ? short : long;
 
@@ -293,7 +303,7 @@ function fitCounts(asGiven: Design, orientation: Design): Design {
 
   let best = design;
   for (let r = 1; r <= 80; r++) {
-    const d = withLayup(design, { repeat: r });
+    const d = withRepeats(design, r);
     const s = finalSize(d);
     if (s && s[repeatAxis] >= repeatTarget - 1e-9) {
       best = d;
@@ -301,8 +311,8 @@ function fitCounts(asGiven: Design, orientation: Design): Design {
     }
   }
   best = withLength(best);
-  for (let round = 0; round < 30 && layupOf(best).repeat < 80 && !covers(finalSize(best), design.target); round++) {
-    best = withLength(withLayup(best, { repeat: layupOf(best).repeat + 1 }));
+  for (let round = 0; round < 30 && repeatsOf(best) < 80 && !covers(finalSize(best), design.target); round++) {
+    best = withLength(withRepeats(best, repeatsOf(best) + 1));
   }
   return best;
 }

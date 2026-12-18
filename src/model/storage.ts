@@ -1,4 +1,6 @@
+import { baseOf, withBase } from './base';
 import { currentBlocks } from './blocksFlat';
+import { layupOf, withLayup } from './design';
 import { Defaults } from './defaults';
 import { newId } from './ids';
 import { validTools, type Tools } from './tools';
@@ -99,7 +101,7 @@ export function validateDesign(raw: unknown): Design {
   const batch = d.batch && typeof d.batch === 'object'
     ? { boards: Math.max(1, Math.min(12, Math.floor(Number(d.batch.boards)) || 1)), spare: Math.max(0, Math.min(24, Math.floor(Number(d.batch.spare)) || 0)), strips: Math.max(0, Math.min(24, Math.floor(Number(d.batch.strips)) || 0)) }
     : undefined;
-  return currentBlocks({
+  return currentBlocks(mendedBase({
     version: 2,
     name: typeof d.name === 'string' && d.name ? d.name : 'Untitled board',
     style: typeof d.style === 'string' ? d.style : undefined,
@@ -114,7 +116,19 @@ export function validateDesign(raw: unknown): Design {
     ...(stock ? { stock } : {}),
     steps: d.steps!,
     customSpecies: Array.isArray(d.customSpecies) ? d.customSpecies : [],
-  });
+  }));
+}
+
+/**
+ * A design whose first step says it is a base with some of it replaced (`Layup.base`), with that
+ * made whole: what of the base can be read is kept (`baseOf`) and the strips are written from it
+ * again, so the board drawn is the one its card describes whatever the file's strips said. A
+ * base that cannot be read is dropped, which leaves the strips as a pattern taken as it is.
+ */
+function mendedBase(design: Design): Design {
+  const layup = layupOf(design);
+  if (layup.base === undefined) return design;
+  return baseOf(layup) ? withBase(design, {}) : withLayup(design, { base: undefined });
 }
 
 export const fileSafe = (name: string) => name.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'board';

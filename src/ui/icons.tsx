@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about' | 'pictures' | 'tables' | 'buy' | 'tools';
+export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about' | 'pictures' | 'tables' | 'buy' | 'tools' | 'step' | 'finished';
 
 /**
  * The drawing for each toolbar icon on a 24 × 24 grid. Outlines take the button's text colour;
@@ -113,6 +113,21 @@ const DRAWINGS: Record<IconName, ReactNode> = {
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M9.5 4v16" />
       <path className="accent" d="M5.4 8.5h2M5.4 12h2M5.4 15.5h2" />
+    </>
+  ),
+  // One step of the build: loose strips, with the one being worked on picked out.
+  step: (
+    <>
+      <path d="M4 6h16M4 18h16" />
+      <path className="accent" d="M4 12h16" />
+      <path d="M2 6h.01M2 18h.01" />
+    </>
+  ),
+  // The finished board: a slab with rounded corners and its juice groove.
+  finished: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="3" />
+      <rect className="accent" x="6" y="9" width="12" height="6" rx="1.5" />
     </>
   ),
   // A sheet of numbered instructions.

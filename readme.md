@@ -158,6 +158,17 @@ Step 1, **Rip the strips**, is the first glue-up: the strips laid side by side.
 - **Repeat** is how many times the set of strips repeats across the board, and
   **End with first strip** adds one more of the first strip so the panel is symmetric. While the
   board is held at its size, the app sets the repeat and the stock length for you.
+- **Layout** chooses between that, a pattern that repeats, and **A base wood with stripes**: a
+  board that starts as one wood. Pick the **Base wood** and the **Strip width**; the card then lists
+  every strip across the board as a numbered place. Give a place another wood and it keeps its
+  width. **＋** on a row adds a stripe to that place, and the stripes in a place always add up to the
+  place: a new stripe, or a wider one, comes out of the widest stripe there. So a place of 1 5/8 can
+  be a 1/4 line, 1 1/8 of maple and another 1/4 line, and the board is as wide as it was.
+  The handle at the start of a row drags it: within its place, or into another. Click a handle to
+  pick its row, Ctrl-click to pick several, Shift-click to pick a run; dragging one of them moves
+  them all, and every strip of a place picked moves the place itself, the others shifting along.
+  **Symmetrical** does to the place opposite whatever is done to a place; untick it to change one
+  side only. The strips run the long way of the board, and how many there are follows its width.
 - The coloured bar under the rows shows the panel the strips make, and the line under it says how
   many strips and how big.
 
@@ -167,6 +178,10 @@ Step 1, **Rip the strips**, is the first glue-up: the strips laid side by side.
   operation; the outer buttons jump to the first step and to the finished board.
 - Click a step on the left, or a dot under the board, to stop on that step. The card at the top
   left says which step you are on, and **Show finished board** takes you back to the end.
+- **Show step** and **Show finished** on the toolbar choose what the board follows. With Show step
+  it is drawn as the step you pick leaves it. With Show finished it stays the finished board
+  whichever step you pick or change, so you see what every change does to the board you will have;
+  Play still runs through the steps, and a button under the board goes back to Show step.
 
   ![The 3D board part-way through: slices stood on end, before they are slid together](docs/3d-board-step.png)
 
@@ -521,7 +536,8 @@ The sections above are the directions. This is the full list, for looking things
 
   Clicking either tile shows the finished board.
 - **Strips.** Step 1, "Mill strips for first glue-up": species, width, order, a repeat count, and
-  "end with first strip" for a symmetric panel. Lengths accept shop fractions (`1 1/8`, `3/4`);
+  "end with first strip" for a symmetric panel; or a base wood whose strips can each be given
+  another wood or be split into stripes. Lengths accept shop fractions (`1 1/8`, `3/4`);
   Up/Down nudges by 1/16.
 - **Accent strips.** An "Insert accent strips" step takes a list of strips, like step 1 does:
   each gap between slices gets the whole stack, in order (walnut, maple, walnut, say). A strip can
