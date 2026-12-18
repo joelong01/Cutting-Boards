@@ -251,6 +251,18 @@ a numbered step with its own picture and instruction:
 - **Sand and oil** names the grits in order (80, 120, 180, 220, and 320 on an end-grain board)
   and says when to pop the grain: after the last grit, with a damp cloth, before the oil.
 - A juice groove in the top: the width of the router bit, the depth, and how it turns the corners.
+  **Face** puts it in the top or the bottom: the bottom keeps it clear of an inlay and leaves a
+  plain face to turn up, and its step says to turn the board over. A groove in the top that runs
+  through an inlay is warned of on its card, and the inlay is not drawn where the groove cuts it.
+  With the Shaper Origin chosen for **Juice groove** under Tools it is cut with the Origin: there
+  is no template and no file. The steps are scan the board, set the grid from edge B and end A,
+  draw a rectangle on the Origin the size of the board with its corner on the grid's zero, and
+  rout inside it with the distance from the edge as the offset: a pass at a time (the **Groove
+  pass** under Tools, 2 mm to begin with), then once more 0.1 mm deeper. With **AutoPass**
+  ticked under Tools the passes are left to it. A groove that is not the same distance from
+  every edge, or turns its corners at a radius, is cut inside a rectangle that is its outer edge.
+- **Shaper Origin inlay**: shapes of other woods let into the top, cut with a Shaper Origin. See
+  [Inlays with a Shaper Origin](#inlays-with-a-shaper-origin).
 - **Add the feet**: a round foot under each corner, sized for the common screw-on brass-and-rubber
   feet (0.82″ across, 0.35″ tall, 1″ in from each edge). All three sizes can be changed.
 
@@ -500,7 +512,9 @@ The sections above are the directions. This is the full list, for looking things
   there is always something on screen to tap.
 - **Grain switch.** **End grain / Edge grain** in the Target board card turns the open board
   round, keeping its woods, pattern and size: end to edge takes out the turn step and mills the
-  stock to the board's thickness; edge to end cuts and stands the slices up. Greyed out for
+  stock to the board's thickness; edge to end cuts and stands the slices up. A board whose
+  slices were only stood up and glued back (stripes made end grain) loses that cross cut and
+  glue-up as well when it goes to edge grain, so it is stripes again and not sawn squares. Greyed out for
   basket weave and chevron, which cannot be turned round. On the 3D board it swaps the whole
   recipe for the other one.
 - **Target board.** The first tile: which design the board is, in a dropdown of every design on
@@ -755,7 +769,7 @@ there is plenty of wood in it; and the sizes tried are the usual ones, not every
 drum sander and router table. Each has a tick (in my shop) and how it is read; the jointer sets no
 size in the instructions and has only the tick. Under them, each job (bringing strips to
 thickness, ripping to width, cross cutting to length, making a long-grain glue-up flat, making
-an end-grain or mixed-grain glue-up flat, edges and the juice groove) names the tool that does it,
+an end-grain or mixed-grain glue-up flat, corners and edges, the juice groove, inlays) names the tool that does it,
 from those ticked that can; a job with no tool ticked is written the preferred way. An
 end-grain or mixed-grain glue-up is the drum sander's once it is ticked, and the planer's until then.
 
@@ -766,6 +780,81 @@ length the cross cut's. Trimming is written as the rip is. Gluing, turning and s
 tool's. The cut list and the piece tables write thickness, width and length each by its tool.
 Kerf and rounding are still set under Dimensions, and the tools are kept in the browser's or the
 app's storage on the device.
+
+The **Shaper Origin** is in the list of tools, unticked until you have one, with **Inlays** as
+its job: the sizes in an inlay's steps are written as the Origin is set to read. Once it is
+ticked, **Shaper Origin, for inlays** is the tool's setup: the bit that clears the large pockets, the bit
+for detail, the deepest pass, the speed dial, the offset of a roughing pass and the step a tight
+fit is eased by. **Best practice** fills in what Shaper's guides say to start from in hardwood
+with the two bits every Origin comes with: 1/4″ and 1/8″, speed 4, 0.020″ and 0.003″. An inlay's
+instructions name every one of them. **On a Shaper Workstation** is for a shop that holds the work
+on one: it has ShaperTape of its own, so the steps fix the work to its Shelf, bring it level with
+that tape and scan it there, and lay no tape on the work. Best practice leaves that tick alone.
+
+### Inlays with a Shaper Origin
+
+**Shaper Origin inlay** under Finishing is off until ticked, like the other finishing cards, and
+its arrows move it among them. It starts first, before the corners and edges are cut, while the
+board's edges are square to set the Origin's grid from.
+
+- **Add an SVG drawing…** brings in a drawing: one made for the board, or any SVG file from
+  elsewhere. Every closed shape in it becomes an outline to inlay, at the size the file says.
+  Open lines, text and pictures cannot be inlaid and are left out, and the card says so. A
+  drawing too big for the board is made smaller to fit. More than one drawing can be added.
+  A file whose size and view box are of different shapes keeps its proportions, as a browser
+  shows it. A file that is damaged, or made to be slow to read, is read no slower than a sound one.
+- A file made for the board can say more. A shape's `data-wood` is its wood, by the wood's name
+  or id; its `data-role` is a group it belongs to; and a blue rectangle the size of the board, or
+  one with `data-role="guide"`, puts the drawing exactly where it was drawn.
+- **Place and set woods…** opens the board seen from above. Drag any outline and its whole
+  drawing moves. The fields beside it set where the drawing is from end A and edge A, its width
+  or height or size in percent, and turn it a quarter turn at a time.
+- Click an outline to pick it, Shift or Ctrl click for more, or drag a box on the board to pick
+  all it touches. The buttons pick every outline of one wood, one group or one size. The wood
+  chosen is given to all that are picked.
+- The drawings are copied into the design, so a `.board` file with an inlay is whole on its own.
+- **Pocket depth** and **Inlay wood thickness** start at 3/16″ and 1/4″: a quarter of an inch is
+  the thinnest most planers make, and the pieces stand 1/16″ above the board until made flush.
+- **Round corners to the bit** is ticked to start with. A round bit cannot cut a sharp corner:
+  not one that points outward when it cuts the pocket, nor one that points inward when it cuts the
+  piece. So every outline is fitted to the small bit set under Tools before it is cut: its corners
+  rounded to the bit's radius, and anything thinner than the bit left out. The pockets and the
+  pieces are cut from the same fitted outlines, so they match, and the board, the placing window
+  and the files all show them as they will be cut. The card says how many outlines changed and by
+  how much; one that already suits the bit, a round dot say, is left exactly as drawn. Unticked,
+  the outlines are cut as drawn and the steps say to square the corners with a file or a chisel.
+  The drawing in the design is never changed, so a different bit fits it afresh. A changed outline
+  is written to the files as short straight lines, a quarter of a thousandth of an inch off a
+  true curve at most. The fitting uses the Clipper library (`clipper-lib`).
+- The card offers the files for the Origin: one of the pockets, the whole top of the board with
+  its outline as a guide and each pocket as an inside cut at its depth; one of pieces for each
+  wood, laid out on the piece of wood they are cut from as outside cuts; and a list of every
+  piece as a CSV. They are in millimetres at true size.
+- At the bench the inlay is a run of steps, each written one numbered action at a time, with
+  every setting the Origin needs: mill the wood, rout each wood's pieces, tape and scan the
+  board, set the grid from edge B and end A, place the pockets file, clear the large pockets,
+  rout the small ones and every wall, fit, glue, and make flush. The pieces are cut first so
+  each can be tried in its pocket while the board is still scanned. Tape laid by hand goes past
+  the cuts on the side away from you, where the Origin's forward camera looks.
+- With a Workstation ticked under Tools, the board step is "scan the board on the Workstation".
+  Shaper writes no method for a flat board bigger than the Workstation's Shelf: the step says to
+  prop what hangs past it, and the tape indicator is the check that the far pockets can be cut.
+- The button names, the tape, the grid, the cut types and the offsets are from Shaper's own
+  guides. Shaper publishes no written method for inlays: the depth, the corners, the glue and
+  making flush are ordinary practice. Check the offset's sign on the tool, as the step says.
+- **Export → SVG files for the Shaper Origin** saves the same files as the buttons on the inlay's
+  card, asking only once. The desktop app shows one Save box, and each file is the name chosen
+  there followed by what it is ("name - pockets.svg"); a browser is given them as one zip. It is
+  in the menu only while the board has an inlay to cut. The app says what it saved and where. If
+  any of the files is already in the folder, the desktop app asks before replacing them.
+- A wood's name goes into its file's name with anything a file name cannot hold made a dash, and
+  two woods that would share a name get a number. An outline the small bit cannot cut is left out
+  of the files, the list and the steps, and the card says how many there are.
+- Milling the wood for the pieces is the planer's and the saw's work: its sizes are in the cut
+  list with the rest of the wood and are written as those tools read. Everything typed into the
+  Origin, the offsets included, is written as the Origin reads.
+- The board is drawn with the pockets empty from the step that cuts them and filled from the
+  glue-up on. The wood for the pieces is in the cut list.
 
 ### About and the version
 
@@ -832,6 +921,11 @@ described in one long instruction.
 ## Known limits
 
 - **Wood colours are approximations** picked by eye, and the grain is generated, not photographed.
+- **A path that overlaps itself is fitted to the bit by the even-odd rule**: where two parts of
+  one path lie over each other, the overlap becomes a hole. Unite such shapes in a drawing
+  program first.
+- **An inlay is drawn on the top of the board**, not cut into it. Pockets are sorted for the bits by the
+  box round each outline, so a long thin curve may need the small bit where the large is named.
 - **Strip sizes in the cut list are finished sizes.** Jointing and planing allowances are yours.
 - **The 3D board** is tumbling blocks only. The other 3D illusions (the "woven tube" look) are
   not here. Its trim off the ragged block comes out in odd decimals; the size it trims to is
@@ -926,8 +1020,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 657 tests: the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 64 checks of the real window: the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 757 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 76 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

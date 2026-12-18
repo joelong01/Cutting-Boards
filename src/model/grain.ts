@@ -42,6 +42,8 @@ function sameSlices(design: Design, cutAt: number, width: number): { length?: nu
  * - **End to edge**: the turns come out. What stood up becomes the board's thickness, so the
  *   stock thickness and the first cross cut swap: the cut makes the blocks as wide as the stock
  *   was thick, and the stock is milled as thick as the slices were cut (so squares stay square).
+ *   When the slices were only stood up and glued back (stripes), the cut and that glue-up come
+ *   out too: laid flat they would only saw the panel up and glue it together again.
  * - **Edge to end**: a turn goes in after the first cross cut, with the same swap. A recipe with
  *   no cross cut (stripes, a bordered board) gets one, with a turn and a glue-up, after the
  *   panel is first trued: cut it into slices as wide as the stock is thick and stand them up.
@@ -73,6 +75,15 @@ export function convertGrain(asFitted: Design, to: Grain): Design | null {
 
   if (to === 'edge') {
     if (!cut || steps.some((s) => s.type === 'turn' && s.sel.mode !== 'all')) return null;
+    // Slices that are only stood on end and glued back, with nothing done to them between, are
+    // there for the end grain alone: stripes made end grain. Laid flat they would be the panel
+    // sawn up and glued together again as it was, with a glue line at every cut. So the cut, the
+    // turn and that glue-up all come out, and the panel is the board, as it is when stripes are
+    // turned to end grain the other way round. The stock keeps its thickness: nothing swaps.
+    const glueAt = steps.findIndex((s, i) => i > cutAt && s.type === 'glue');
+    if (glueAt > cutAt && steps.slice(cutAt + 1, glueAt).every((s) => s.type === 'turn')) {
+      return { ...design, steps: steps.filter((_, i) => i < cutAt || i > glueAt) };
+    }
     const stock = cut.width + before;
     const width = Math.max(0.125, layupOf(design).thickness - before);
     return withLayup({

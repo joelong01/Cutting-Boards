@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld('boards', {
   writeAt: (full: string, text: string) => ipcRenderer.invoke('designs:writeAt', full, text),
   boxes: (next?: string) => ipcRenderer.invoke('designs:boxes', next),
   savePdf: (defaultName: string) => ipcRenderer.invoke('pdf:save', defaultName),
+  saveSet: (defaultName: string, files: { suffix: string; text: string }[]) => ipcRenderer.invoke('files:saveSet', defaultName, files),
 });

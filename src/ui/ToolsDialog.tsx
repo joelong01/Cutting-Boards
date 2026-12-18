@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { DEFAULT_TOOLS, JOB_LIST, MEASURES, TOOL_LIST, toolFor, toolsFor, type Job, type Measure, type ToolId, type Tools } from '../model/tools';
+import { BEST_SHAPER, DEFAULT_TOOLS, JOB_LIST, MEASURES, TOOL_LIST, toolFor, toolsFor, type Job, type Measure, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
+import { Len } from './inputs';
 
 interface Props {
   tools: Tools;
@@ -26,6 +27,19 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
 
   /** Change one tool. */
   const setTool = (id: ToolId, patch: Partial<Tools['tools'][ToolId]>) => onChange({ ...tools, tools: { ...tools.tools, [id]: { ...tools.tools[id], ...patch } } });
+  /** Change part of the Shaper Origin's setup. */
+  const setShaper = (patch: Partial<ShaperSetup>) => onChange({ ...tools, shaper: { ...tools.shaper, ...patch } });
+  /** A field for a number typed into the Origin in thousandths of an inch: an offset. */
+  const thousandths = (label: string, key: 'rough' | 'fitStep', title: string) => (
+    <label className="field" title={title}><span>{label}</span>
+      <input
+        className="int" type="number" aria-label={label} min={0} max={250} step={1} value={Math.round(tools.shaper[key] * 1000)}
+        onChange={(e) => Number(e.target.value) >= (key === 'fitStep' ? 1 : 0) && setShaper({ [key]: Number(e.target.value) / 1000 })}
+      />
+    </label>
+  );
+  // What the Origin stands on and the extensions it has are the shop's, not a practice: Best practice leaves them alone.
+  const best = JSON.stringify({ ...tools.shaper, workstation: false, autoPass: false }) === JSON.stringify(BEST_SHAPER);
   /** The choices of measurement, as a select's options. */
   const measures = MEASURES.map((m) => <option key={m.measure} value={m.measure}>{m.name}</option>);
 
@@ -89,6 +103,37 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
           "As the board is written" is the notation and rounding under Dimensions. The board is built on that one
           rounding whatever the tools read, so a size shown for another tool is converted, not rounded again: 1 1/2″ is 38.1 mm.
         </p>
+        {tools.tools.shaperOrigin.have ? (
+        <>
+        <h3>Shaper Origin, for inlays</h3>
+        <label className="shaper-workstation" title="A Shaper Workstation has ShaperTape of its own. With this ticked the instructions fix the work to its Shelf and scan it there, and lay no tape on the work.">
+          <input type="checkbox" aria-label="On a Shaper Workstation" checked={tools.shaper.workstation} onChange={(e) => setShaper({ workstation: e.target.checked })} />
+          <span>On a Shaper Workstation, which has its own tape: none is laid on the work</span>
+        </label>
+        <label className="shaper-workstation" title="AutoPass is an extension bought for the Origin. With this ticked a juice groove's passes are left to it: the depth of a pass is set once and the bit steps down by itself.">
+          <input type="checkbox" aria-label="AutoPass" checked={tools.shaper.autoPass} onChange={(e) => setShaper({ autoPass: e.target.checked })} />
+          <span>It has AutoPass, which steps the bit down by itself</span>
+        </label>
+        <div className="row shaper-setup">
+          <Len label="Bit for clearing" value={tools.shaper.clearBit} min={0.03125} title="The diameter of the bit that empties the large pockets." onChange={(clearBit) => setShaper({ clearBit })} />
+          <Len label="Bit for detail" value={tools.shaper.detailBit} min={0.03125} title="The diameter of the bit that cuts the small pockets, the wall of every pocket, and the pieces. Nothing narrower than it can be inlaid." onChange={(detailBit) => setShaper({ detailBit })} />
+          <Len label="Deepest pass" value={tools.shaper.pass} min={0.015625} title="The most a bit is taken down in one pass." onChange={(pass) => setShaper({ pass })} />
+          <Len label="Groove pass" value={tools.shaper.groovePass} min={0.015625} title="The most the wide bit of a juice groove is taken down in one pass. 2 mm is 5/64″." onChange={(groovePass) => setShaper({ groovePass })} />
+          <label className="field" title="The dial on the spindle, 1 to 6."><span>Speed dial</span>
+            <input className="int" type="number" aria-label="Speed dial" min={1} max={6} step={1} value={tools.shaper.speed} onChange={(e) => Number(e.target.value) >= 1 && Number(e.target.value) <= 6 && setShaper({ speed: Math.round(Number(e.target.value)) })} />
+          </label>
+          {thousandths('Rough offset, 0.001″', 'rough', 'How far outside the line a roughing pass is cut, in thousandths of an inch: what the last pass takes off clean.')}
+          {thousandths('Fit step, 0.001″', 'fitStep', 'How much wider a tight pocket is cut at a time, in thousandths of an inch.')}
+          <button className="best-practice" disabled={best} onClick={() => setShaper({ ...BEST_SHAPER, workstation: tools.shaper.workstation, autoPass: tools.shaper.autoPass })} title="Fill in what Shaper's guides say to start from in hardwood, with the two bits every Origin comes with">Best practice</button>
+        </div>
+        <p className="note">
+          {best ? 'This is best practice: ' : 'Best practice is '}the 1/4″ bit to clear and the 1/8″ bit for detail, the speed dial at 4, a roughing pass 0.020″
+          outside the line and then one on it, and a tight fit eased 0.003″ at a time. Those are from Shaper's own guides. Passes
+          1/8″ deep are gentler than the guides allow. Shaper publishes no written method for inlays, so the depth of the pockets and the
+          gluing and making flush in the instructions are ordinary practice.
+        </p>
+        </>
+        ) : <p className="note shaper-off">Tick Shaper Origin above to set its bits, speed and offsets for inlays.</p>}
         <footer>
           <button onClick={() => onChange(DEFAULT_TOOLS)} title="Every tool read as the board is written, and the usual four ticked">Reset</button>
           <button className="primary" onClick={onClose}>Close</button>

@@ -7,7 +7,7 @@ import { FEET } from './species';
 import { NO_FINISH, finishPanel } from './finish';
 import { inches } from './fractions';
 import { jobOf } from './tools';
-import type { AccentStrip, CornerTool, EdgeProfile, EdgeTool, Finish, FinishPart, Layup, Piece, Selector, Slice, Stage, Step, StockLine, StripSpec, Vec3 } from './types';
+import type { AccentStrip, CornerTool, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Layup, Piece, Selector, Slice, Stage, Step, StockLine, StripSpec, Vec3 } from './types';
 
 /**
  * The primitive actions: the things that are actually done to wood at the bench. Each one is a
@@ -102,8 +102,8 @@ export type Action =
    * `groove` is the groove it is for, which sets where it goes. Nothing is cut.
    */
   | { type: 'grooveTemplate'; stripWidth: number; thickness: number; groove: Omit<Finish['groove'], 'on'> }
-  /** Rout a juice groove round the top. See `Finish.groove` for what each number is. */
-  | { type: 'groove'; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number }
+  /** Rout a juice groove round the top, or the bottom when `side` says so. See `Finish.groove` for what each number is. */
+  | { type: 'groove'; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number; side?: GrooveSide }
   /** Screw a round foot under each corner: `diameter` across, `height` tall, its centre `inset` in from both edges. Nothing is cut. */
   | { type: 'addFeet'; diameter: number; height: number; inset: number }
   /** Sand and oil the board. Nothing is cut. */
@@ -1275,6 +1275,7 @@ function touch<P extends Exclude<FinishPart, 'template'>>(prev: Stage, part: P, 
     summary: cutUp.done[part] ?? '',
     warning: cutUp.skipped[part] ?? (undone ? `This does not fit with a step before it. ${cutUp.skipped[undone]}` : undefined),
     finish: part, finishing: { ...base, applied, skipped: cutUp.skipped },
+    ...(part === 'groove' && cutUp.groovePath ? { groovePath: cutUp.groovePath } : {}),
   };
 }
 
@@ -1384,7 +1385,7 @@ export const ACTIONS: { [K in ActionType]: Apply<K> } = {
   chamfer: (prev, a) => touch(prev, 'chamfer', { size: a.size, profile: a.profile, by: a.by }),
   roundOver: (prev, a) => touch(prev, 'roundover', { radius: a.radius, profile: a.profile, by: a.by }),
   grooveTemplate,
-  groove: (prev, a) => touch(prev, 'groove', { inset: a.inset, width: a.width, depth: a.depth, cornerRadius: a.cornerRadius, align: a.align, clear: a.clear }),
+  groove: (prev, a) => touch(prev, 'groove', { inset: a.inset, width: a.width, depth: a.depth, cornerRadius: a.cornerRadius, align: a.align, clear: a.clear, side: a.side }),
   sand,
   addFeet,
 };

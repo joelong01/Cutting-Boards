@@ -5,6 +5,7 @@ import { Defaults } from './defaults';
 import { newId } from './ids';
 import { validTools, type Tools } from './tools';
 import type { Design, RoughBoard, Stock } from './types';
+import { zipOf } from './zip';
 
 /** What the desktop shell exposes (electron/preload.cts). Absent when run in a plain browser. */
 interface BoardsApi {
@@ -26,6 +27,8 @@ interface BoardsApi {
   boxes(next?: string): Promise<{ kind: 'save' | 'open'; defaultPath: string; extensions: string[] }[]>;
   /** Ask where to save the print sheet as a PDF and write it there. Resolves to the path, or null if cancelled. */
   savePdf(defaultName: string): Promise<string | null>;
+  /** Ask once where to save several files and write them all there: each is the name chosen followed by its `suffix`. Resolves to the folder and the names written, or null if cancelled. */
+  saveSet(defaultName: string, files: { suffix: string; text: string }[]): Promise<{ dir: string; files: string[] } | null>;
 }
 
 declare global {
@@ -250,6 +253,24 @@ export function download(filename: string, href: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+/** What the zip of a set of files is called, after the name they share. */
+export const zipName = (base: string) => `${base} - Shaper Origin files.zip`;
+
+/**
+ * Save several files that go together, each named `base` and then what it is, asking only once.
+ * The desktop app shows one Save box: the name chosen there starts every file, in the folder
+ * chosen. A browser is handed them as one zip. Resolves to the names of what was saved and, on
+ * the desktop, the folder they are in; or null if cancelled.
+ */
+export async function exportFiles(base: string, files: { name: string; text: string }[]): Promise<{ files: string[]; dir?: string } | null> {
+  if (desktop) return desktop.saveSet(base, files.map((f) => ({ suffix: f.name.startsWith(base) ? f.name.slice(base.length) : ` - ${f.name}`, text: f.text })));
+  // The bytes are copied into a buffer of their own, which is what a Blob takes.
+  const url = URL.createObjectURL(new Blob([zipOf(files).slice().buffer], { type: 'application/zip' }));
+  download(zipName(base), url);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return { files: [zipName(base)] };
 }
 
 /**

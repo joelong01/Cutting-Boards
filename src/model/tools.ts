@@ -16,10 +16,10 @@ import { showLength, showSize, showText, type Units } from './units';
  */
 
 /** A tool the dialog lists. */
-export type ToolId = 'tableSaw' | 'trackSaw' | 'mitreSaw' | 'bandSaw' | 'jointer' | 'planer' | 'drumSander' | 'routerTable';
+export type ToolId = 'tableSaw' | 'trackSaw' | 'mitreSaw' | 'bandSaw' | 'jointer' | 'planer' | 'drumSander' | 'routerTable' | 'shaperOrigin';
 
 /** A job that sets a size, and so is done at a tool that is read in some measurement. */
-export type Job = 'rip' | 'crosscut' | 'thickness' | 'flatten' | 'flattenAcross' | 'rout';
+export type Job = 'rip' | 'crosscut' | 'thickness' | 'flatten' | 'flattenAcross' | 'rout' | 'groove' | 'inlay';
 
 /** What a step of the recipe is, as far as its sizes go: one job, or milling, which is three (thickness, rip and cross cut). */
 export type StepJob = Job | 'mill';
@@ -33,6 +33,59 @@ export interface ToolSetting {
   measure: Measure;
 }
 
+/**
+ * How a Shaper Origin is set up for inlays: the bits used and the numbers typed into the tool.
+ * The instructions for an inlay name every one of them.
+ */
+export interface ShaperSetup {
+  /** The diameter of the bit that clears the large pockets. */
+  clearBit: number;
+  /** The diameter of the bit that cuts the small pockets, the walls of every pocket, and the pieces. Nothing narrower than it can be cut. */
+  detailBit: number;
+  /** The spindle speed dial, 1 to 6. */
+  speed: number;
+  /** The most a bit is taken down in one pass. */
+  pass: number;
+  /** The offset of a roughing pass, which leaves this much wood for the last pass to take off clean. */
+  rough: number;
+  /** How much the offset of a pocket's wall is changed at a time to loosen a piece that is too tight. */
+  fitStep: number;
+  /** The most the bit is taken down in one pass of a juice groove, whose bit is far wider than an inlay's. */
+  groovePass: number;
+  /** Whether the Origin has the AutoPass extension, which takes a cut down a pass at a time by itself. */
+  autoPass: boolean;
+  /** Whether the work is held on a Shaper Workstation, which has its own ShaperTape: none is then laid on the work. */
+  workstation: boolean;
+}
+
+/** The Origin as a design's steps are written for it: its setup, and whether the juice groove is cut with it. */
+export type OriginUse = ShaperSetup & { groove?: boolean };
+
+/**
+ * What Shaper's own guides say to start from in hardwood, with the two bits every Origin comes
+ * with: the 1/4″ bit to clear and the 1/8″ bit for detail, the speed dial at 4, a roughing pass
+ * 0.02″ off the line and then one on it, and a fit loosened 0.003″ at a time. Its guides allow a
+ * pass as deep as the bit is wide; half that for the larger bit is kinder to a first try. A juice
+ * groove's wide bit goes down 2 mm at a time, which is the owner's practice and not from a guide.
+ */
+export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.003, groovePass: 2 / 25.4, autoPass: false, workstation: false };
+
+/** A saved Shaper setup made whole: any number missing or out of what the tool can do is the usual one. */
+export function validShaper(raw: unknown): ShaperSetup {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ShaperSetup, unknown>>;
+  /** A number within a range, or the usual one. */
+  const within = (key: Exclude<keyof ShaperSetup, 'workstation' | 'autoPass'>, lo: number, hi: number) => {
+    const v = r[key];
+    return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : BEST_SHAPER[key];
+  };
+  return {
+    // The Origin takes cutters up to an inch across.
+    clearBit: within('clearBit', 0.03, 1), detailBit: within('detailBit', 0.03, 1),
+    speed: Math.round(within('speed', 1, 6)), pass: within('pass', 0.01, 1), rough: within('rough', 0, 0.25), fitStep: within('fitStep', 0.001, 0.05), groovePass: within('groovePass', 0.01, 1),
+    autoPass: r.autoPass === true, workstation: r.workstation === true,
+  };
+}
+
 /** Everything the Tools dialog sets. */
 export interface Tools {
   tools: Record<ToolId, ToolSetting>;
@@ -40,6 +93,8 @@ export interface Tools {
   jobs: Record<Job, ToolId>;
   /** How a size no tool makes is written: the buy list, the finished board, a glue-up's width. */
   preferred: Measure;
+  /** The Shaper Origin's bits and settings, for inlays. */
+  shaper: ShaperSetup;
 }
 
 /** The tools offered, in the order the dialog lists them, each with the jobs it can do, the likeliest tool for a job first among them. */
@@ -51,7 +106,9 @@ export const TOOL_LIST: { id: ToolId; name: string; jobs: Job[] }[] = [
   { id: 'jointer', name: 'Jointer', jobs: [] },
   { id: 'planer', name: 'Planer', jobs: ['thickness', 'flatten', 'flattenAcross'] },
   { id: 'drumSander', name: 'Drum sander', jobs: ['flattenAcross', 'flatten', 'thickness'] },
-  { id: 'routerTable', name: 'Router table', jobs: ['rout'] },
+  { id: 'routerTable', name: 'Router table', jobs: ['rout', 'groove'] },
+  // The Origin is set to inches or millimetres on its own screen: the sizes of an inlay's steps, and of a groove cut with it, are written as it reads.
+  { id: 'shaperOrigin', name: 'Shaper Origin', jobs: ['inlay', 'groove'] },
 ];
 
 /** The jobs, in the order the dialog lists them, each with what it is called there. */
@@ -61,7 +118,9 @@ export const JOB_LIST: { job: Job; name: string }[] = [
   { job: 'crosscut', name: 'Cross cutting to length' },
   { job: 'flatten', name: 'Making a glue-up flat: long grain' },
   { job: 'flattenAcross', name: 'Making a glue-up flat: end grain or mixed grain' },
-  { job: 'rout', name: 'Edges and the juice groove' },
+  { job: 'rout', name: 'Corners and edges' },
+  { job: 'groove', name: 'Juice groove' },
+  { job: 'inlay', name: 'Inlays' },
 ];
 
 /** The ways a tool can be read, in the order the dialog offers them. */
@@ -73,7 +132,7 @@ export const MEASURES: { measure: Measure; name: string }[] = [
 ];
 
 /**
- * The tools a shop starts with: the usual four, each read as the board is written, so nothing reads
+ * The tools a shop starts with: the usual four (a Shaper Origin is ticked by those who have one), each read as the board is written, so nothing reads
  * differently until a tool is set. A glue-up of end grain or mixed grain is the drum sander's when
  * there is one; until it is ticked that job falls to the planer (`toolFor`).
  */
@@ -87,9 +146,11 @@ export const DEFAULT_TOOLS: Tools = {
     planer: { have: true, measure: 'board' },
     drumSander: { have: false, measure: 'board' },
     routerTable: { have: true, measure: 'board' },
+    shaperOrigin: { have: false, measure: 'board' },
   },
-  jobs: { rip: 'tableSaw', crosscut: 'tableSaw', thickness: 'planer', flatten: 'planer', flattenAcross: 'drumSander', rout: 'routerTable' },
+  jobs: { rip: 'tableSaw', crosscut: 'tableSaw', thickness: 'planer', flatten: 'planer', flattenAcross: 'drumSander', rout: 'routerTable', groove: 'routerTable', inlay: 'shaperOrigin' },
   preferred: 'board',
+  shaper: BEST_SHAPER,
 };
 
 /** The tools that can do a job, in the order they are listed. */
@@ -112,7 +173,7 @@ export function validTools(raw: unknown): Tools {
     const saved = (r.jobs as Record<string, unknown> | undefined)?.[job];
     return [job, toolsFor(job).includes(saved as ToolId) ? (saved as ToolId) : DEFAULT_TOOLS.jobs[job]];
   })) as Record<Job, ToolId>;
-  return { tools, jobs, preferred: measure(r.preferred, DEFAULT_TOOLS.preferred) };
+  return { tools, jobs, preferred: measure(r.preferred, DEFAULT_TOOLS.preferred), shaper: validShaper(r.shaper) };
 }
 
 /**
@@ -134,6 +195,9 @@ export function unitsFor(measure: Measure, board: Units): Units {
   if (measure === 'board') return board;
   return { imperial: measure !== 'metric', metric: measure === 'metric', decimal: measure === 'decimal' };
 }
+
+/** The Origin as the shop uses it: its setup, and whether the juice groove is its job. */
+export const originFor = (tools: Tools): OriginUse => ({ ...tools.shaper, groove: toolFor(tools, 'groove') === 'shaperOrigin' });
 
 /** The units to write a size in, given the job that makes it; no job is a size no tool makes. */
 export type Write = (job?: Job) => Units;
@@ -158,7 +222,7 @@ const JOB_OF: Partial<Record<ActionType, StepJob>> = {
   crosscut: 'crosscut', borderCut: 'crosscut', borderMitre: 'crosscut',
   ripPanel: 'rip', trim: 'rip',
   flatten: 'flatten',
-  roundCorners: 'rout', chamfer: 'rout', roundOver: 'rout', grooveTemplate: 'rout', groove: 'rout',
+  roundCorners: 'rout', chamfer: 'rout', roundOver: 'rout', grooveTemplate: 'groove', groove: 'groove',
 };
 
 /** The job an action is, or undefined when it sets no size at a tool. */
@@ -176,6 +240,14 @@ const LENGTH = String.raw`(?:\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)″`;
 /** Three lengths multiplied together (a size, thickness × width × length), or one length and the word after it. */
 const MILLED = new RegExp(`(${LENGTH}) × (${LENGTH}) × (${LENGTH})|(${LENGTH})(?=( thick| wide| long)?)`, 'g');
 
+/** A number typed into a tool in decimal inches, marked "inch" (see `typed` in shaper.ts): an offset, or a depth too fine for a rule. */
+const TYPED = /([+−]?)(\d+(?:\.\d+)?) inch\b/g;
+
+/** Such numbers written for a tool read in millimetres, to a hundredth; for one read in inches they stay as they are. */
+const typedFor = (text: string, units: Units): string => (units.metric && !units.imperial
+  ? text.replace(TYPED, (_all, sign: string, n: string) => `${sign}${Math.round(Number(n) * 2540) / 100} mm`)
+  : text);
+
 /**
  * An instruction rewritten for the tools. A step that is one job is written whole the way that
  * job's tool is read, so every number needed at the saw is in the saw's units; a step that is no
@@ -185,7 +257,7 @@ const MILLED = new RegExp(`(${LENGTH}) × (${LENGTH}) × (${LENGTH})|(${LENGTH})
  * is written the preferred way.
  */
 export function showStep(text: string, job: StepJob | undefined, write: Write): string {
-  if (job !== 'mill') return showText(text, write(job));
+  if (job !== 'mill') return showText(typedFor(text, write(job)), write(job));
   const cue: Record<string, Job> = { ' thick': 'thickness', ' wide': 'rip', ' long': 'crosscut' };
   return text.replace(MILLED, (_all, t?: string, w?: string, l?: string, one?: string, word?: string) => {
     if (t && w && l) return [showText(t, write('thickness')), showText(w, write('rip')), showText(l, write('crosscut'))].join(' × ');

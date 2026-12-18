@@ -11,10 +11,24 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.16.0**; `package.json` on the working branch says 0.17.0, the version
+- `main` is at **0.17.0**; `package.json` on the working branch says 0.18.0, the version
   its merge will release (a `model:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 690 tests (`npm test`) and 72 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 757 tests (`npm test`) and 76 checks of the real window (`npm run smoke`) pass.
+- An inlay's outlines are fitted to the Origin's small bit unless `Inlay.round` is false
+  (`fitToBit` in `src/model/bitfit.ts`, which uses `clipper-lib`, the app's one new dependency):
+  `placedShapes(inlay, size, bit)` gives them as cut, and the files, the steps and the view take them from it.
+- A Shaper Origin inlay is a finishing step (`Finish.inlay`, in `finish.order`): SVG files are read
+  as outlines in inches (`readSvg` in `src/model/svg.ts`, no browser needed), copied into the design
+  and placed as whole drawings (`src/model/inlay.ts`), each outline with a wood. `src/model/shaper.ts`
+  writes the stages (`inlayStages`, each with numbered `Stage.actions`) and the files for the tool
+  (`shaperFiles`); the bits and settings are the shop's (`Tools.shaper`, `BEST_SHAPER`), passed to
+  `run`. The view draws `Stage.inlay` on the top face (`buildInlay` in `scene.ts`); the pieces are
+  not cut. `src/ui/InlayEditor.tsx` places drawings and sets woods. The Origin is a tool in the
+  list with the jobs `inlay` and `groove`; `originFor(tools)` says whether it cuts the juice groove,
+  and then `grooveStages` writes the groove as scan, grid, place and rout from `Stage.groovePath`,
+  with no template. `ShaperSetup.workstation` swaps the taping for a Shaper Workstation. Not yet: zoom in the
+  editor, anything tried on a real Origin.
 - Show step and Show finished on the toolbar: `viewFinished` in `App.tsx` holds the view on the
   last stage (`index`) while the step picked (`at`) still outlines its card and places a new step.
 - A board can start as one wood, the base (`Layup.base`, `src/model/base.ts`): a row of places of

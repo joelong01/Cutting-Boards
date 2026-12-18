@@ -4,6 +4,8 @@ import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, typ
 import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
 import { newId } from './ids';
+import { fileBase, grooveCrossesInlay, grooveStages, inlayStages } from './shaper';
+import { BEST_SHAPER, type OriginUse } from './tools';
 import type { AccentStrip, Design, Finish, FinishPart, PatternStrip, Stage, Step, StripSpec } from './types';
 
 export { describeSelector, expandStrips, matches } from './actions';
@@ -209,9 +211,11 @@ export function perform(prev: Stage, actions: Action[], title: string, names: Na
   return whole(performEach(prev, actions, title, names), title);
 }
 
-/** What a groove cut before the top edge detail must stay clear of: that detail's size. Nothing when the edge is cut first, or not at all. */
-const clearOf = (f: Required<Finish>): { clear?: number } =>
-  (f.roundover.on && f.order.indexOf('groove') < f.order.indexOf('roundover') ? { clear: f.roundover.radius } : {});
+/** What a groove cut before the edge detail of its own face must stay clear of: that detail's size. Nothing when the edge is cut first, or not at all. */
+const clearOf = (f: Required<Finish>): { clear?: number } => {
+  const [part, size] = f.groove.side === 'bottom' ? ['chamfer' as const, f.chamfer.size] : ['roundover' as const, f.roundover.radius];
+  return f[part].on && f.order.indexOf('groove') < f.order.indexOf(part) ? { clear: size } : {};
+};
 
 /**
  * The finishing steps a design can have. They are not in its list of steps: each is on or off in
@@ -224,9 +228,9 @@ export const FINISH_STEPS: { part: FinishPart; title: string; action: (f: Requir
   { part: 'roundover', title: 'Top edge detail', action: (f) => ({ type: 'roundOver', radius: f.roundover.radius, ...(f.roundover.profile === 'chamfer' ? { profile: 'chamfer' as const, ...(f.roundover.by === 'saw' ? { by: 'saw' as const } : {}) } : {}) }) },
   {
     part: 'template', title: 'Juice groove template',
-    action: (f) => ({ type: 'grooveTemplate', stripWidth: f.template.stripWidth, thickness: f.template.thickness, groove: { inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, ...clearOf(f) } }),
+    action: (f) => ({ type: 'grooveTemplate', stripWidth: f.template.stripWidth, thickness: f.template.thickness, groove: { inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, side: f.groove.side, ...clearOf(f) } }),
   },
-  { part: 'groove', title: 'Juice groove', action: (f) => ({ type: 'groove', inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, ...clearOf(f) }) },
+  { part: 'groove', title: 'Juice groove', action: (f) => ({ type: 'groove', inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, side: f.groove.side, ...clearOf(f) }) },
 ];
 export const SAND_TITLE = 'Sand and oil';
 export const FEET_TITLE = 'Add the feet';
@@ -430,11 +434,12 @@ function ripSpares(design: Design, stage: Stage, names: Names) {
 /**
  * Run a design from a clear bench. `parts[i]` are the stages of steps[i], one for each
  * operation, and `steps[i]` is that step whole. When the recipe ends in a sound panel,
- * `finishing` has a stage for each finishing touch the design has turned on, in the order of
- * FINISH_STEPS, and one for sanding and oiling. Warnings are added to both views of a step, and
+ * `finishing` has a stage for each finishing touch the design has turned on, in the order
+ * the design gives (`Finish.order`), the stages of an inlay among them if it has one
+ * (`inlayStages`, written for the Shaper Origin as `shaper` sets it up; a juice groove is too when `shaper.groove` says the Origin cuts it, see `grooveStages`), and one for sanding and oiling. Warnings are added to both views of a step, and
  * the instructions say where a size is set for good (`sayLastChances`).
  */
-function build(design: Design, names: Names): { parts: Stage[][]; steps: Stage[]; finishing: Stage[] } {
+function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): { parts: Stage[][]; steps: Stage[]; finishing: Stage[] } {
   const parts: Stage[][] = [];
   const sizing = sizingOf(design);
   // More than one board from the first glue-up, or slices to spare: longer stock, then a pick after the first cross cut.
@@ -489,13 +494,43 @@ function build(design: Design, names: Names): { parts: Stage[][]; steps: Stage[]
     const finish = finishOf(design);
     // The template is for the groove: without a groove there is nothing to make one for.
     // In the design's order, the template just before its groove.
-    const inOrder = finish.order.flatMap((p) => (p === 'groove' ? ['template' as const, p] : [p])).map((p) => FINISH_STEPS.find((t) => t.part === p)!);
-    const touches = inOrder.filter((t) => finish[t.part].on && (t.part !== 'template' || finish.groove.on));
-    for (const t of touches) finishing.push(perform(finishing[finishing.length - 1] ?? last, [rounded(t.action(finish), sizing.grid)], t.title, names));
-    if (touches.length) finishing.push(perform(finishing[finishing.length - 1], [{ type: 'sand' }], SAND_TITLE, names));
+    const inOrder = finish.order.flatMap((p) => (p === 'groove' ? ['template' as const, p] : [p]));
+    // The inlay once it is in the board: each later cut makes its stage afresh from the board, so it is put back on every one for the view to draw.
+    let inlaid: Stage['inlay'];
+    // The groove once it is cut, kept on every later stage too: the view leaves an inlay off where a groove in the same face has cut it away.
+    let grooved: Stage['groovePath'];
+    /** Add a finishing stage, with the inlay on it if the board has one by now, and the groove's line if it is cut. */
+    const add = (stage: Stage) => {
+      grooved = stage.groovePath ?? grooved;
+      finishing.push({ ...stage, ...(inlaid ? { inlay: inlaid } : {}), ...(grooved ? { groovePath: grooved } : {}) });
+    };
+    for (const p of inOrder) {
+      const before = finishing[finishing.length - 1] ?? last;
+      if (p === 'inlay') {
+        // An inlay is many stages, written for the Shaper Origin as the shop has it set up.
+        const made = inlayStages(before, finish.inlay, shaper, names, fileBase(design.name));
+        finishing.push(...made.map((s) => (grooved ? { ...s, groovePath: grooved } : s)));
+        inlaid = made[made.length - 1]?.inlay ?? inlaid;
+        continue;
+      }
+      const t = FINISH_STEPS.find((s) => s.part === p)!;
+      // A groove cut with the Origin follows a rectangle drawn on the tool, not a template: no template is made, and the cut is the Origin's steps.
+      if (shaper.groove && p === 'template') continue;
+      if (shaper.groove && p === 'groove' && finish.groove.on) {
+        const cut = perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names);
+        for (const s of cut.groovePath ? grooveStages(before, cut, shaper) : [cut]) add(s);
+        continue;
+      }
+      if (finish[t.part].on && (t.part !== 'template' || finish.groove.on)) add(perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names));
+    }
+    // A groove through an inlay in the same face cuts the inlay away: said on the step that cuts the groove.
+    const crossed = finish.inlay.on && finish.groove.on ? finishing.find((s) => s.finish === 'groove' && s.groovePath && grooveCrossesInlay(s.groovePath, finish.inlay, [last.size[0], last.size[2]])) : undefined;
+    const cutting = crossed && [...finishing].reverse().find((s) => s.finish === 'groove');
+    if (cutting) cutting.warning = [cutting.warning, 'The juice groove runs through the inlay and would cut it away. Move the inlay inside the groove, or cut the groove in the other face.'].filter(Boolean).join(' ');
+    if (finishing.length) add(perform(finishing[finishing.length - 1], [{ type: 'sand' }], SAND_TITLE, names));
     // Feet go on last of all, once the board is sanded and oiled, and with or without any other touch.
     if (finish.feet.on) {
-      finishing.push(perform(finishing[finishing.length - 1] ?? last, [rounded({ type: 'addFeet', diameter: finish.feet.diameter, height: finish.feet.height, inset: finish.feet.inset }, sizing.grid)], FEET_TITLE, names));
+      add(perform(finishing[finishing.length - 1] ?? last, [rounded({ type: 'addFeet', diameter: finish.feet.diameter, height: finish.feet.height, inset: finish.feet.inset }, sizing.grid)], FEET_TITLE, names));
     }
   }
   return { parts, steps, finishing };
@@ -506,8 +541,8 @@ function build(design: Design, names: Names): { parts: Stage[][]; steps: Stage[]
  * drawn, played and written out as instructions. Each says which step it belongs to (`step`).
  * A step that is one operation has one stage; "Start another panel" has several.
  */
-export function run(design: Design, names: Names = (id) => id): Stage[] {
-  const built = build(design, names);
+export function run(design: Design, names: Names = (id) => id, shaper?: OriginUse): Stage[] {
+  const built = build(design, names, shaper);
   return [...built.parts.flat(), ...built.finishing];
 }
 
@@ -538,8 +573,8 @@ export function wholeSteps(design: Design, stages: Stage[]): Stage[] {
  * instructions and stock of every operation in it, and the finishing stages follow. This is the
  * view for a step's card in the list and for anything that asks what a step leaves.
  */
-export function runSteps(design: Design, names: Names = (id) => id): Stage[] {
-  const built = build(design, names);
+export function runSteps(design: Design, names: Names = (id) => id, shaper?: OriginUse): Stage[] {
+  const built = build(design, names, shaper);
   return [...built.steps, ...built.finishing];
 }
 

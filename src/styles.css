@@ -573,3 +573,48 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: #1d
 .lumber-sizes td { padding: 2px 6px 2px 0; vertical-align: middle; }
 .lumber-sizes tr.off td { opacity: 0.55; }
 .lumber-sizes .len input { width: 64px; }
+
+/* The numbered actions of a step written out one at a time: an inlay's. */
+ol.actions { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; line-height: 1.4; }
+.print-sheet ol.actions { font-size: 9.5pt; gap: 2pt; }
+
+/* The inlay's card, and the window that places a drawing and sets its woods. */
+.inlay-card .row.drawing { width: 100%; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 0; }
+.inlay-card .row.drawing button { border: 0; background: transparent; color: var(--dim); padding: 0 4px; }
+.file-button { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; background: var(--card); color: var(--ink); font-size: 13px; cursor: pointer; }
+.file-button:hover { border-color: var(--accent); }
+.file-button.disabled { opacity: 0.5; cursor: default; }
+.file-button input { display: none; }
+.origin-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.origin-files small { flex-basis: 100%; }
+.origin-files button { font-size: 12px; }
+.modal.inlay-editor { width: min(1500px, calc(100vw - 24px)); height: calc(100vh - 24px); max-height: none; display: flex; flex-direction: column; box-sizing: border-box; }
+.modal.inlay-editor header { justify-content: space-between; }
+.inlay-body { flex: 1; min-height: 0; display: flex; gap: 16px; margin-top: 10px; }
+.inlay-plan { flex: 1; min-width: 0; height: 100%; background: #f3efe8; border: 1px solid var(--line); border-radius: 8px; touch-action: none; user-select: none; cursor: crosshair; }
+.inlay-plan .plan-names { fill: var(--dim); font-weight: 600; pointer-events: none; }
+.inlay-plan .plan-shape { stroke: rgba(20, 14, 10, 0.75); cursor: move; }
+.inlay-plan .plan-shape.picked { stroke: var(--accent); }
+.inlay-plan .plan-shape.off { stroke: #c0392b; }
+.inlay-plan .plan-art { fill: none; stroke: var(--accent); pointer-events: none; opacity: 0.7; }
+.inlay-plan .plan-box { fill: rgba(31, 111, 208, 0.12); stroke: var(--accent); pointer-events: none; }
+.inlay-side { width: 300px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.inlay-side h3 { margin: 6px 0 0; font-size: 14px; }
+.inlay-side .note { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.4; }
+.inlay-side .row { margin-top: 0; }
+.inlay-side .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 12px; padding: 2px 10px 2px 6px; font-size: 12px; }
+.pick-chip i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.25); display: inline-block; }
+.inlay-side .picked-wood { align-items: center; }
+.inlay-side .picked-wood .count { font-weight: 600; font-size: 13px; }
+.inlay-side .warning { margin: 0; }
+.modal.tools-dialog .shaper-setup { margin-top: 8px; }
+.modal.tools-dialog .shaper-workstation { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.modal.tools-dialog .shaper-setup .field { display: flex; }
+@media (max-width: 760px) {
+  .inlay-body { flex-direction: column; }
+  .inlay-side { width: auto; max-height: 45%; }
+}
+/* Folded to its first lines like any caption until the pointer is on it; then the list scrolls. */
+.overlay.caption.with-actions { text-align: left; max-width: min(760px, calc(100% - 24px)); }
+.overlay.caption.with-actions:hover { overflow: auto; }
