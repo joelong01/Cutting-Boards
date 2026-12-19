@@ -1,19 +1,21 @@
 import type { Design, Species } from './types';
 
 // Colours are approximations of oiled wood, chosen by eye. They are a guide, not a match.
+// Yellowheart, canarywood and bloodwood are measured from a photograph of boards wetted in spots, in open shade.
 export const BUILTIN_SPECIES: Species[] = [
   { id: 'maple', name: 'Hard maple', color: '#e9d4aa' },
   { id: 'walnut', name: 'Black walnut', color: '#5a3a28' },
   { id: 'cherry', name: 'Cherry', color: '#b46a3f' },
   { id: 'purpleheart', name: 'Purpleheart', color: '#7a3b69' },
   { id: 'padauk', name: 'Padauk', color: '#b5411f' },
-  { id: 'yellowheart', name: 'Yellowheart', color: '#e2bb3e' },
+  { id: 'yellowheart', name: 'Yellowheart', color: '#dbb357' },
+  { id: 'canarywood', name: 'Canarywood', color: '#c9a56e' },
   { id: 'white-oak', name: 'White oak', color: '#c7a56c' },
   { id: 'sapele', name: 'Sapele', color: '#8b4c2e' },
   { id: 'ash', name: 'Ash', color: '#dccaa4' },
   { id: 'hickory', name: 'Hickory', color: '#c59f72' },
   { id: 'teak', name: 'Teak', color: '#a5773f' },
-  { id: 'bloodwood', name: 'Bloodwood', color: '#8d2a22' },
+  { id: 'bloodwood', name: 'Bloodwood', color: '#74332b' },
   { id: 'wenge', name: 'Wenge', color: '#3c2b23' },
   { id: 'beech', name: 'Beech', color: '#d9b78d' },
   { id: 'poplar', name: 'Poplar', color: '#cdc795' },

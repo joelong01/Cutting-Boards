@@ -11,10 +11,10 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.17.0**; `package.json` on the working branch says 0.18.0, the version
+- `main` is at **0.18.0**; `package.json` on the working branch says 0.19.0, the version
   its merge will release (a `model:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 757 tests (`npm test`) and 76 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 759 tests (`npm test`) and 76 checks of the real window (`npm run smoke`) pass.
 - An inlay's outlines are fitted to the Origin's small bit unless `Inlay.round` is false
   (`fitToBit` in `src/model/bitfit.ts`, which uses `clipper-lib`, the app's one new dependency):
   `placedShapes(inlay, size, bit)` gives them as cut, and the files, the steps and the view take them from it.
