@@ -153,7 +153,8 @@ Step 1, **Rip the strips**, is the first glue-up: the strips laid side by side.
   up or down, copy it, or remove it. **S** marks it a spacer: a cheap strip that is sawn out later
   to leave a gap for an accent.
 - **+ Add strip** adds a row. **+ Custom wood** adds a species that is not in the list, with a
-  colour you pick.
+  colour you pick. The list has sixteen woods, from hard maple and black walnut to yellowheart,
+  canarywood and bloodwood.
 - **Stock length** and **Thickness** are the size of the strips before the first cut.
 - **Repeat** is how many times the set of strips repeats across the board, and
   **End with first strip** adds one more of the first strip so the panel is symmetric. While the
@@ -921,6 +922,8 @@ described in one long instruction.
 ## Known limits
 
 - **Wood colours are approximations** picked by eye, and the grain is generated, not photographed.
+  Yellowheart, canarywood and bloodwood are measured from a photograph of wetted boards, which is
+  closer but is still one board of each in one light.
 - **A path that overlaps itself is fitted to the bit by the even-odd rule**: where two parts of
   one path lie over each other, the overlap becomes a hole. Unite such shapes in a drawing
   program first.
@@ -1020,7 +1023,7 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 757 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm test                                   # 759 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
 npm run smoke                              # builds, then 76 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
