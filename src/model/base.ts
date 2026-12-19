@@ -6,9 +6,18 @@ import type { Design, Layup, StripSpec } from './types';
  * A board that starts as one wood, the base, and has some of it replaced: an accent strip, or a
  * centre of two or three woods with the rest of the board the same wood. The base is a row of
  * places, each one strip of the base wood, all the same width. A place can be given another
- * wood, or several stripes that together are as wide as the place, so the board keeps its width
- * whatever is done to it. See `Layup.base` for how it is stored; these functions read it and
- * change it, and write the layup's strips from it each time.
+ * wood, or several stripes in its stead, which are as wide as they are typed: they need not add
+ * up to the place.
+ *
+ * One rule holds throughout: a width that is typed changes that strip and no other. Only the
+ * base wood ever gives way, and only where that is what was asked for: a stripe added to a place
+ * is let into the base wood there, one taken out gives its width back to it, and a new width for
+ * the base strips is passed on to the base wood left in a split place. Holding the board at its
+ * size is the fit's work (fit.ts), and there too only the base wood is milled narrower or wider:
+ * the strips of another wood are marked to keep their widths (`stripsOf`).
+ *
+ * See `Layup.base` for how it is stored; these functions read it and change it, and write the
+ * layup's strips from it each time.
  */
 export type Base = NonNullable<Layup['base']>;
 
@@ -64,38 +73,33 @@ export function placesOf(base: Base): Place[] {
 }
 
 /**
- * The whole panel's strips, in order, each marked with its place so the strips of a place are
- * milled to add up to it (`StripSpec.place`). A mirrored strip is given an id of its own, since
- * it is a second piece of wood.
+ * The whole panel's strips, in order, each marked with its place (`StripSpec.place`). A mirrored
+ * strip is given an id of its own, since it is a second piece of wood. A strip of another wood
+ * than the base is marked to keep its width when the board is fitted to its size, however wide
+ * it is, so that only the base wood gives way; on a board with no base wood left in it there is
+ * nothing else to give way, and the strips are left to the usual rule (`isLocked`).
  */
 function stripsOf(base: Base): StripSpec[] {
-  return placesOf(base).flatMap((p) => p.strips.map((s) => ({ ...s, id: p.mirrored && !p.plain ? `${s.id}-m` : s.id, place: p.at })));
+  const places = placesOf(base);
+  const gives = places.some((p) => p.strips.some((s) => s.species === base.species));
+  return places.flatMap((p) => p.strips.map((s) => ({
+    ...s, id: p.mirrored && !p.plain ? `${s.id}-m` : s.id, place: p.at,
+    ...(gives && s.species !== base.species ? { locked: true } : {}),
+  })));
 }
 
-/**
- * Strips made to add up to `width`: the widest takes up the difference. When it cannot (it would
- * be left thinner than a stripe can be) every strip gives up a share of what it has over that
- * least, so none goes under it; only strips too many to fit at all change in plain proportion.
- */
-function madeToFit(strips: StripSpec[], width: number): StripSpec[] {
-  const sum = strips.reduce((w, s) => w + s.width, 0);
-  if (!strips.length || Math.abs(sum - width) < 1e-9) return strips;
-  const widest = strips.reduce((k, s, i) => (s.width > strips[k].width ? i : k), 0);
-  if (strips[widest].width + width - sum >= LEAST) return strips.map((s, i) => (i === widest ? { ...s, width: s.width + width - sum } : s));
-  // What each strip has over the least a stripe can be, and how much of that the place has room for.
-  const over = strips.reduce((w, s) => w + Math.max(0, s.width - LEAST), 0);
-  const kept = strips.reduce((w, s) => w + Math.min(s.width, LEAST), 0);
-  if (width < kept || !(over > 0)) return strips.map((s) => ({ ...s, width: (s.width * width) / sum }));
-  return strips.map((s) => ({ ...s, width: Math.min(s.width, LEAST) + (Math.max(0, s.width - LEAST) * (width - kept)) / over }));
-}
+/** Which of some strips is the widest one of a wood, or -1 when none of them is that wood. */
+const widestOf = (strips: StripSpec[], species: string): number => strips.reduce((k, x, i) => (x.species === species && (k < 0 || x.width > strips[k].width) ? i : k), -1);
 
 /**
  * The design with its base changed, and its strips written from the result. One that is a
  * pattern that repeats comes back as it is.
  *
- * A new width for the places is passed on to every place that was replaced, so each still adds
- * up to it; it is held to what leaves the widest strip of every such place no thinner than a
- * stripe can be, so narrowing the base never squeezes its lines.
+ * A new width for the places is passed on to a split place that is still as wide as the base
+ * strips were, stripes let into the base wood: its widest strip of the base wood takes the
+ * difference, down to the least a stripe can be, so the place stays as wide as its neighbours.
+ * The strips of other woods keep their widths, and a place with no base wood in it, or one that
+ * has been made wider or narrower than the base strips, is left as it is.
  *
  * A new number of places keeps what was replaced where it is from the middle of the board, not
  * from its first edge: a centre stays the centre when the board is made wider or narrower. A
@@ -110,20 +114,23 @@ export function withBase(design: Design, patch: Partial<Base>): Design {
   const species = patch.species ?? base.species;
   const shift = patch.places ? 0 : Math.floor(count / 2) - Math.floor(base.count / 2);
   const given = (patch.places ?? base.places).filter((p) => p.strips.length > 1 || p.strips[0]?.species !== species);
-  /** The least a place can be for its strips as they are: every strip but the widest, and the least a stripe can be. */
-  const least = (strips: StripSpec[]) => strips.reduce((w, s) => w + s.width, 0) - Math.max(...strips.map((s) => s.width)) + LEAST;
-  const asked = patch.width ?? base.width;
-  const width = Math.max(LEAST, asked < base.width ? Math.min(base.width, Math.max(asked, ...given.map((p) => least(p.strips)))) : asked);
+  const width = Math.max(LEAST, patch.width ?? base.width);
+  /** A split place's strips with its base wood taking up a change in the width of the base strips, when the place was as wide as they were. */
+  const passedOn = (strips: StripSpec[]): StripSpec[] => {
+    const k = widestOf(strips, base.species);
+    const even = Math.abs(strips.reduce((w, x) => w + x.width, 0) - base.width) < 1e-9;
+    return k < 0 || !even || width === base.width ? strips : strips.map((x, i) => (i === k ? { ...x, width: Math.max(LEAST, x.width + width - base.width) } : x));
+  };
   const next: Base = {
     species, width, count, symmetric: patch.symmetric ?? base.symmetric,
-    places: given.map((p) => ({ at: p.at + shift, strips: madeToFit(p.strips, width) })),
+    places: given.map((p) => ({ at: p.at + shift, strips: passedOn(p.strips) })),
   };
   return withLayup(design, { base: next, strips: stripsOf(next), repeat: 1, closeWithFirst: false });
 }
 
 /**
- * The design with place `at` holding `strips`, given in order across the board, made to add up
- * to the place's width. No strips, or a single strip of the base wood, is the place put back to
+ * The design with place `at` holding `strips`, given in order across the board, at the widths
+ * they are given. No strips, or a single strip of the base wood, is the place put back to
  * the base. On a symmetrical board a change to a place in the far half is a change to its mirror.
  */
 export function withPlace(design: Design, at: number, strips: StripSpec[]): Design {
@@ -150,42 +157,51 @@ export function withWood(design: Design, at: number, j: number, species: string)
 }
 
 /**
- * The design with strip `j` of place `at` made `width` wide. The place keeps its width: the
- * widest of its other strips gives up or takes the difference, and the width asked for is held
- * to what leaves that strip no thinner than a stripe can be. The strip itself can be asked for
- * as thin as 1/32 inch, the least the field takes. A place of one strip is as wide as the place,
+ * The design with strip `j` of place `at` made `width` wide, and nothing else changed: the
+ * strips beside it keep their widths, so the place, and the board, is wider or narrower by the
+ * difference. It can be asked for as thin as 1/32 inch, the least the field takes. A place that
+ * is still the base wood is as wide as the base strips, which is set for them all (`withBase`),
  * so there is nothing to change.
  */
 export function withStripeWidth(design: Design, at: number, j: number, width: number): Design {
-  const strips = stripsAt(design, at);
-  if (!strips?.[j] || strips.length < 2) return design;
-  const other = strips.reduce((k, s, i) => (i !== j && (k < 0 || s.width > strips[k].width) ? i : k), -1);
-  const to = Math.max(LEAST / 4, Math.min(width, strips[j].width + strips[other].width - LEAST));
-  return withPlace(design, at, strips.map((s, i) => (i === j ? { ...s, width: to } : i === other ? { ...s, width: s.width + strips[j].width - to } : s)));
+  const base = baseOf(layupOf(design));
+  const place = base && placesOf(base)[at];
+  if (!place?.strips[j] || place.plain || !(width > 0)) return design;
+  return withPlace(design, at, place.strips.map((s, i) => (i === j ? { ...s, width: Math.max(LEAST / 4, width) } : s)));
 }
 
 /**
- * The design with a new stripe in place `at`, after its strip `j`: a thin line, its width taken
- * from the widest strip there. Added after a line it is another of that line's wood; added
+ * The design with a new stripe in place `at`, after its strip `j`: a thin line, let into the
+ * base wood of the place, whose widest strip of that wood gives up the line's width. In a place
+ * with no base wood left, or too little, the line is added and the place is that much wider. Added after a line it is another of that line's wood; added
  * after the widest strip it is a wood already in the place that differs from it, or else a
- * contrasting one. A place too narrow to give up a line is left as it is.
+ * contrasting one.
  */
 export function withStripeAdded(design: Design, at: number, j: number): Design {
   const strips = stripsAt(design, at);
   if (!strips?.[j]) return design;
+  const base = baseOf(layupOf(design))!;
   const widest = strips.reduce((k, s, i) => (s.width > strips[k].width ? i : k), 0);
-  if (strips[widest].width - LINE < LEAST) return design;
+  const gives = widestOf(strips, base.species);
+  const room = gives >= 0 && strips[gives].width - LINE >= LEAST;
   const species = j !== widest ? strips[j].species
     : strips.find((s) => s.species !== strips[j].species)?.species ?? (strips[j].species === 'maple' ? 'walnut' : 'maple');
-  const less = strips.map((s, i) => (i === widest ? { ...s, width: s.width - LINE } : s));
+  const less = strips.map((s, i) => (room && i === gives ? { ...s, width: s.width - LINE } : s));
   return withPlace(design, at, [...less.slice(0, j + 1), { id: newId(), species, width: LINE }, ...less.slice(j + 1)]);
 }
 
-/** The design without strip `j` of place `at`: its width goes to the widest strip left, and the last one out puts the place back to the base. */
+/**
+ * The design without strip `j` of place `at`. Its width goes back to the base wood of the
+ * place, to the widest strip of it left there; in a place with no base wood the strips left keep
+ * their widths and the place is that much narrower. The last one out puts the place back to the base.
+ */
 export function withStripeRemoved(design: Design, at: number, j: number): Design {
   const strips = stripsAt(design, at);
-  if (!strips?.[j]) return design;
-  return withPlace(design, at, strips.filter((_, i) => i !== j));
+  const base = baseOf(layupOf(design));
+  if (!base || !strips?.[j]) return design;
+  const left = strips.filter((_, i) => i !== j);
+  const takes = widestOf(left, base.species);
+  return withPlace(design, at, left.map((s, i) => (i === takes ? { ...s, width: s.width + strips[j].width } : s)));
 }
 
 /**
@@ -227,9 +243,9 @@ export function wholePlaces(base: Base, picks: Picked[]): boolean {
  * taken out of the row and put back before the place dropped on, or after it when the drop is
  * past its first strip, and the places between shift along. The board keeps every width.
  *
- * Otherwise the strips leave their places and join the one dropped in. Each place they left is
- * made up to its width again by its widest strip, or goes back to the base when nothing is left;
- * the place they joined gives up their width from its widest strip.
+ * Otherwise the strips leave their places and join the one dropped in, every strip at the width
+ * it had: a place they left is that much narrower, or goes back to the base when nothing but the
+ * base wood is left, and the place they joined is that much wider.
  *
  * On a symmetrical board the far half is the near half in a mirror, so only the near half is
  * moved about: a move from or to the far half is not made. A move that leaves the board as it

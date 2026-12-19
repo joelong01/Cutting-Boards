@@ -56,8 +56,9 @@ export function isLocked(strip: StripSpec): boolean {
  * all are rounded to `grid` when the design rounds its sizes.
  *
  * The strips of one place of a base (`StripSpec.place`) are milled to add up to what a single
- * strip as wide as the place is milled to. The thin lines among them keep their widths and the
- * rest share what is left in proportion, the widest taking up what rounding leaves over; a place
+ * strip as wide as the place is milled to. The strips that keep their widths among them, which
+ * on a base are all those of another wood than the base (`stripsOf` in base.ts), keep them, and
+ * the rest share what is left in proportion, the widest taking up what rounding leaves over; a place
  * of nothing but lines, or one whose lines leave no room, is milled strip by strip.
  */
 export function milledStrips(layup: Pick<Layup, 'strips' | 'scale'>, grid = 0): StripSpec[] {

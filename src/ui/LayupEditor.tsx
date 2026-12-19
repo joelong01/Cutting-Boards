@@ -209,10 +209,10 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
       {/* A chess board is squares: it keeps its counts, and cannot be a base. */}
       {!chess && (
         <div className="row">
-          <label className="field" title="A pattern that repeats is the strips below, taken in order as many times as the board's width needs. A base wood with stripes starts as a board of one wood, in strips all the same width; any of them can then be given another wood, or be split into stripes that add up to its width.">
+          <label className="field" title="Strips as listed is the strips below, in order, taken once or as many times as Repeat says. A base wood with stripes starts as a board of one wood, in strips all the same width; any of them can then be given another wood, or have stripes let into it. Either way a width typed for a strip changes that strip and no other.">
             <span>Layout</span>
             <select aria-label="Layout" value={base ? 'base' : 'pattern'} onChange={(e) => onChange(e.target.value === 'base' ? toBase(design) : toPattern(design, milled))}>
-              <option value="pattern">A pattern that repeats</option>
+              <option value="pattern">Strips as listed</option>
               <option value="base">A base wood with stripes</option>
             </select>
           </label>
@@ -227,7 +227,7 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
             label="Strip width"
             value={base.width}
             min={0.25}
-            title="How wide each strip of the base is. Every place below is this wide, whatever is put in it."
+            title="How wide each strip of the base wood is. A place given another wood, or stripes, keeps the widths typed for it."
             onChange={(width) => onChange(withBase(design, { width }))}
           />
           <Int
@@ -282,17 +282,19 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
               name={`Place ${p.at + 1}, strip ${j + 1}: width`}
               value={s.width}
               min={0.03125}
-              disabled={p.strips.length === 1}
-              title={p.strips.length === 1
-                ? 'A place is as wide as the base strips. Add a stripe to it to split it.'
-                : 'How wide this stripe is. The widest other stripe in this place gives up or takes the difference, so the place stays as wide as it was.'}
+              disabled={p.plain}
+              title={p.plain
+                ? 'A place of the base wood is as wide as the base strips: set Strip width above. Give it another wood, or add a stripe to it, to type a width of its own.'
+                : held
+                  ? 'How wide this stripe is. No other stripe changes. The board is held at its size, so the strips of the base wood are milled narrower or wider to make up the difference.'
+                  : 'How wide this stripe is. No other stripe changes: the board is wider or narrower by the difference.'}
               onChange={(width) => onChange(withStripeWidth(design, p.at, j, width))}
             />
             <span className="icons">
               {p.strips.length > 1 && <button title="Move up" disabled={movedTo(p.strips, j, -1) === null} onClick={() => onChange(withStripeMoved(design, p.at, j, -1))}>↑</button>}
               {p.strips.length > 1 && <button title="Move down" disabled={movedTo(p.strips, j, 1) === null} onClick={() => onChange(withStripeMoved(design, p.at, j, 1))}>↓</button>}
-              <button title="Add a stripe to this place, after this one. Its width comes out of the widest stripe here, so the place stays as wide as it was." aria-label={`Add a stripe to place ${p.at + 1}`} onClick={() => onChange(withStripeAdded(design, p.at, j))}>＋</button>
-              <button title={p.strips.length > 1 ? 'Remove this stripe. Its width goes to the widest stripe left in this place.' : 'Put this place back to the base wood'} disabled={p.plain} onClick={() => onChange(withStripeRemoved(design, p.at, j))}>✕</button>
+              <button title="Add a stripe to this place, after this one. Its width comes out of the base wood in this place; where there is none, the place is that much wider." aria-label={`Add a stripe to place ${p.at + 1}`} onClick={() => onChange(withStripeAdded(design, p.at, j))}>＋</button>
+              <button title={p.strips.length > 1 ? 'Remove this stripe. Its width goes back to the base wood in this place; where there is none, the place is that much narrower.' : 'Put this place back to the base wood'} disabled={p.plain} onClick={() => onChange(withStripeRemoved(design, p.at, j))}>✕</button>
             </span>
           </div>
         )))}

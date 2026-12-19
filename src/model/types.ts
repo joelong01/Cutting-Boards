@@ -221,8 +221,9 @@ export interface StripSpec {
   /**
    * On a board that starts as one wood (`Layup.base`), the place this strip is in, counted from
    * the first edge from 0. It is written with the strips, never typed. The strips of one place
-   * are milled to add up to what a strip of the base is milled to, so a place that was split is
-   * still as wide as its neighbours when the board is fitted to its size (`milledStrips`).
+   * are milled together when the board is fitted to its size (`milledStrips`): the place as a
+   * whole takes the fit's scale, its strips of other woods keep their widths, and its base wood
+   * takes what is left. So a place with stripes let into it is still as wide as its neighbours.
    */
   place?: number;
 }
@@ -238,8 +239,8 @@ export interface Layup {
    * Set on a board that starts as one wood, the base, with some of it replaced (see base.ts).
    * The base is `count` strips of `species` side by side, each `width` wide as asked for: the
    * places. A place listed in `places`, by its number from the first edge counting from 0, has
-   * the strips given there in its stead, which together are as wide as the place, so replacing
-   * one does not change the board's width. With `symmetric` the places in the far half of the
+   * the strips given there in its stead, at the widths they were typed: they need not add up to
+   * the place, and a board not held at its size is wider or narrower by the difference. With `symmetric` the places in the far half of the
    * board are those of the near half in a mirror, and only the near half's are read. The layup's
    * `strips` are then worked out from all this, the whole panel in order, taken once (`repeat` is
    * 1), and are never edited themselves. A fit to the board's size sets `count`, as it sets
