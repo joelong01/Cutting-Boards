@@ -55,46 +55,105 @@ describe('a board that starts as one wood, the base', () => {
     expect(sides(fitted(d))[1]).toBeCloseTo(12, 8);
   });
 
-  it('a place split into stripes still adds up to the place: each new stripe comes out of the widest one', () => {
-    let d = withWood(withSymmetry(walnut({ width: 1.625 }), false), 1, 0, 'maple');
-    d = withWood(withStripeAdded(d, 1, 0), 1, 1, 'padauk');
-    expect(places(d)[1]).toBe('maple 1.375+padauk 0.25');
-    d = withStripeMoved(withStripeAdded(d, 1, 1), 1, 1, -1);
-    // Padauk, maple, padauk: a quarter each side of 1 1/8, which is the 1 5/8 the place is.
-    expect(places(d)[1]).toBe('padauk 0.25+maple 1.125+padauk 0.25');
-    const sum = (x: Design) => placesOf(baseOf(layupOf(x))!)[1].strips.reduce((w, s) => w + s.width, 0);
-    expect(sum(d)).toBeCloseTo(1.625, 10);
-    // Widening a line takes it from the maple; one asked for wider than the place leaves the maple its least.
-    expect(places(withStripeWidth(d, 1, 0, 0.5))[1]).toBe('padauk 0.5+maple 0.875+padauk 0.25');
-    expect(places(withStripeWidth(d, 1, 0, 9))[1]).toBe('padauk 1.25+maple 0.125+padauk 0.25');
-    expect(sum(withStripeWidth(d, 1, 0, 9))).toBeCloseTo(1.625, 10);
+  it('a stripe added to a place is let into its base wood, and where there is none the place is that much wider', () => {
+    let d = withStripeAdded(withSymmetry(walnut({ width: 1.625 }), false), 1, 0);
+    expect(places(d)[1]).toBe('walnut 1.375+maple 0.25');
+    d = withStripeMoved(withStripeAdded(withWood(d, 1, 1, 'padauk'), 1, 1), 1, 1, -1);
+    // Padauk, walnut, padauk: a quarter each side of 1 1/8, which is the 1 5/8 the place was.
+    expect(places(d)[1]).toBe('padauk 0.25+walnut 1.125+padauk 0.25');
+    // A place that is all another wood has no base wood to give up: the line is added beside it.
+    const maple = withWood(withSymmetry(walnut({ width: 1.625 }), false), 1, 0, 'maple');
+    expect(places(withStripeAdded(maple, 1, 0))[1]).toBe('maple 1.625+walnut 0.25');
+    // And so is one whose base wood is too thin to give up a line and still be a stripe.
+    const thin = withStripeWidth(d, 1, 1, 0.25);
+    expect(places(withStripeAdded(thin, 1, 2))[1]).toBe('padauk 0.25+walnut 0.25+padauk 0.25+padauk 0.25');
     // Moved up, the last of two lines that are the same goes past both to the front; changing places with its twin would show nothing.
     const twins = withStripeAdded(withStripeAdded(withWood(withSymmetry(walnut(), false), 1, 0, 'cherry'), 1, 0), 1, 1);
-    expect(places(twins)[1]).toBe('cherry 1+maple 0.25+maple 0.25');
-    expect(places(withStripeMoved(twins, 1, 2, -1))[1]).toBe('maple 0.25+cherry 1+maple 0.25');
+    expect(places(twins)[1]).toBe('cherry 1.5+maple 0.25+maple 0.25');
+    expect(places(withStripeMoved(twins, 1, 2, -1))[1]).toBe('maple 0.25+cherry 1.5+maple 0.25');
     // The cherry differs from the line below it, so it goes down one.
-    expect(places(withStripeMoved(twins, 1, 0, 1))[1]).toBe('maple 0.25+cherry 1+maple 0.25');
+    expect(places(withStripeMoved(twins, 1, 0, 1))[1]).toBe('maple 0.25+cherry 1.5+maple 0.25');
     expect(withStripeMoved(twins, 1, 2, 1)).toBe(twins);
-    // Taking a stripe out gives its width back, and the last one out puts the place back to the base.
-    expect(places(withStripeRemoved(d, 1, 0))[1]).toBe('maple 1.375+padauk 0.25');
+    // Taking a stripe out gives its width back to the base wood, and the last one out puts the place back to the base.
+    expect(places(withStripeRemoved(d, 1, 0))[1]).toBe('walnut 1.375+padauk 0.25');
+    expect(places(withStripeRemoved(withStripeRemoved(d, 1, 0), 1, 1))[1]).toBe('-');
+    // With no base wood left to take it, the strips that stay keep their widths.
+    expect(places(withStripeRemoved(withStripeAdded(maple, 1, 0), 1, 1))[1]).toBe('maple 1.625');
     expect(places(withStripeRemoved(withStripeRemoved(withStripeRemoved(d, 1, 0), 1, 0), 1, 0))[1]).toBe('-');
     expect(places(withWood(withWood(walnut(), 1, 0, 'cherry'), 1, 0, 'walnut'))[1]).toBe('-');
   });
 
-  it('a new width for the base strips is passed on to the places that were changed', () => {
-    let d = withStripeAdded(withWood(withSymmetry(walnut(), false), 1, 0, 'maple'), 1, 0);
-    expect(places(d)[1]).toBe('maple 1.25+walnut 0.25');
-    d = withBase(d, { width: 2 });
-    expect(places(d)[1]).toBe('maple 1.75+walnut 0.25');
+  it('a width typed for a stripe changes that stripe and no other: the place and the board are wider or narrower by the difference', () => {
+    let d = withStripeAdded(withSymmetry(walnut({ width: 1.625 }), false), 1, 0);
+    d = withStripeMoved(withStripeAdded(withWood(d, 1, 1, 'padauk'), 1, 1), 1, 1, -1);
+    expect(places(d)[1]).toBe('padauk 0.25+walnut 1.125+padauk 0.25');
+    // A line typed wider, the base wood between the lines typed narrower, a line typed wider than the place ever was.
+    expect(places(withStripeWidth(d, 1, 0, 0.5))[1]).toBe('padauk 0.5+walnut 1.125+padauk 0.25');
+    expect(places(withStripeWidth(d, 1, 1, 0.5))[1]).toBe('padauk 0.25+walnut 0.5+padauk 0.25');
+    expect(places(withStripeWidth(d, 1, 2, 9))[1]).toBe('padauk 0.25+walnut 1.125+padauk 9');
+    // Every other place is as it was each time.
+    for (const typed of [withStripeWidth(d, 1, 0, 0.5), withStripeWidth(d, 1, 1, 0.5), withStripeWidth(d, 1, 2, 9)]) {
+      expect(places(typed).filter((_, i) => i !== 1)).toEqual(Array(7).fill('-'));
+      expect(baseOf(layupOf(typed))!.width).toBe(1.625);
+    }
+    // A place that is one strip of another wood can be typed wider too, and thinner than a line starts.
+    const cherry = withWood(withSymmetry(walnut(), false), 2, 0, 'cherry');
+    expect(places(withStripeWidth(cherry, 2, 0, 0.75))[2]).toBe('cherry 0.75');
+    expect(places(withStripeWidth(cherry, 2, 0, 0.01))[2]).toBe('cherry 0.03125');
+    // A place still the base wood is as wide as the base strips, which are set together.
+    expect(withStripeWidth(cherry, 0, 0, 2)).toBe(cherry);
+    // With the board not held at its size, it is wider by what was typed: eight places of 1 1/2, one of them now 2.
+    const wider = withStripeWidth(cherry, 2, 0, 2);
+    expect(across(wider)).toEqual(['walnut 1.5', 'walnut 1.5', 'cherry 2', ...Array(5).fill('walnut 1.5')]);
+    expect(sides(wider)[1]).toBeCloseTo(12.5, 8);
+  });
+
+  it('held at its size, the board keeps every stripe of another wood at the width typed and only the base wood is milled narrower', () => {
+    const cherry = withWood(withSymmetry(walnut(), false), 2, 0, 'cherry');
+    // The cherry typed 2 wide on a board held at 12: the seven walnut strips share the 10 that is left.
+    const held = fitted(withStripeWidth(cherry, 2, 0, 2));
+    const w = Number((10 / 7).toFixed(4));
+    expect(across(held)).toEqual([`walnut ${w}`, `walnut ${w}`, 'cherry 2', ...Array(5).fill(`walnut ${w}`)]);
+    expect(sides(held)[1]).toBeCloseTo(12, 8);
+    // A second accent beside it is not touched by the first one's width, wide as both are.
+    const two = withWood(withStripeWidth(cherry, 2, 0, 2), 4, 0, 'maple');
+    const both = fitted(withStripeWidth(two, 4, 0, 1));
+    expect(across(both).filter((x) => !x.startsWith('walnut'))).toEqual(['cherry 2', 'maple 1']);
+    expect(across(fitted(withStripeWidth(both, 2, 0, 2.5))).filter((x) => !x.startsWith('walnut'))).toEqual(['cherry 2.5', 'maple 1']);
+    expect(sides(fitted(withStripeWidth(both, 2, 0, 2.5)))[1]).toBeCloseTo(12, 8);
+    // Rounded to sixteenths: a cherry of 1 15/16 leaves seven walnut strips of 1 7/16.
+    const rounded = fitted({ ...withStripeWidth(cherry, 2, 0, 1.9375), dimensions: { notation: 'fraction', rounding: 0.0625, minWidth: 0, kerf: 0.125 } });
+    expect(across(rounded)).toEqual(['walnut 1.4375', 'walnut 1.4375', 'cherry 1.9375', ...Array(5).fill('walnut 1.4375')]);
+    expect(sides(rounded)[1]).toBeCloseTo(12, 8);
+    // Lines let into a place: the lines keep theirs and the base wood between them gives way with the rest.
+    let d = withStripeAdded(withSymmetry(walnut({ width: 1.625 }), false), 1, 0);
+    d = withStripeMoved(withStripeAdded(withWood(d, 1, 1, 'padauk'), 1, 1), 1, 1, -1);
+    expect(across(fitted(d))).toEqual(['walnut 1.5', 'padauk 0.25', 'walnut 1', 'padauk 0.25', ...Array(6).fill('walnut 1.5')]);
+    expect(sides(fitted(d))[1]).toBeCloseTo(12, 8);
+  });
+
+  it('a new width for the base strips is passed on to the base wood of a place with stripes let into it, and to no place made wider or narrower', () => {
+    let d = withWood(withStripeAdded(withSymmetry(walnut(), false), 1, 0), 1, 1, 'padauk');
+    expect(places(d)[1]).toBe('walnut 1.25+padauk 0.25');
+    expect(places(withBase(d, { width: 2 }))[1]).toBe('walnut 1.75+padauk 0.25');
+    // Narrowed past what the place can give, its base wood stops at the least a stripe can be, and the line is as it was.
+    expect(places(withBase(d, { width: 0.25 }))[1]).toBe('walnut 0.125+padauk 0.25');
+    expect(baseOf(layupOf(withBase(d, { width: 0.25 })))!.width).toBe(0.25);
+    // A place of another wood with a line of the base wood beside it is no longer as wide as the base strips: it is left alone.
+    d = withStripeAdded(withWood(withSymmetry(walnut(), false), 1, 0, 'maple'), 1, 0);
+    expect(places(d)[1]).toBe('maple 1.5+walnut 0.25');
+    expect(places(withBase(d, { width: 2 }))[1]).toBe('maple 1.5+walnut 0.25');
   });
 
   it('symmetrical: what is done to a place is done to the one opposite, in a mirror, from either side', () => {
     let d = withStripeAdded(withWood(walnut(), 1, 0, 'cherry'), 1, 0);
-    expect(places(d)).toEqual(['-', 'cherry 1.25+maple 0.25', '-', '-', '-', '-', 'maple 0.25+cherry 1.25', '-']);
+    expect(places(d)).toEqual(['-', 'cherry 1.5+maple 0.25', '-', '-', '-', '-', 'maple 0.25+cherry 1.5', '-']);
     // Changed from the far side, it is the same change.
     d = withWood(d, 6, 0, 'padauk');
-    expect(places(d)).toEqual(['-', 'cherry 1.25+padauk 0.25', '-', '-', '-', '-', 'padauk 0.25+cherry 1.25', '-']);
+    expect(places(d)).toEqual(['-', 'cherry 1.5+padauk 0.25', '-', '-', '-', '-', 'padauk 0.25+cherry 1.5', '-']);
     expect(baseOf(layupOf(d))!.places.map((p) => p.at)).toEqual([1]);
+    // A width typed on the far side is typed on both.
+    expect(places(withStripeWidth(d, 6, 1, 1))).toEqual(['-', 'cherry 1+padauk 0.25', '-', '-', '-', '-', 'padauk 0.25+cherry 1', '-']);
     // A wider board has a place more on each side, so what was places 2 and 7 of eight is places 3 and 8 of ten.
     expect(places(fitted(d, 24, 15)).map((p, i) => (p === '-' ? '' : i + 1)).filter(Boolean)).toEqual([3, 8]);
     // Every strip in the panel is a piece of its own.
@@ -117,24 +176,6 @@ describe('a board that starts as one wood, the base', () => {
     expect(centre(fitted(narrow, 18, 12))).toBe('..C.....');
   });
 
-  it('a split place is milled as wide as its neighbours when the fit narrows the strips: its lines keep their width and the rest takes it up', () => {
-    // Eight places of 1 5/8 on a 12 inch board are each milled 1 1/2.
-    let d = withWood(withSymmetry(walnut({ width: 1.625 }), false), 1, 0, 'maple');
-    d = withStripeMoved(withStripeAdded(withWood(withStripeAdded(d, 1, 0), 1, 1, 'padauk'), 1, 1), 1, 1, -1);
-    expect(places(d)[1]).toBe('padauk 0.25+maple 1.125+padauk 0.25');
-    expect(across(fitted(d))).toEqual(['walnut 1.5', 'padauk 0.25', 'maple 1', 'padauk 0.25', ...Array(6).fill('walnut 1.5')]);
-    expect(sides(fitted(d))[1]).toBeCloseTo(12, 8);
-    // With rounding to sixteenths it is the same, and the board is 12 and not a sixteenth over.
-    const rounded = fitted({ ...d, dimensions: { notation: 'fraction', rounding: 0.0625, minWidth: 0, kerf: 0.125 } });
-    expect(across(rounded)).toEqual(['walnut 1.5', 'padauk 0.25', 'maple 1', 'padauk 0.25', ...Array(6).fill('walnut 1.5')]);
-    expect(sides(rounded)[1]).toBeCloseTo(12, 8);
-    // A board the places do not divide evenly: every place is still the same width, to the rounding step.
-    const odd = fitted({ ...d, dimensions: { notation: 'fraction', rounding: 0.0625, minWidth: 0, kerf: 0.125 } }, 18, 11.3);
-    const widths = expandStrips({ ...layupOf(odd), strips: milledStrips(layupOf(odd), sizingOf(odd).grid) });
-    const byPlace = [...new Set(widths.map((s) => s.place))].map((p) => widths.filter((s) => s.place === p).reduce((w, s) => w + s.width, 0));
-    expect(new Set(byPlace.map((w) => w.toFixed(6))).size).toBe(1);
-  });
-
   it('the strips run the long way of the board even when it is nearly square', () => {
     // Eight places of 1 5/8 are 13 across, more than the board is long, before they are milled to fit.
     const d = fitted(walnut({ width: 1.625 }), 12.5, 12);
@@ -146,19 +187,13 @@ describe('a board that starts as one wood, the base', () => {
     expect(across(d)).toEqual(Array(8).fill('walnut 1.5'));
   });
 
-  it('narrowing the base strips never squeezes a line, and strips dropped into a place too small for them keep the least a stripe can be', () => {
-    let d = withWood(withSymmetry(walnut(), false), 1, 0, 'maple');
-    for (let n = 0; n < 4; n++) d = withStripeAdded(d, 1, 0);
-    expect(places(d)[1]).toBe('maple 0.5+walnut 0.25+walnut 0.25+walnut 0.25+walnut 0.25');
-    // Asked for 1/4, the strips stop at the 1 1/8 that leaves the maple an eighth.
-    const narrow = withBase(d, { width: 0.25 });
-    expect(baseOf(layupOf(narrow))!.width).toBe(1.125);
-    expect(places(narrow)[1]).toBe('maple 0.125+walnut 0.25+walnut 0.25+walnut 0.25+walnut 0.25');
-    // Two whole strips of another place dropped in beside them: nothing ends up thinner than an eighth.
-    const full = withStripsMoved(withStripeAdded(withWood(d, 3, 0, 'cherry'), 3, 0), [{ at: 3, j: 0 }], { at: 1, j: 0 });
-    const got = placesOf(baseOf(layupOf(full))!)[1].strips;
-    expect(got.reduce((w, s) => w + s.width, 0)).toBeCloseTo(1.5, 10);
-    expect(Math.min(...got.map((s) => s.width))).toBeGreaterThanOrEqual(0.125);
+  it('strips dropped into another place keep their widths, and the place is that much wider', () => {
+    const d = withStripeAdded(withWood(withStripeAdded(withWood(withSymmetry(walnut(), false), 1, 0, 'maple'), 1, 0), 3, 0, 'cherry'), 3, 0);
+    expect(places(d)).toEqual(['-', 'maple 1.5+walnut 0.25', '-', 'cherry 1.5+maple 0.25', '-', '-', '-', '-']);
+    const full = withStripsMoved(d, [{ at: 3, j: 0 }], { at: 1, j: 0 });
+    expect(places(full)).toEqual(['-', 'cherry 1.5+maple 1.5+walnut 0.25', '-', 'maple 0.25', '-', '-', '-', '-']);
+    // A move never changes how wide the board is.
+    expect(sides(full)[1]).toBeCloseTo(sides(d)[1], 8);
   });
 
   it('a move that changes nothing is not a change, and a place the base wood now matches is the base again', () => {
@@ -206,9 +241,9 @@ describe('a board that starts as one wood, the base', () => {
     let d = withPlace(walnut(), 3, [{ id: 'a', species: 'walnut', width: 0.75 }, { id: 'b', species: 'maple', width: 0.25 }, { id: 'c', species: 'cherry', width: 0.5 }]);
     expect(across(fitted(d))).toEqual(['walnut 1.5', 'walnut 1.5', 'walnut 1.5', 'walnut 0.75', 'maple 0.25', 'cherry 0.5', 'cherry 0.5', 'maple 0.25', 'walnut 0.75', 'walnut 1.5', 'walnut 1.5', 'walnut 1.5']);
     expect(sides(fitted(d))[1]).toBeCloseTo(12, 8);
-    // Strips given that do not add up to the place are made to: the widest takes the difference.
+    // Strips given that do not add up to the place are kept as they are given.
     d = withPlace(walnut(), 3, [{ id: 'a', species: 'maple', width: 1 }, { id: 'b', species: 'cherry', width: 0.25 }]);
-    expect(places(d)[3]).toBe('maple 1.25+cherry 0.25');
+    expect(places(d)[3]).toBe('maple 1+cherry 0.25');
   });
 
   it('whole places picked and moved take their strips with them, and the places between shift along', () => {
@@ -216,7 +251,7 @@ describe('a board that starts as one wood, the base', () => {
     let d = withWood(withSymmetry(walnut(), false), 1, 0, 'maple');
     d = withStripeMoved(withStripeAdded(withWood(withStripeAdded(d, 1, 0), 1, 1, 'padauk'), 1, 1), 1, 1, -1);
     d = withWood(d, 2, 0, 'cherry');
-    const split = 'padauk 0.25+maple 1+padauk 0.25';
+    const split = 'padauk 0.25+maple 1.5+padauk 0.25';
     expect(places(d)).toEqual(['-', split, 'cherry 1.5', '-', '-', '-', '-', '-']);
     const three = [{ at: 1, j: 0 }, { at: 1, j: 1 }, { at: 1, j: 2 }];
     // The three pieces dropped on place 6: they are place 5 now, since their own place closed up behind them.
@@ -228,18 +263,18 @@ describe('a board that starts as one wood, the base', () => {
     expect(sides(fitted(withStripsMoved(d, three, { at: 5, j: 0 })))[1]).toBeCloseTo(12, 8);
   });
 
-  it('some of a place picked and moved joins the place dropped in: both places still add up', () => {
+  it('some of a place picked and moved joins the place dropped in, every strip at the width it had', () => {
     let d = withWood(withSymmetry(walnut(), false), 1, 0, 'maple');
     d = withWood(withStripeAdded(d, 1, 0), 1, 1, 'padauk');
-    expect(places(d)[1]).toBe('maple 1.25+padauk 0.25');
-    // The padauk line dropped at the front of place 4, which was walnut: the maple takes its width back, the walnut gives it up.
+    expect(places(d)[1]).toBe('maple 1.5+padauk 0.25');
+    // The padauk line dropped at the front of place 4, which was walnut: the maple and the walnut are as wide as they were.
     const moved = withStripsMoved(d, [{ at: 1, j: 1 }], { at: 3, j: 0 });
-    expect(places(moved)).toEqual(['-', 'maple 1.5', '-', 'padauk 0.25+walnut 1.25', '-', '-', '-', '-']);
+    expect(places(moved)).toEqual(['-', 'maple 1.5', '-', 'padauk 0.25+walnut 1.5', '-', '-', '-', '-']);
     // Dropped at the front of its own place, it is moved within it.
-    expect(places(withStripsMoved(d, [{ at: 1, j: 1 }], { at: 1, j: 0 }))[1]).toBe('padauk 0.25+maple 1.25');
+    expect(places(withStripsMoved(d, [{ at: 1, j: 1 }], { at: 1, j: 0 }))[1]).toBe('padauk 0.25+maple 1.5');
     // The last strip to leave a place puts it back to the base.
     const gone = withStripsMoved(moved, [{ at: 3, j: 0 }], { at: 1, j: 1 });
-    expect(places(gone)).toEqual(['-', 'maple 1.25+padauk 0.25', '-', '-', '-', '-', '-', '-']);
+    expect(places(gone)).toEqual(['-', 'maple 1.5+padauk 0.25', '-', '-', '-', '-', '-', '-']);
   });
 
   it('on a symmetrical board the near half is moved about and the far half follows; a move to or from the far half is not made', () => {

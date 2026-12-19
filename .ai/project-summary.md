@@ -11,10 +11,10 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.18.0**; `package.json` on the working branch says 0.19.0, the version
+- `main` is at **0.19.0**; `package.json` on the working branch says 0.20.0, the version
   its merge will release (a `model:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 759 tests (`npm test`) and 76 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 760 tests (`npm test`) and 76 checks of the real window (`npm run smoke`) pass.
 - An inlay's outlines are fitted to the Origin's small bit unless `Inlay.round` is false
   (`fitToBit` in `src/model/bitfit.ts`, which uses `clipper-lib`, the app's one new dependency):
   `placedShapes(inlay, size, bit)` gives them as cut, and the files, the steps and the view take them from it.
@@ -32,9 +32,11 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 - Show step and Show finished on the toolbar: `viewFinished` in `App.tsx` holds the view on the
   last stage (`index`) while the step picked (`at`) still outlines its card and places a new step.
 - A board can start as one wood, the base (`Layup.base`, `src/model/base.ts`): a row of places of
-  one width, any of which can be given another wood or be split into stripes that add up to it
-  (`withPlace`, `madeToFit`), in a mirror while it is symmetrical (`placesOf`). The strips of a
-  place are milled to add up to a base strip (`StripSpec.place`, `milledStrips`), places keep their
+  one width, any of which can be given another wood or have stripes let into it (`withPlace`,
+  `withStripeAdded`), in a mirror while it is symmetrical (`placesOf`). A width typed changes that
+  strip alone (`withStripeWidth`); only the base wood gives way, and when the board is held at its
+  size only the base wood is milled to fit, the other woods being marked locked (`stripsOf`). The
+  strips of a place are milled together (`StripSpec.place`, `milledStrips`), places keep their
   distance from the middle when the count changes, and a base read from a file is made sound
   (`baseOf`, `mendedBase` in `storage.ts`). Rows are picked and dragged by their handles
   (`withStripsMoved`). The layup's strips are written from the base each time (`withBase`) and taken

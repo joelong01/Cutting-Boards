@@ -159,12 +159,16 @@ Step 1, **Rip the strips**, is the first glue-up: the strips laid side by side.
 - **Repeat** is how many times the set of strips repeats across the board, and
   **End with first strip** adds one more of the first strip so the panel is symmetric. While the
   board is held at its size, the app sets the repeat and the stock length for you.
-- **Layout** chooses between that, a pattern that repeats, and **A base wood with stripes**: a
+- **Layout** chooses between that, **Strips as listed**, and **A base wood with stripes**: a
   board that starts as one wood. Pick the **Base wood** and the **Strip width**; the card then lists
   every strip across the board as a numbered place. Give a place another wood and it keeps its
-  width. **＋** on a row adds a stripe to that place, and the stripes in a place always add up to the
-  place: a new stripe, or a wider one, comes out of the widest stripe there. So a place of 1 5/8 can
-  be a 1/4 line, 1 1/8 of maple and another 1/4 line, and the board is as wide as it was.
+  width. **＋** on a row adds a stripe to that place, let into its base wood: a place of 1 5/8 becomes
+  a 1/4 line and 1 3/8 of the base wood, and the board is as wide as it was. A place with no base
+  wood left in it is made wider by the line.
+- **A width typed for a strip changes that strip and no other**, in either layout. With **Keep the
+  board at this size** unticked the board is wider or narrower by the difference. With it ticked the
+  board holds its size, and on a base wood with stripes only the base wood is milled narrower or
+  wider to make up the difference: a stripe of another wood is never touched by a change to another.
   The handle at the start of a row drags it: within its place, or into another. Click a handle to
   pick its row, Ctrl-click to pick several, Shift-click to pick a run; dragging one of them moves
   them all, and every strip of a place picked moves the place itself, the others shifting along.
