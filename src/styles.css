@@ -322,6 +322,16 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 /* Said for both places a table sits, the written list and a picture's caption, so it looks the same in each. */
 .cutlist .piece-table th, .cutlist .piece-table td, .print-steps .piece-table th, .print-steps .piece-table td { text-align: left; padding: 2pt 5pt; border: 1px solid #999; font-size: 9.5pt; font-weight: 400; color: inherit; }
 .cutlist .piece-table thead th, .print-steps .piece-table thead th { font-weight: 600; background: #f0f0f0; color: inherit; }
+/* The Origin's screen for each cut of a step, as a table under its instruction: the drawing on the left, the settings in words on the right. */
+.origin-screens { width: 100%; border-collapse: collapse; margin: 4pt 0 6pt; }
+.origin-screens tr { break-inside: avoid; }
+.cutlist .origin-screens th, .cutlist .origin-screens td, .print-steps .origin-screens th, .print-steps .origin-screens td { text-align: left; vertical-align: middle; padding: 3pt 5pt; border: 1px solid #999; font-size: 9.5pt; font-weight: 400; color: inherit; }
+.cutlist .origin-screens thead th, .print-steps .origin-screens thead th { font-weight: 600; background: #f0f0f0; color: inherit; }
+.side .cutlist .origin-screens th, .side .cutlist .origin-screens td, .side .print-steps .origin-screens th, .side .print-steps .origin-screens td { font-size: 12px; border-color: var(--line); }
+.origin-screens td:first-child { width: 46%; }
+.origin-screens td strong, .origin-screens td span { display: block; }
+.origin-screens td strong { font-weight: 600; margin-bottom: 2pt; }
+.origin-screen { display: block; width: 100%; height: auto; }
 .export-menu { min-width: 340px; }
 
 @media print {

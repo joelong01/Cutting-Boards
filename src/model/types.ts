@@ -69,6 +69,26 @@ export interface GroovePath { x0: number; x1: number; z0: number; z1: number; rc
 /** The face of the board a juice groove is cut in. Absent is the top; the bottom makes a board with a plain face to turn up, or keeps the groove clear of an inlay. */
 export type GrooveSide = 'top' | 'bottom';
 
+/**
+ * What a Shaper Origin's screen should read for one cut: the settings down its left side. The
+ * lengths are text written as a step's words are, so they are shown through the same rewriting
+ * into the tool's own units (`showStep`).
+ */
+export interface OriginScreen {
+  /** Which cut this is, as the step calls it: "Rough cut, pass 1 of 2". */
+  name: string;
+  /** The cut type, as the Origin names it. */
+  type: 'Outside' | 'Inside' | 'On-line' | 'Pocket';
+  /** The offset, signed as it is typed, or "0". */
+  offset: string;
+  /** The depth of this cut. */
+  depth: string;
+  /** The bit's diameter. */
+  bit: string;
+  /** Set when AutoPass is on for this cut: the depth of each of its passes. */
+  auto?: string;
+}
+
 export interface Stage {
   /**
    * A panel is one glued-up slab (a single slice). Slices are loose pieces in order along X, as a
@@ -141,6 +161,11 @@ export interface Stage {
    * several operations has a stage for each, all with its number. Finishing stages have none.
    */
   step?: number;
+  /**
+   * Set on a step cut with a Shaper Origin: what its screen should read for each cut the step
+   * makes, in the order they are made, for a picture of the screen beside the step.
+   */
+  screens?: OriginScreen[];
   /**
    * Set on every finishing stage of a board that was measured (`Design.built`): its sizes are
    * the real board's, or worked out from it, and are written as exactly as they are, never

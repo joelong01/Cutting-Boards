@@ -885,6 +885,11 @@ board's edges are square to set the Origin's grid from.
   rout the small ones and every wall, fit, glue, and make flush. The pieces are cut first so
   each can be tried in its pocket while the board is still scanned. Tape laid by hand goes past
   the cuts on the side away from you, where the Origin's forward camera looks.
+- A wood's piece is held to the scrap under it by painter's tape on both and CA glue between, and
+  lifted from its widest part: carpet tape grips so hard that a thin part breaks as it is lifted.
+- With **Piece tables** on, each step cut with the Origin has a table of its cuts under it: on the
+  left a drawing of the Origin's screen set for that cut (depth, cut type, offset, bit diameter and
+  AutoPass), on the right the same settings in words. The inlay's cuts and the juice groove's have it.
 - With a Workstation ticked under Tools, the board step is "scan the board on the Workstation".
   Shaper writes no method for a flat board bigger than the Workstation's Shelf: the step says to
   prop what hangs past it, and the tape indicator is the check that the far pockets can be cut.
@@ -1072,7 +1077,7 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 
 ```powershell
 npm test                                   # 769 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 82 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm run smoke                              # builds, then 83 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

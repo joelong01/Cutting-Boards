@@ -313,6 +313,12 @@ describe('an inlay at the bench', () => {
   it('writes each step as single actions, with every setting the Origin needs', () => {
     const pieces = mine[1].actions!.join('\n');
     expect(pieces).toContain('"Scan", then "New Scan", then "Start Scan"');
+    // Held down by painter's tape and CA glue, which lets a thin part go without breaking it, and lifted from the widest part.
+    expect(pieces).toMatch(/Cover the whole bottom face of the .* piece with painter's tape/);
+    expect(pieces).toContain('Spread CA glue thinly over the tape on the scrap');
+    expect(pieces).toContain('Do not use carpet tape');
+    expect(pieces).toContain('starting under its widest part');
+    expect(pieces).toContain('Peel the tape off the bottom face of each piece');
     expect(pieces).toContain('fit the 1/8″ up-spiral bit');
     expect(pieces).toContain('"Z Touch"');
     expect(pieces).toContain('speed dial on the spindle to 4');
@@ -320,6 +326,17 @@ describe('an inlay at the bench', () => {
     expect(pieces).toContain('set "Offset" to +0.02 inch and "Depth" to 1/8″');
     expect(pieces).toContain('"Depth" to 0.26 inch');
     expect(pieces).toContain('set "Offset" to 0 and leave "Depth" at 0.26 inch');
+    // What the Origin's screen reads for each cut, for the picture beside the step: two rough passes off the line, then one on it.
+    expect(mine[1].screens).toEqual([
+      { name: 'Rough cut, pass 1 of 2', type: 'Outside', offset: '+0.02 inch', depth: '1/8″', bit: '1/8″' },
+      { name: 'Rough cut, pass 2 of 2', type: 'Outside', offset: '+0.02 inch', depth: '0.26 inch', bit: '1/8″' },
+      { name: 'Clean cut', type: 'Outside', offset: '0', depth: '0.26 inch', bit: '1/8″' },
+    ]);
+    // Every cut a step tells the person to set has a screen, and no other step has any.
+    for (const s of mine) {
+      const cuts = (s.actions ?? []).filter((a) => /^(Rough cut|Clean cut|Clearing|Wall|Pass \d|Final pass)/.test(a)).length;
+      expect([s.title, s.screens?.length ?? 0]).toEqual([s.title, cuts]);
+    }
     const grid = mine[4].actions!.join('\n');
     expect(grid).toContain('touches edge B gently, near end A');
     expect(grid).toContain('the corner where end A meets edge B');
@@ -703,6 +720,15 @@ describe('the Shaper setup under Tools', () => {
     expect(rout).toContain('Final pass');
     expect(lined[3].summary).toContain('along the line in the file all the way round');
     expect(steps(at({ align: true }), { ...origin, autoPass: true })[3].actions!.join(' ')).toContain('Tap the AutoPass button');
+    // The screen for each cut: on the line with no offset, a pass at a time and then the last one deeper.
+    const screens = lined[3].screens!;
+    expect(screens.every((s) => s.type === 'On-line' && s.offset === '0' && !s.auto)).toBe(true);
+    expect(screens.map((s) => s.name)).toEqual([...screens.slice(0, -1).map((_s, i) => `Pass ${i + 1} of ${screens.length - 1}`), 'Final pass']);
+    expect(new Set(screens.map((s) => s.depth)).size).toBe(screens.length);
+    // With AutoPass the passes are one screen, with the depth of a pass on it, and the last pass has it off.
+    expect(steps(at({ align: true }), { ...origin, autoPass: true })[3].screens!.map((s) => [s.name, !!s.auto])).toEqual([['Every pass but the last', true], ['Final pass', false]]);
+    // Inside a rectangle the cut type is "Inside".
+    expect(plain[plain.length - 1].screens!.every((s) => s.type === 'Inside')).toBe(true);
 
     // The file: the board in blue as a guide, and the bit's line in grey with no fill, in millimetres, edge B at the bottom.
     const mm = (v: number) => String(Math.round(v * 25.4 * 1000) / 1000);

@@ -21,6 +21,7 @@ import { ToolsDialog } from './ui/ToolsDialog';
 import { BoardWizard } from './ui/BoardWizard';
 import { CutListPanel } from './ui/CutListPanel';
 import { PieceTable } from './ui/PieceTable';
+import { OriginScreens } from './ui/OriginScreens';
 import { pageTop, paginate, sheetHeight, unpaginate } from './ui/paginate';
 import { ROUNDINGS, showLength, showSize, unitsOf, usualRounding } from './model/units';
 import { UnitsContext } from './ui/show';
@@ -589,6 +590,7 @@ export function App() {
               {s.actions && s.actions.length > 0 && <ol className="actions">{s.actions.map((a, n) => <li key={n}>{showStep(a, s.job, write, s.exact)}</li>)}</ol>}
               {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write, s.exact)}</p>}
               {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} write={write} />}
+              {withTables && s.screens && <OriginScreens screens={s.screens} show={(text) => showStep(text, s.job, write, s.exact)} />}
             </figcaption>
           </figure>
         ))}
