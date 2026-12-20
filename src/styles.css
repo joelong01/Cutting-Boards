@@ -597,15 +597,56 @@ ol.actions { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction:
 .inlay-plan .plan-shape.picked { stroke: var(--accent); }
 .inlay-plan .plan-shape.off { stroke: #c0392b; }
 .inlay-plan .plan-art { fill: none; stroke: var(--accent); pointer-events: none; opacity: 0.7; }
+.inlay-plan .plan-groove { fill: none; stroke: rgba(50, 30, 15, 0.38); stroke-linejoin: round; pointer-events: none; }
+.inlay-plan .plan-groove.under { stroke: rgba(50, 30, 15, 0.14); }
+.inlay-side .measured-from { display: flex; margin-bottom: 6px; }
+.inlay-plan .plan-guides { pointer-events: none; }
+.inlay-plan .plan-guides line { stroke: #1f6fd0; opacity: 0.8; }
+.inlay-plan .plan-guides text { fill: #fff; stroke: rgba(20, 14, 10, 0.75); stroke-width: 0.35em; paint-order: stroke; stroke-linejoin: round; font-weight: 600; dominant-baseline: middle; }
 .inlay-plan .plan-box { fill: rgba(31, 111, 208, 0.12); stroke: var(--accent); pointer-events: none; }
-.inlay-side { width: 300px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
-.inlay-side h3 { margin: 6px 0 0; font-size: 14px; }
+/* The menu of a right click on an outline: Delete, then the woods. Drawn over everything, where the click was. */
+.plan-menu-back { position: fixed; inset: 0; z-index: 60; }
+.plan-menu { position: fixed; z-index: 61; width: 220px; max-height: min(510px, calc(100vh - 8px)); display: flex; flex-direction: column; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25); }
+.plan-menu button, .plan-menu .file-button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font-size: 13.5px; text-align: left; }
+.plan-menu button:hover, .plan-menu button:focus-visible, .plan-menu .file-button:hover { background: rgba(31, 111, 208, 0.12); }
+.plan-menu button span { flex: 1; }
+.plan-menu button i { width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.25); }
+.plan-menu kbd { font: inherit; font-size: 11.5px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.plan-menu h4 { margin: 6px 8px 2px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dim); }
+.plan-menu-woods { overflow: auto; min-height: 60px; }
+.plan-menu .file-button { box-sizing: border-box; }
+/* Beside the plan: a card for the drawings, one for where the chosen drawing is, one for its size, and one for the outlines and their woods. */
+.inlay-side { width: 340px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.inlay-side .side-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fbf9f5; }
+.inlay-side h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dim); }
+.inlay-side h3 small { text-transform: none; letter-spacing: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inlay-side h4 { margin: 2px 0 -2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dim); font-weight: 600; }
+.inlay-side .art-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.inlay-side .art-row { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 2px 4px 2px 2px; }
+.inlay-side .art-row.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-soft); }
+.inlay-side .art-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; padding: 4px 8px; text-align: left; }
+.inlay-side .art-name b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.inlay-side .art-name small { font-size: 11.5px; color: var(--dim); }
+.inlay-side .art-act { flex: none; border: 0; background: transparent; color: var(--dim); font-size: 12.5px; padding: 4px 6px; border-radius: 5px; }
+.inlay-side .art-act:hover { color: var(--ink); background: rgba(0, 0, 0, 0.06); }
+.inlay-side .add-svg { align-self: flex-start; font-weight: 600; padding: 6px 12px; }
+.inlay-side .note.said { color: var(--ink); background: var(--accent-soft); border-radius: 6px; padding: 6px 8px; }
+/* The four distances stand where they measure from: end A on the left, edge A at the top, with Centre in the middle. */
+.inlay-side .place-cross { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-areas: ". top ." "left middle right" ". bottom ."; gap: 6px 8px; align-items: end; justify-items: center; }
+.inlay-side .place-cross .at-left { grid-area: left; }
+.inlay-side .place-cross .at-right { grid-area: right; }
+.inlay-side .place-cross .at-top { grid-area: top; }
+.inlay-side .place-cross .at-bottom { grid-area: bottom; }
+.inlay-side .place-cross .at-middle { grid-area: middle; align-self: center; }
+.inlay-side .place-cross .len input { width: 64px; }
+.pick-chip.plain { padding: 2px 10px; }
 .inlay-side .note { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.4; }
 .inlay-side .row { margin-top: 0; }
 .inlay-side .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pick-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 12px; padding: 2px 10px 2px 6px; font-size: 12px; }
 .pick-chip i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.25); display: inline-block; }
-.inlay-side .picked-wood { align-items: center; }
+.inlay-side .picked-wood { align-items: flex-end; }
+.inlay-side .picked-wood .count { align-self: center; flex: 1; }
 .inlay-side .picked-wood .count { font-weight: 600; font-size: 13px; }
 .inlay-side .warning { margin: 0; }
 .modal.tools-dialog .shaper-setup { margin-top: 8px; }

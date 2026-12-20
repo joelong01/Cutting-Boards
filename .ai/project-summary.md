@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-18**.
+Last true on **2026-12-20**.
 
 ## What it is
 
@@ -11,23 +11,36 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.19.0**; `package.json` on the working branch says 0.20.0, the version
-  its merge will release (a `model:` change is a minor one; the workflow works the number out
+- `main` is at **0.20.0**; `package.json` on the working branch says 0.21.0, the version
+  its merge will release (a `ui:` change is a minor one; the workflow works the number out
   from the last tag). On
-  Electron 45. 760 tests (`npm test`) and 76 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 769 tests (`npm test`) and 82 checks of the real window (`npm run smoke`) pass.
 - An inlay's outlines are fitted to the Origin's small bit unless `Inlay.round` is false
   (`fitToBit` in `src/model/bitfit.ts`, which uses `clipper-lib`, the app's one new dependency):
   `placedShapes(inlay, size, bit)` gives them as cut, and the files, the steps and the view take them from it.
+- The first finishing stage measures the glued board (`finish: 'built'`, `measureStage` in
+  `pipeline.ts`). `Design.built` is the length and width it was measured at: the finishing stages are
+  then made from the board stretched to that size (`asBuilt`), and the recipe is left alone.
 - A Shaper Origin inlay is a finishing step (`Finish.inlay`, in `finish.order`): SVG files are read
   as outlines in inches (`readSvg` in `src/model/svg.ts`, no browser needed), copied into the design
   and placed as whole drawings (`src/model/inlay.ts`), each outline with a wood. `src/model/shaper.ts`
   writes the stages (`inlayStages`, each with numbered `Stage.actions`) and the files for the tool
   (`shaperFiles`); the bits and settings are the shop's (`Tools.shaper`, `BEST_SHAPER`), passed to
   `run`. The view draws `Stage.inlay` on the top face (`buildInlay` in `scene.ts`); the pieces are
-  not cut. `src/ui/InlayEditor.tsx` places drawings and sets woods. The Origin is a tool in the
+  not cut. `src/ui/InlayEditor.tsx` places drawings and sets woods; a right click on an outline, or the
+  Delete key, deletes what is picked (`withoutShapes`) or gives it a wood. A drawing is placed
+  by typing its distance from any edge, measured to its outlines as cut (`outlinesBox`, and
+  `boxOf` in `svg.ts`, which is exact round a curve); lines to the four edges show the distances, and a drag lands on
+  the rounding step from the nearer edges (`snappedMove`). A juice groove is drawn on that plan, and
+  the distances start from its inside edge when it is in the top (`grooveFrame`). Drawings are added, replaced by a
+  newer file (`withArtReplaced`) and removed in that window too; `src/ui/inlayFile.ts` reads one. The Origin is a tool in the
   list with the jobs `inlay` and `groove`; `originFor(tools)` says whether it cuts the juice groove,
   and then `grooveStages` writes the groove as scan, grid, place and rout from `Stage.groovePath`,
-  with no template. `ShaperSetup.workstation` swaps the taping for a Shaper Workstation. Not yet: zoom in the
+  with no template; a groove lined up with the pattern is cut from a file instead (`grooveFile`),
+  and the groove card's tick sets the tool (`withGrooveBy`). `ShaperSetup.workstation` swaps the taping for a Shaper Workstation. Each bit has
+  a flute (`clearFlute`, `detailFlute`) that the steps name and follow, and a larger bit, the
+  clearing bit or an optional `wideBit`, clears a pocket only where it reaches 80% of the outline
+  (`clearingBit`, from `reachOf` and `leftOf` in `bitfit.ts`). Not yet: zoom in the
   editor, anything tried on a real Origin.
 - Show step and Show finished on the toolbar: `viewFinished` in `App.tsx` holds the view on the
   last stage (`index`) while the step picked (`at`) still outlines its card and places a new step.

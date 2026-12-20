@@ -34,6 +34,19 @@ export interface ToolSetting {
 }
 
 /**
+ * How a router bit's cutting edges are wound. An up-spiral bit lifts its dust out of the cut and
+ * lifts the wood's fibres at the top edge with it. A down-spiral bit presses both down: the top
+ * edge is left clean and the dust stays in the cut. A compression bit is up-spiral at its tip and
+ * down-spiral above, which in a cut as shallow as a pocket is an up-spiral bit. A straight bit does neither.
+ */
+export type Flute = 'up' | 'down' | 'compression' | 'straight';
+
+/** The flutes offered, in the order the dialog lists them, each with its name as the steps write it before "bit". */
+export const FLUTES: { flute: Flute; name: string }[] = [
+  { flute: 'up', name: 'up-spiral' }, { flute: 'down', name: 'down-spiral' }, { flute: 'compression', name: 'compression' }, { flute: 'straight', name: 'straight' },
+];
+
+/**
  * How a Shaper Origin is set up for inlays: the bits used and the numbers typed into the tool.
  * The instructions for an inlay name every one of them.
  */
@@ -56,6 +69,15 @@ export interface ShaperSetup {
   autoPass: boolean;
   /** Whether the work is held on a Shaper Workstation, which has its own ShaperTape: none is then laid on the work. */
   workstation: boolean;
+  /**
+   * The diameter of a third, wider bit that clears only the pockets it can reach most of (see
+   * `clearingBit`), or 0 for none. It is a bottom-cleaning bit, whose flutes are straight.
+   */
+  wideBit: number;
+  /** How the clearing bit's flutes are wound. */
+  clearFlute: Flute;
+  /** How the detail bit's flutes are wound: it cuts the wall of every pocket, so it decides how clean the edge that shows is. */
+  detailFlute: Flute;
 }
 
 /** The Origin as a design's steps are written for it: its setup, and whether the juice groove is cut with it. */
@@ -67,22 +89,28 @@ export type OriginUse = ShaperSetup & { groove?: boolean };
  * 0.02″ off the line and then one on it, and a fit loosened 0.003″ at a time. Its guides allow a
  * pass as deep as the bit is wide; half that for the larger bit is kinder to a first try. A juice
  * groove's wide bit goes down 2 mm at a time, which is the owner's practice and not from a guide.
+ * The Origin's own bits are up-spiral, and no wider bit is assumed.
  */
-export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.003, groovePass: 2 / 25.4, autoPass: false, workstation: false };
+export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.003, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up' };
 
-/** A saved Shaper setup made whole: any number missing or out of what the tool can do is the usual one. */
+/** A saved Shaper setup made whole: any number missing or out of what the tool can do is the usual one, a wider bit that is no bit is none, and a flute that is not one of those offered is the Origin's own, up-spiral. */
 export function validShaper(raw: unknown): ShaperSetup {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ShaperSetup, unknown>>;
   /** A number within a range, or the usual one. */
-  const within = (key: Exclude<keyof ShaperSetup, 'workstation' | 'autoPass'>, lo: number, hi: number) => {
+  const within = (key: Exclude<keyof ShaperSetup, 'workstation' | 'autoPass' | 'clearFlute' | 'detailFlute'>, lo: number, hi: number) => {
     const v = r[key];
     return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : BEST_SHAPER[key];
   };
+  /** A flute that is one of those offered, or the Origin's own. */
+  const flute = (v: unknown): Flute => FLUTES.find((f) => f.flute === v)?.flute ?? 'up';
   return {
     // The Origin takes cutters up to an inch across.
     clearBit: within('clearBit', 0.03, 1), detailBit: within('detailBit', 0.03, 1),
     speed: Math.round(within('speed', 1, 6)), pass: within('pass', 0.01, 1), rough: within('rough', 0, 0.25), fitStep: within('fitStep', 0.001, 0.05), groovePass: within('groovePass', 0.01, 1),
     autoPass: r.autoPass === true, workstation: r.workstation === true,
+    // No wider bit is 0, and so is anything too small to be a bit.
+    wideBit: typeof r.wideBit === 'number' && r.wideBit >= 0.03 && r.wideBit <= 1 ? r.wideBit : 0,
+    clearFlute: flute(r.clearFlute), detailFlute: flute(r.detailFlute),
   };
 }
 
@@ -199,6 +227,26 @@ export function unitsFor(measure: Measure, board: Units): Units {
 /** The Origin as the shop uses it: its setup, and whether the juice groove is its job. */
 export const originFor = (tools: Tools): OriginUse => ({ ...tools.shaper, groove: toolFor(tools, 'groove') === 'shaperOrigin' });
 
+/**
+ * The tools with the juice groove given to the Origin, which is then in the shop, or given back
+ * to the router table, which is then in the shop. It is what the tick on the groove's own card sets: the same choice as the
+ * groove's tool in the Tools dialog.
+ */
+export function withGrooveBy(tools: Tools, origin: boolean): Tools {
+  return origin
+    ? { ...tools, tools: { ...tools.tools, shaperOrigin: { ...tools.tools.shaperOrigin, have: true } }, jobs: { ...tools.jobs, groove: 'shaperOrigin' } }
+    // The router table is put in the shop too: without it the job would fall back to the Origin, the only tool left that cuts a groove.
+    : { ...tools, tools: { ...tools.tools, routerTable: { ...tools.tools.routerTable, have: true } }, jobs: { ...tools.jobs, groove: 'routerTable' } };
+}
+
+/**
+ * Units that write a length as exactly as it is, not brought onto the design's rounding: for the
+ * sizes of a board that was measured. In inches that is no step at all. In millimetres alone it
+ * is a tenth of a millimetre, since with no step a length of 100 mm or more is written to the
+ * whole millimetre, which is coarser than the design's own.
+ */
+export const exactly = (units: Units): Units => ({ ...units, step: units.metric && !units.imperial ? 0.1 / 25.4 : 0 });
+
 /** The units to write a size in, given the job that makes it; no job is a size no tool makes. */
 export type Write = (job?: Job) => Units;
 
@@ -254,9 +302,11 @@ const typedFor = (text: string, units: Units): string => (units.metric && !units
  * tool's is written the preferred way. Milling is three jobs in one sentence, so each length in
  * it goes by what it is: a size written `a × b × c` is thickness, width and length; a length
  * followed by "thick", "wide" or "long" is the planer's, the rip's or the cross cut's; any other
- * is written the preferred way.
+ * is written the preferred way. With `exact` (a step of a board that was measured, `Stage.exact`)
+ * no length is brought onto a rounding step: it is written as it is.
  */
-export function showStep(text: string, job: StepJob | undefined, write: Write): string {
+export function showStep(text: string, job: StepJob | undefined, by: Write, exact = false): string {
+  const write: Write = exact ? (j) => exactly(by(j)) : by;
   if (job !== 'mill') return showText(typedFor(text, write(job)), write(job));
   const cue: Record<string, Job> = { ' thick': 'thickness', ' wide': 'rip', ' long': 'crosscut' };
   return text.replace(MILLED, (_all, t?: string, w?: string, l?: string, one?: string, word?: string) => {

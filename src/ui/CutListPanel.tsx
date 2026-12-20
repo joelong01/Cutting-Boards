@@ -189,9 +189,9 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
       <ol>
         {cutList.operations.map((o, i) => (
           <li key={i}>
-            <strong>{o.title}.</strong> {showStep(o.text, o.job, write)}
-            {o.actions && <ol className="actions">{o.actions.map((a, n) => <li key={n}>{showStep(a, o.job, write)}</li>)}</ol>}
-            {o.warning && <span className="warning"> Check: {showStep(o.warning, o.job, write)}</span>}
+            <strong>{o.title}.</strong> {showStep(o.text, o.job, write, o.exact)}
+            {o.actions && <ol className="actions">{o.actions.map((a, n) => <li key={n}>{showStep(a, o.job, write, o.exact)}</li>)}</ol>}
+            {o.warning && <span className="warning"> Check: {showStep(o.warning, o.job, write, o.exact)}</span>}
             {tables?.[i] && <PieceTable pieces={tables[i]} species={species} write={write} />}
           </li>
         ))}

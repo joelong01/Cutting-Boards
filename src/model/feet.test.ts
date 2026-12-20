@@ -64,7 +64,8 @@ describe('feet: an optional last step', () => {
 
   it('follow the sizes typed, and go on a board with no other finishing at all', () => {
     const stages = run(withFeet({ diameter: 1.5, height: 0.5, inset: 2 }, NO_FINISH));
-    expect(stages.map((s) => s.finish).filter(Boolean)).toEqual(['feet']);
+    // The board is measured before the feet go on, as before any finishing step: they are set in from its edges.
+    expect(stages.map((s) => s.finish).filter(Boolean)).toEqual(['built', 'feet']);
     const feet = stages.at(-1)!.slices[0].pieces.filter((p) => p.species === 'feet');
     const b = bbox([feet[0]]);
     expect([b.max[0] - b.min[0], -b.min[1], (b.min[0] + b.max[0]) / 2].map((v) => +v.toFixed(6))).toEqual([1.5, 0.5, 2]);

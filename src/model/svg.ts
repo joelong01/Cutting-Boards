@@ -258,7 +258,18 @@ function written(runs: Run[], m: Matrix): string {
 /** An outline given as path data, every point moved by a transform: scaled, turned, shifted. What comes back is M, L, C and Z, all absolute. */
 export const movedPath = (d: string, m: Matrix): string => written(pathRuns(d), m);
 
-/** The box round an outline given as path data of M, L, C and Z: its curves are stepped along, so the box is the outline's and not its control points'. */
+/** Where along a curve (0 to 1) one coordinate of it turns back, given that coordinate of its four points: the roots of its derivative. */
+function turnsOf(a: number, b: number, c: number, d: number): number[] {
+  // The derivative of a cubic curve is a quadratic: qa t^2 + qb t + qc.
+  const qa = -a + 3 * b - 3 * c + d, qb = 2 * (a - 2 * b + c), qc = b - a;
+  if (Math.abs(qa) < 1e-12) return Math.abs(qb) < 1e-12 ? [] : [-qc / qb].filter((t) => t > 0 && t < 1);
+  const disc = qb * qb - 4 * qa * qc;
+  if (disc < 0) return [];
+  const root = Math.sqrt(disc);
+  return [(-qb + root) / (2 * qa), (-qb - root) / (2 * qa)].filter((t) => t > 0 && t < 1);
+}
+
+/** The box round an outline given as path data of M, L, C and Z: each curve is taken at its ends and wherever it turns back, so the box is the outline's exactly and not its control points'. */
 export function boxOf(d: string): { x: number; y: number; width: number; height: number } {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   /** Widen the box to take in a point. */
@@ -271,8 +282,8 @@ export function boxOf(d: string): { x: number; y: number; width: number; height:
     for (const p of r.parts) {
       if (p.length === 2) take(p[0], p[1]);
       else {
-        for (let i = 1; i <= 16; i++) {
-          const t = i / 16, u = 1 - t;
+        for (const t of [1, ...turnsOf(x, p[0], p[2], p[4]), ...turnsOf(y, p[1], p[3], p[5])]) {
+          const u = 1 - t;
           take(u * u * u * x + 3 * u * u * t * p[0] + 3 * u * t * t * p[2] + t * t * t * p[4], u * u * u * y + 3 * u * u * t * p[1] + 3 * u * t * t * p[3] + t * t * t * p[5]);
         }
       }

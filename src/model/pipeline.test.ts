@@ -44,6 +44,10 @@ describe('fractions', () => {
     expect(parseLength('1-1/8"')).toBe(1.125);
     expect(parseLength('3/4')).toBe(0.75);
     expect(parseLength('abc')).toBeNull();
+    // A decimal point struck twice is one.
+    expect(parseLength('0..5')).toBe(0.5);
+    expect(parseLength('1..25"')).toBe(1.25);
+    expect(parseLength('..')).toBeNull();
     expect(formatLength(1.125)).toBe('1 1/8');
     expect(formatLength(0.0625)).toBe('1/16');
     expect(formatLength(12)).toBe('12');

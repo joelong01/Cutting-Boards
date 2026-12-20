@@ -5,11 +5,13 @@ import { grainOf, withGrain } from './grain';
 import { buildCutList } from './cutlist';
 import { layupOf, withLayup } from './design';
 import { fitToTarget } from './fit';
-import { parseLength } from './fractions';
-import { LAST_CHANCE_BLOCKS, LAST_CHANCE_SLICES, LAST_CHANCE_THICKNESS, actionsOf, applyStep, perform, run as runStages, runSteps as run, stepStages } from './pipeline';
+import { inches, parseLength } from './fractions';
+import { validateDesign } from './storage';
+import { BUILT_TITLE, builtDiffers, LAST_CHANCE_BLOCKS, LAST_CHANCE_SLICES, LAST_CHANCE_THICKNESS, actionsOf, applyStep, perform, run as runStages, runSteps as run, stepStages } from './pipeline';
 import { PRESETS, newStep } from './presets';
 import type { Design, Finish, Stage, Step } from './types';
-import { TOUCH_ORDER, moved, orderOf } from './finish';
+import { showStep, type Write } from './tools';
+import { TOUCH_ORDER, finishOf, moved, orderOf } from './finish';
 
 const names = (id: string) => id;
 /** Total volume of the wood on the bench. */
@@ -196,8 +198,8 @@ describe('primitive actions', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const list = buildCutList(run(design, names), design);
     expect(list.operations.slice(0, 3).map((o) => o.title)).toEqual(['Rip the strips', 'Glue up', 'Make flat']);
-    // The design's steps, four finishing touches and the sanding.
-    expect(list.operations).toHaveLength(design.steps.length + 5);
+    // The design's steps, measuring the board, four finishing touches and the sanding.
+    expect(list.operations).toHaveLength(design.steps.length + 6);
   });
 
   it('with no strips the ripping says so and the glue-up waits for it', () => {
@@ -210,7 +212,7 @@ describe('primitive actions', () => {
   it('each finishing touch is a step of its own, with its own instruction and its own cut', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const stages = run(design, names);
-    const first = design.steps.length;
+    const first = design.steps.length + 1; // after the step that measures the board
     const touches = stages.slice(first);
     expect(touches.map((s) => s.title)).toEqual(['Corner detail', 'Bottom edge detail', 'Top edge detail', 'Juice groove', 'Sand and oil']);
     expect(touches.map((s) => s.finish)).toEqual(['corners', 'chamfer', 'roundover', 'groove', 'sand']);
@@ -247,10 +249,78 @@ describe('primitive actions', () => {
     expect(none).toHaveLength(at);
   });
 
+  it('the board is measured before the first finishing step, and a size typed for it is the board every later step is written for', () => {
+    const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
+    const plain = run(design, names), at = design.steps.length;
+    const glued = plain[at - 1], measure = plain[at];
+    // As designed: the step is there, it is the glued board, and it says the size and what to do if the board is not that.
+    expect(measure.title).toBe(BUILT_TITLE);
+    expect(measure.finish).toBe('built');
+    expect(measure.size).toEqual(glued.size);
+    expect(measure.summary).toContain(`written for a board ${inches(glued.size[0])} long and ${inches(glued.size[2])} wide`);
+    expect(measure.actions!.join(' ')).toContain('type the length and the width you measured into "Design meets reality"');
+    expect(measure.actions!.join(' ')).toContain('which updates its .board file');
+    expect(builtDiffers(glued.size, undefined)).toBe(false);
+    expect(builtDiffers(glued.size, { length: glued.size[0], width: glued.size[2] })).toBe(false);
+    // A size that is the recipe's own changes nothing at all.
+    expect(run({ ...design, built: { length: glued.size[0], width: glued.size[2] } }, names)).toEqual(plain);
+    // With no finishing step there is nothing to measure for.
+    const off = { on: false };
+    const bareFinish: Design = { ...design, finish: { ...finishOf(design), feet: { ...finishOf(design).feet, on: true }, groove: { ...finishOf(design).groove, ...off }, chamfer: { ...finishOf(design).chamfer, ...off }, corners: { ...finishOf(design).corners, ...off }, roundover: { ...finishOf(design).roundover, ...off } } };
+    const bare = run({ ...design, finish: { ...finishOf(design), groove: { ...finishOf(design).groove, ...off }, chamfer: { ...finishOf(design).chamfer, ...off }, corners: { ...finishOf(design).corners, ...off }, roundover: { ...finishOf(design).roundover, ...off } } }, names);
+    expect(bare.some((s) => s.finish === 'built')).toBe(false);
+
+    // Measured 1 1/4″ longer and 7/8″ wider: the recipe's steps are as they were, and everything after is that board.
+    const built = { length: glued.size[0] + 1.25, width: glued.size[2] + 0.875 };
+    const real = run({ ...design, built }, names);
+    expect(real.slice(0, at)).toEqual(plain.slice(0, at));
+    expect(real).toHaveLength(plain.length);
+    for (const s of real.slice(at)) expect([s.size[0], s.size[2]], s.title).toEqual([built.length, built.width]);
+    expect(real[at].summary).toContain(`written for the board as it was measured, ${inches(built.length)} long and ${inches(built.width)} wide`);
+    // It is the same wood, drawn to the measured size: every piece, stretched evenly, and as thick as it was.
+    expect(vol(real[at])).toBeCloseTo(vol(glued) * (built.length / glued.size[0]) * (built.width / glued.size[2]), 6);
+    const box = bbox(real[at].slices.flatMap((s) => s.pieces));
+    expect(box.max[0] - box.min[0]).toBeCloseTo(built.length, 9);
+    expect(box.max[2] - box.min[2]).toBeCloseTo(built.width, 9);
+    // The juice groove keeps its distance from the real edges: its far sides move out with the board.
+    const groove = (stages: Stage[]) => stages.find((s) => s.groovePath)!.groovePath!;
+    const was = groove(run({ ...design, finish: { ...finishOf(design), groove: { ...finishOf(design).groove, align: false } } }, names));
+    const now = groove(run({ ...design, built, finish: { ...finishOf(design), groove: { ...finishOf(design).groove, align: false } } }, names));
+    expect(now.x0).toBeCloseTo(was.x0, 9);
+    expect(now.x1 - was.x1).toBeCloseTo(1.25, 9);
+    expect(now.z1 - was.z1).toBeCloseTo(0.875, 9);
+    // A size measured is written as it was measured: 18.9″ is not brought onto the design's eighths, in this step or the ones after.
+    const odd = run({ ...design, built: { length: 18.9, width: 12.4 } }, names).slice(at);
+    expect(odd.every((s) => s.exact)).toBe(true);
+    expect(plain.some((s) => s.exact)).toBe(false);
+    const eighths: Write = () => ({ imperial: true, metric: false, decimal: false, step: 0.125 });
+    expect(showStep(odd[0].summary, odd[0].job, eighths, odd[0].exact)).toContain('as it was measured, 18.9″ long and 12.4″ wide');
+    expect(showStep(odd[0].actions![2], odd[0].job, eighths, odd[0].exact)).toContain('If it is 18.9″ long and 12.4″ wide');
+    // Without that it would be written 18 7/8″, which is not what the rule said.
+    expect(showStep(odd[0].summary, odd[0].job, eighths)).toContain('18 7/8″ long and 12 3/8″ wide');
+    expect(buildCutList(runStages({ ...design, built: { length: 18.9, width: 12.4 } }, names), design).operations.find((o) => o.title === BUILT_TITLE)!.exact).toBe(true);
+    // In millimetres it is written to the tenth, not to the whole millimetre a size with no rounding step gets from 100 mm up.
+    const tenths: Write = () => ({ imperial: false, metric: true, decimal: false, step: 0.1 / 25.4 });
+    expect(showStep('a board 17.3″ long', undefined, tenths, true)).toBe(showStep('a board 17.3″ long', undefined, tenths));
+    expect(showStep('a board 17.3″ long', undefined, tenths, true)).toContain('439.4 mm');
+    // Only the side that was measured is kept: the other goes on being what the recipe makes.
+    const wide = run({ ...design, built: { width: glued.size[2] + 0.5 } }, names).slice(at);
+    expect([wide[0].size[0], wide[0].size[2]]).toEqual([glued.size[0], glued.size[2] + 0.5]);
+    expect(builtDiffers(glued.size, { width: glued.size[2] + 0.5 })).toBe(true);
+    expect(builtDiffers(glued.size, {})).toBe(false);
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { width: 12.4 } }))).built).toEqual({ width: 12.4 });
+    // A board with feet and no other finishing step is measured too: the feet are set in from its real edges.
+    const feet = run({ ...bareFinish, built }, names).slice(at).map((s) => s.finish);
+    expect(feet).toEqual(['built', 'feet']);
+    // It is saved in the design, and a size no board could be is dropped.
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built }))).built).toEqual(built);
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { length: -3, width: 'wide' } }))).built).toBeUndefined();
+  });
+
   it('a finishing touch that does not fit says so on its own step and leaves the board alone', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const stages = run({ ...design, finish: { groove: { on: true, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: true }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 20 }, roundover: { on: true, radius: 0.125 } } }, names);
-    const at = design.steps.length;
+    const at = design.steps.length + 1; // after the step that measures the board
     expect(stages[at].title).toBe('Corner detail');
     expect(stages[at].warning).toMatch(/^Corners of 20″ radius do not fit/);
     expect(stages[at].summary).toBe('');
@@ -275,7 +345,7 @@ describe('primitive actions', () => {
   it('an edge detail is a roundover or a chamfer, top or bottom, and the corner detail takes a jig, named as the jig is marked', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const base = { groove: { on: false, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: true }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 15 / 25.4, by: 'jig' as const }, roundover: { on: true, radius: 0.25 } };
-    const touches = (f: Finish) => run({ ...design, finish: f }, names).slice(design.steps.length);
+    const touches = (f: Finish) => run({ ...design, finish: f }, names).slice(design.steps.length + 1);
     const usual = touches(base);
     const [corner, bottom, top] = touches({ ...base, chamfer: { on: true, size: 0.25, profile: 'roundover' }, roundover: { on: true, radius: 0.25, profile: 'chamfer' } });
     // The steps are called the same whatever they cut; the instruction says which.
@@ -323,7 +393,7 @@ describe('primitive actions', () => {
     expect(moved(['inlay', 'groove', 'corners', 'chamfer', 'roundover'], 'corners', -1)).toEqual(['inlay', 'corners', 'groove', 'chamfer', 'roundover']);
 
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
-    const first = design.steps.length;
+    const first = design.steps.length + 1; // after the step that measures the board
     const groove = { on: true, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: false };
     const base = { groove, template: { on: true, stripWidth: 2, thickness: 0.5 }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 0.5 }, roundover: { on: true, radius: 0.125 } };
     const usual = run({ ...design, finish: base }, names);
@@ -370,7 +440,7 @@ describe('primitive actions', () => {
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const finish = { groove: { on: true, inset: 0.75, width: 0.5, depth: 0.25, cornerRadius: 0, align: false }, chamfer: { on: true, size: 0.25 }, corners: { on: true, radius: 0.5 }, roundover: { on: true, radius: 0.125 }, template: { on: true, stripWidth: 2, thickness: 0.5 } };
     const stages = run({ ...design, finish }, names);
-    const titles = stages.slice(design.steps.length).map((s) => s.title);
+    const titles = stages.slice(design.steps.length + 1).map((s) => s.title);
     expect(titles).toEqual(['Corner detail', 'Bottom edge detail', 'Top edge detail', 'Juice groove template', 'Juice groove', 'Sand and oil']);
     const at = stages.findIndex((s) => s.title === 'Juice groove template');
     const [X, T, Z] = stages[at].size;

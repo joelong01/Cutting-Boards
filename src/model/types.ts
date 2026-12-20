@@ -141,8 +141,14 @@ export interface Stage {
    * several operations has a stage for each, all with its number. Finishing stages have none.
    */
   step?: number;
-  /** Set on the stage of a finishing step: which touch it is. An inlay is several stages, all marked 'inlay'. */
-  finish?: FinishPart | 'inlay' | 'sand' | 'feet';
+  /**
+   * Set on every finishing stage of a board that was measured (`Design.built`): its sizes are
+   * the real board's, or worked out from it, and are written as exactly as they are, never
+   * brought onto the design's rounding. 18.9″ measured is 18.9″ in every step.
+   */
+  exact?: true;
+  /** Set on the stage of a finishing step: which touch it is. An inlay is several stages, all marked 'inlay'. The first, 'built', is measuring the glued board before anything is cut into it. */
+  finish?: FinishPart | 'inlay' | 'sand' | 'feet' | 'built';
   /**
    * What is done at this stage one action at a time, in order, where the step is one a person
    * may never have done: the instructions number them under the summary.
@@ -605,6 +611,16 @@ export interface Design {
    * what is left over. Absent on a board started from a size, which is how designs were before this.
    */
   stock?: Stock;
+  /**
+   * The length and width the board really came out at, measured once it is glued and flattened
+   * and typed in before the finishing steps are done. The finishing steps, the juice groove, the
+   * inlay's files and every distance from an edge are then worked out for that board, not for the
+   * one the recipe makes on paper. The recipe's steps and the wood in the cut list are not
+   * changed; the finished size the cut list gives is the measured board's. A side that was not
+   * measured is absent, and is whatever the recipe makes it, so it follows the recipe when that
+   * changes. Absent altogether means the board is taken to be as designed.
+   */
+  built?: { length?: number; width?: number };
   /** Juice groove, chamfer, rounded corners and rounded top edge. Absent means the defaults in finish.ts: all on. */
   finish?: Finish;
   /** Everything done to the wood, in order, starting with ripping the strips. */

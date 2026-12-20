@@ -15,7 +15,7 @@ import {
   desktop, download, exportDesign, exportFiles, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadTools, saveCurrent, saveTools, validateDesign, type LibraryEntry,
 } from './model/storage';
 import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } from './model/types';
-import { originFor, showStep, toolFor, writeWith, type Tools } from './model/tools';
+import { exactly, originFor, showStep, toolFor, writeWith, type Tools } from './model/tools';
 import { About } from './ui/About';
 import { ToolsDialog } from './ui/ToolsDialog';
 import { BoardWizard } from './ui/BoardWizard';
@@ -133,8 +133,9 @@ export function App() {
     () => run(design, (id) => speciesById(species, id).name, origin),
     // The dimensions are in the list because the board is built from the rounded sizes and flags strips under the minimum.
     // And the batch: more boards or spare slices make the first glue-up longer and add the pick.
-    // And the name, when there is an inlay: its steps name the files for the Origin, which are called after the board.
-    [design.steps, design.finish, design.dimensions, design.batch, design.finish?.inlay?.on ? design.name : '', species, origin], // eslint-disable-line react-hooks/exhaustive-deps
+    // And the name, when there is an inlay or the Origin cuts the groove: their steps name the files for the Origin, which are called after the board.
+    // And the board as it was measured, which the finishing steps are made for.
+    [design.steps, design.finish, design.dimensions, design.batch, design.built, design.finish?.inlay?.on || origin.groove ? design.name : '', species, origin], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // How the wood a board was started from is sawn into what its recipe asks for now: null for a board started from a size.
   const breakdown = useMemo(() => breakdownOf(design, recipe), [recipe, design.allowance, design.stock]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -583,10 +584,10 @@ export function App() {
             {sheet[i] ? <img src={sheet[i]} alt="" /> : <div className="no-picture" />}
             <figcaption>
               <strong>{i + 1}. {s.title}</strong>
-              <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], write())} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
-              <p>{showStep(s.summary, s.job, write)}</p>
-              {s.actions && s.actions.length > 0 && <ol className="actions">{s.actions.map((a, n) => <li key={n}>{showStep(a, s.job, write)}</li>)}</ol>}
-              {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write)}</p>}
+              <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], s.exact ? exactly(write()) : write())} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
+              <p>{showStep(s.summary, s.job, write, s.exact)}</p>
+              {s.actions && s.actions.length > 0 && <ol className="actions">{s.actions.map((a, n) => <li key={n}>{showStep(a, s.job, write, s.exact)}</li>)}</ol>}
+              {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write, s.exact)}</p>}
               {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} write={write} />}
             </figcaption>
           </figure>
@@ -1090,7 +1091,7 @@ export function App() {
               )}
             </section>
             <LayupEditor number={cards.numberOf(0)} warning={cards.whole[0]?.error ? undefined : cards.whole[0]?.warning} design={design} species={species} onChange={setDesign} onNotice={setMessage} selected={cards.cardOf(at) === 0} onSelect={() => setWantCard(0)} />
-            <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(at)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} write={write} tools={tools} />
+            <StepList design={design} stages={cards.whole} species={species} selected={cards.cardOf(at)} onSelect={setWantCard} onChange={setDesign} numberOf={cards.numberOf} write={write} tools={tools} onTools={setTools} />
           </>
         ) : (
           sheetBody(setDesign)
@@ -1149,9 +1150,10 @@ export function App() {
         />
         <div className="overlay info">
           <strong>{index + 1}. {stage.title}</strong>
-          <span>{inches(stage.size[0])} × {inches(stage.size[2])} × {inches(stage.size[1])} thick</span>
+          {/* A measured board's size is written as it was measured, not brought onto the design's rounding. */}
+          <span>{[stage.size[0], stage.size[2], stage.size[1]].map((v) => showLength(v, stage.exact ? exactly(units) : units)).join(' × ')} thick</span>
           <span>{stage.kind === 'slices' ? `${stage.slices.length} loose slices, ` : stage.kind === 'strips' ? `${stage.slices.length} loose strips, ` : ''}{pieceCount(stage)} pieces</span>
-          {stage.error && <span className="error">{showStep(stage.error, stage.job, write)}</span>}
+          {stage.error && <span className="error">{showStep(stage.error, stage.job, write, stage.exact)}</span>}
           {/* Selecting a step shows the board as that step leaves it, which looks as if the later steps were lost. */}
           {!playing && index < stages.length - 1 && (
             <span className="not-final">
@@ -1159,7 +1161,7 @@ export function App() {
               <button onClick={() => setSelected(stages.length - 1)}>Show finished board</button>
             </span>
           )}
-          {stage.warning && <span className="warning">{showStep(stage.warning, stage.job, write)}</span>}
+          {stage.warning && <span className="warning">{showStep(stage.warning, stage.job, write, stage.exact)}</span>}
         </div>
         <div className="overlay tools">
           <button onClick={() => viewport.current?.view('iso')}>3D</button>
@@ -1197,9 +1199,9 @@ export function App() {
         </div>
         {stage.summary && (
           <div className={`overlay caption${stage.actions?.length ? ' with-actions' : ''}`}>
-            {showStep(stage.summary, stage.job, write)}
+            {showStep(stage.summary, stage.job, write, stage.exact)}
             {/* A step written out one action at a time: an inlay's. The list scrolls inside the caption. */}
-            {stage.actions && stage.actions.length > 0 && <ol className="actions">{stage.actions.map((a, n) => <li key={n}>{showStep(a, stage.job, write)}</li>)}</ol>}
+            {stage.actions && stage.actions.length > 0 && <ol className="actions">{stage.actions.map((a, n) => <li key={n}>{showStep(a, stage.job, write, stage.exact)}</li>)}</ol>}
           </div>
         )}
         {message && <div className="overlay toast">{message}</div>}

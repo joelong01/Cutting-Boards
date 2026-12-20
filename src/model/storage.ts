@@ -104,6 +104,10 @@ export function validateDesign(raw: unknown): Design {
   const batch = d.batch && typeof d.batch === 'object'
     ? { boards: Math.max(1, Math.min(12, Math.floor(Number(d.batch.boards)) || 1)), spare: Math.max(0, Math.min(24, Math.floor(Number(d.batch.spare)) || 0)), strips: Math.max(0, Math.min(24, Math.floor(Number(d.batch.strips)) || 0)) }
     : undefined;
+  // The board as measured: each side a size a board can be, or left off.
+  const size = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 120;
+  const sides = d.built && typeof d.built === 'object' ? { ...(size(d.built.length) ? { length: d.built.length } : {}), ...(size(d.built.width) ? { width: d.built.width } : {}) } : {};
+  const built = Object.keys(sides).length ? sides : undefined;
   return currentBlocks(mendedBase({
     version: 2,
     name: typeof d.name === 'string' && d.name ? d.name : 'Untitled board',
@@ -113,6 +117,7 @@ export function validateDesign(raw: unknown): Design {
     autoFit: d.autoFit !== false,
     ...(counts ? { counts } : {}),
     ...(batch ? { batch } : {}),
+    ...(built ? { built } : {}),
     allowance: d.allowance,
     dimensions: d.dimensions,
     finish: d.finish,
