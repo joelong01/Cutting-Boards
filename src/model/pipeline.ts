@@ -4,7 +4,7 @@ import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, typ
 import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
 import { newId } from './ids';
-import { fileBase, grooveCrossesInlay, grooveStages, inlayStages } from './shaper';
+import { fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages } from './shaper';
 import { BEST_SHAPER, type OriginUse } from './tools';
 import type { AccentStrip, Design, Finish, FinishPart, PatternStrip, Stage, Step, StripSpec } from './types';
 
@@ -435,7 +435,8 @@ function ripSpares(design: Design, stage: Stage, names: Names) {
  * Run a design from a clear bench. `parts[i]` are the stages of steps[i], one for each
  * operation, and `steps[i]` is that step whole. When the recipe ends in a sound panel,
  * `finishing` has a stage for each finishing touch the design has turned on, in the order
- * the design gives (`Finish.order`), the stages of an inlay among them if it has one
+ * the design gives (`Finish.order`), first of all one that measures the board (`measureStage`; with `Design.built`
+ * the rest are made from the board as measured, `asBuilt`, and marked `exact`), the stages of an inlay among them if it has one
  * (`inlayStages`, written for the Shaper Origin as `shaper` sets it up; a juice groove is too when `shaper.groove` says the Origin cuts it, see `grooveStages`), and one for sanding and oiling. Warnings are added to both views of a step, and
  * the instructions say where a size is set for good (`sayLastChances`).
  */
@@ -489,7 +490,9 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
   });
   warnTooThin(design, [...new Set([...parts.flat(), ...steps])], names);
   const finishing: Stage[] = [];
-  const last = steps[steps.length - 1];
+  const glued = steps[steps.length - 1];
+  // The finishing steps are done to the board as it was measured, when that has been typed in.
+  const last = glued.kind === 'panel' && !glued.error ? asBuilt(glued, design.built) : glued;
   if (last.kind === 'panel' && !last.error) {
     const finish = finishOf(design);
     // The template is for the groove: without a groove there is nothing to make one for.
@@ -514,11 +517,12 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
         continue;
       }
       const t = FINISH_STEPS.find((s) => s.part === p)!;
-      // A groove cut with the Origin follows a rectangle drawn on the tool, not a template: no template is made, and the cut is the Origin's steps.
+      // A groove cut with the Origin follows a rectangle drawn on the tool, or the line in a file of its own when it is
+      // lined up with the pattern, not a template: no template is made, and the cut is the Origin's steps.
       if (shaper.groove && p === 'template') continue;
       if (shaper.groove && p === 'groove' && finish.groove.on) {
         const cut = perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names);
-        for (const s of cut.groovePath ? grooveStages(before, cut, shaper) : [cut]) add(s);
+        for (const s of cut.groovePath ? grooveStages(before, cut, shaper, finish.groove.align ? grooveName(fileBase(design.name)) : undefined) : [cut]) add(s);
         continue;
       }
       if (finish[t.part].on && (t.part !== 'template' || finish.groove.on)) add(perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names));
@@ -532,8 +536,60 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
     if (finish.feet.on) {
       add(perform(finishing[finishing.length - 1] ?? last, [rounded({ type: 'addFeet', diameter: finish.feet.diameter, height: finish.feet.height, inset: finish.feet.inset }, sizing.grid)], FEET_TITLE, names));
     }
+    // Before the first of them, the feet alone included, the board is measured: every one of them is written for a size.
+    if (finishing.length) finishing.unshift(measureStage(glued, last));
   }
+  // A measured board's sizes are what they are: its steps write them without rounding.
+  if (last !== glued) for (const s of finishing) s.exact = true;
   return { parts, steps, finishing };
+}
+
+/** What the card and the step that measure the glued board are called. */
+export const BUILT_TITLE = 'Design meets reality';
+
+/** Whether a board measured as `built` is a different size from the one the recipe makes, `size`: by more than a hair. */
+export const builtDiffers = (size: [number, number, number], built: Design['built']): boolean =>
+  !!built && (Math.abs((built.length ?? size[0]) - size[0]) > 1e-4 || Math.abs((built.width ?? size[2]) - size[2]) > 1e-4);
+
+/**
+ * The glued board as it was measured (`Design.built`): the same board drawn to the measured
+ * length and width (a side not measured is the recipe's), every piece stretched evenly from end A and edge A, so the pattern's lines
+ * stay in proportion. How a real board came to be a different size is not known, and an even
+ * stretch is the fairest guess. With nothing measured, or the size the recipe gives, it is the board as it is.
+ */
+function asBuilt(glued: Stage, built: Design['built']): Stage {
+  if (!builtDiffers(glued.size, built)) return glued;
+  const length = built!.length ?? glued.size[0], width = built!.width ?? glued.size[2];
+  const all = glued.slices.flatMap((s) => s.pieces.flatMap((p) => p.faces.flat()));
+  const x0 = Math.min(...all.map((v) => v[0])), z0 = Math.min(...all.map((v) => v[2]));
+  const sx = length / glued.size[0], sz = width / glued.size[2];
+  return {
+    ...glued, size: [length, glued.size[1], width],
+    slices: glued.slices.map((s) => ({ ...s, pieces: s.pieces.map((p) => ({ ...p, faces: p.faces.map((f) => f.map((v): [number, number, number] => [x0 + (v[0] - x0) * sx, v[1], z0 + (v[2] - z0) * sz])) })) })),
+  };
+}
+
+/**
+ * The stage that measures the glued board, first of the finishing steps: the board as it will be
+ * finished (`board`), with what to measure and what to do when it is not the size the recipe
+ * gives (`glued`). Its sizes are a rule's, so they are written the preferred way.
+ */
+function measureStage(glued: Stage, board: Stage): Stage {
+  const [L, , W] = board.size;
+  const changed = board !== glued;
+  return {
+    kind: 'panel', slices: board.slices, size: board.size, title: BUILT_TITLE, finish: 'built',
+    summary: changed
+      ? `Measure the board as it has come out. The steps from here on are written for the board as it was measured, ${inches(L)} long and ${inches(W)} wide, not for the ${inches(glued.size[0])} × ${inches(glued.size[2])} the recipe makes: check that it still measures that.`
+      : `Measure the board as it has come out. The steps from here on are written for a board ${inches(L)} long and ${inches(W)} wide: a juice groove, an inlay and every distance from an edge are worked out from that. If yours is another size, say so in the app before going on.`,
+    actions: [
+      'Measure the length of the board, from end A to end B, along edge A and along edge B.',
+      'Measure the width of the board, from edge A to edge B, at end A and at end B.',
+      `If it is ${inches(L)} long and ${inches(W)} wide, to within 1/32″, go on to the next step.`,
+      `If it is not, open the design in the app and type the length and the width you measured into "${BUILT_TITLE}", under Finishing. Save the design, which updates its .board file.`,
+      'Then print the instructions again from this step on, and export again any file for the Shaper Origin: they are made afresh for the measured board.',
+    ],
+  };
 }
 
 /**

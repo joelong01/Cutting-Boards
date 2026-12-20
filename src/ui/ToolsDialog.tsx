@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BEST_SHAPER, DEFAULT_TOOLS, JOB_LIST, MEASURES, TOOL_LIST, toolFor, toolsFor, type Job, type Measure, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
+import { BEST_SHAPER, DEFAULT_TOOLS, FLUTES, JOB_LIST, MEASURES, TOOL_LIST, toolFor, toolsFor, type Flute, type Job, type Measure, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
 import { Len } from './inputs';
 
 interface Props {
@@ -36,6 +36,14 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
         className="int" type="number" aria-label={label} min={0} max={250} step={1} value={Math.round(tools.shaper[key] * 1000)}
         onChange={(e) => Number(e.target.value) >= (key === 'fitStep' ? 1 : 0) && setShaper({ [key]: Number(e.target.value) / 1000 })}
       />
+    </label>
+  );
+  /** A choice of how one of the bits is wound. */
+  const flutes = (label: string, key: 'clearFlute' | 'detailFlute', title: string) => (
+    <label className="field" title={title}><span>{label}</span>
+      <select aria-label={label} value={tools.shaper[key]} onChange={(e) => setShaper({ [key]: e.target.value as Flute })}>
+        {FLUTES.map((f) => <option key={f.flute} value={f.flute}>{f.name}</option>)}
+      </select>
     </label>
   );
   // What the Origin stands on and the extensions it has are the shop's, not a practice: Best practice leaves them alone.
@@ -115,8 +123,11 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
           <span>It has AutoPass, which steps the bit down by itself</span>
         </label>
         <div className="row shaper-setup">
-          <Len label="Bit for clearing" value={tools.shaper.clearBit} min={0.03125} title="The diameter of the bit that empties the large pockets." onChange={(clearBit) => setShaper({ clearBit })} />
+          <Len label="Bit for clearing" value={tools.shaper.clearBit} min={0.03125} title="The diameter of the bit that empties the large pockets: those it can reach most of." onChange={(clearBit) => setShaper({ clearBit })} />
+          {flutes('Clearing bit is', 'clearFlute', 'How the clearing bit is wound. The steps name it, so the right bit is picked up.')}
           <Len label="Bit for detail" value={tools.shaper.detailBit} min={0.03125} title="The diameter of the bit that cuts the small pockets, the wall of every pocket, and the pieces. Nothing narrower than it can be inlaid." onChange={(detailBit) => setShaper({ detailBit })} />
+          {flutes('Detail bit is', 'detailFlute', 'How the detail bit is wound. It cuts the wall of every pocket, which is the edge that shows: down-spiral leaves it cleanest, and with up-spiral or compression the steps add a shallow first cut round the wall.')}
+          <Len label="Wider bit, if any" value={tools.shaper.wideBit} min={0} title="The diameter of a third, wider bit for clearing, such as a 16 mm bottom-cleaning bit, or 0 for none; the Origin takes nothing over 1 inch. It is used only in a pocket it can reach most of: a figure with thin legs is left to the clearing bit." onChange={(wideBit) => setShaper({ wideBit: wideBit < 0.03 ? 0 : Math.min(wideBit, 1) })} />
           <Len label="Deepest pass" value={tools.shaper.pass} min={0.015625} title="The most a bit is taken down in one pass." onChange={(pass) => setShaper({ pass })} />
           <Len label="Groove pass" value={tools.shaper.groovePass} min={0.015625} title="The most the wide bit of a juice groove is taken down in one pass. 2 mm is 5/64″." onChange={(groovePass) => setShaper({ groovePass })} />
           <label className="field" title="The dial on the spindle, 1 to 6."><span>Speed dial</span>
@@ -127,10 +138,12 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
           <button className="best-practice" disabled={best} onClick={() => setShaper({ ...BEST_SHAPER, workstation: tools.shaper.workstation, autoPass: tools.shaper.autoPass })} title="Fill in what Shaper's guides say to start from in hardwood, with the two bits every Origin comes with">Best practice</button>
         </div>
         <p className="note">
-          {best ? 'This is best practice: ' : 'Best practice is '}the 1/4″ bit to clear and the 1/8″ bit for detail, the speed dial at 4, a roughing pass 0.020″
+          {best ? 'This is best practice: ' : 'Best practice is '}the 1/4″ bit to clear and the 1/8″ bit for detail, both up-spiral as the Origin's own are, the speed dial at 4, a roughing pass 0.020″
           outside the line and then one on it, and a tight fit eased 0.003″ at a time. Those are from Shaper's own guides. Passes
           1/8″ deep are gentler than the guides allow. Shaper publishes no written method for inlays, so the depth of the pockets and the
-          gluing and making flush in the instructions are ordinary practice.
+          gluing and making flush in the instructions are ordinary practice. A larger bit clears only the pockets it can reach
+          most of, and the steps say how much that is. If you have a down-spiral bit of the detail size, choose it: it leaves the
+          cleanest edge on a pocket and presses the pieces onto their tape.
         </p>
         </>
         ) : <p className="note shaper-off">Tick Shaper Origin above to set its bits, speed and offsets for inlays.</p>}

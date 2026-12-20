@@ -2,23 +2,23 @@ import { Defaults } from '../model/defaults';
 import { useContext, useState, type ReactNode } from 'react';
 import { accentStrips, patternPeriod, withAccentStrips } from '../model/accent';
 import { dimensionsOf, layupOf, sizingOf, withLayup } from '../model/design';
-import { FEET_TITLE, FINISH_STEPS, SAND_TITLE, stepTitle } from '../model/pipeline';
+import { BUILT_TITLE, FEET_TITLE, FINISH_STEPS, SAND_TITLE, builtDiffers, stepTitle } from '../model/pipeline';
 import { JIG_RADII, finishOf, moved } from '../model/finish';
 import { roundTo } from '../model/fractions';
 import { grainOf } from '../model/grain';
 import { speciesById } from '../model/species';
 import { newId } from '../model/presets';
-import type { Units } from '../model/units';
+import { fieldLength, fieldMark, type Units } from '../model/units';
 import type { AccentStrip, Design, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Inlay, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
 import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
 import { InlayEditor } from './InlayEditor';
-import { artFrom, newArtId, withArt, withoutArt } from '../model/inlay';
-import { fileBase, fitNote, shaperFiles } from '../model/shaper';
+import { withArt, withoutArt } from '../model/inlay';
+import { drawingFromFile } from './inlayFile';
+import { fileBase, fitNote, grooveFile, shaperFiles } from '../model/shaper';
 import { download } from '../model/storage';
-import { readSvg } from '../model/svg';
 import { BEST_SHAPER } from '../model/tools';
 import { UnitsContext, useShow } from './show';
-import { showStep, toolFor, type Job, type Tools, type Write } from '../model/tools';
+import { showStep, toolFor, withGrooveBy, type Job, type Tools, type Write } from '../model/tools';
 
 interface Props {
   design: Design;
@@ -36,6 +36,8 @@ interface Props {
   write?: Write;
   /** The shop's tools: a Make flat card names its thickness for the tool that does it. */
   tools?: Tools;
+  /** Change the shop's tools: the groove's card gives the groove to the Origin or takes it back. Without it the card has no such tick. */
+  onTools?: (tools: Tools) => void;
 }
 
 /** The steps that can be added to a recipe, in the order the toolbar's Add step menu lists them, each with what it does. */
@@ -61,11 +63,11 @@ export const ADDABLE: { type: StepType; hint: string }[] = [
  * settings, result size and any error, plus the buttons that add steps. Step 1, milling and gluing
  * the strips, is the LayupEditor card above this list.
  */
-export function StepList({ design, stages, species, selected, onSelect, onChange, numberOf = (card) => String(card + 1), write, tools }: Props) {
+export function StepList({ design, stages, species, selected, onSelect, onChange, numberOf = (card) => String(card + 1), write, tools, onTools }: Props) {
   const { len: inches, text } = useShow();
   const board = useContext(UnitsContext);
   /** A stage's warning or error, written the way its instruction is: for the tool that does the step. */
-  const say = (words: string, st: Stage) => (write ? showStep(words, st.job, write) : text(words));
+  const say = (words: string, st: Stage) => (write ? showStep(words, st.job, write, st.exact) : text(words));
   /** The blade's tilt for a rip: 0 is a square cut, and 30 rips the boards of a 3D board into diamond strips. */
   const tiltField = (step: Extract<Step, { type: 'rip' }>) => (
     <label className="field" title="How far the blade leans from upright. 0 is a square rip. 30° rips the boards of a 3D board into strips with a diamond cross-section; no other tilt makes diamonds that close into a hexagon.">
@@ -125,8 +127,11 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     const first = stages.findIndex((st, n) => n >= firstFinish && st.finish === part);
     return first < at ? `${numberOf(first).split('–')[0]}–${numberOf(at).split('–').pop()}` : numberOf(at);
   };
-  // A juice groove cut with the Origin is cut inside a rectangle drawn on the tool: there is no template.
+  // A juice groove cut with the Origin is cut inside a rectangle drawn on the tool, or along the line in a file: there is no template.
   const grooveByOrigin = !!tools && toolFor(tools, 'groove') === 'shaperOrigin';
+  // The file of a groove lined up with the pattern, which the Origin's steps load: from the step that cuts the groove.
+  const grooveCut = grooveByOrigin && finish.groove.on && finish.groove.align ? stages.find((st, n) => n >= firstFinish && st.finish === 'groove' && st.groovePath) : undefined;
+  const grooveSaved = grooveCut ? grooveFile(grooveCut.groovePath!, [grooveCut.size[0], grooveCut.size[2]], fileBase(design.name)) : undefined;
   const grooved = write ? write('groove') : board;
   const anyTouch = finish.groove.on || finish.chamfer.on || finish.corners.on || finish.roundover.on || finish.inlay.on;
   // ---- the inlay: drawings brought in as SVG files, placed and given woods in a window of their own
@@ -137,30 +142,36 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   const [inlayNote, setInlayNote] = useState<string | null>(null);
   // The board an inlay goes on: the glued panel the recipe ends in, if it does.
   const lastStep = stages[firstFinish - 1];
-  const panel = lastStep && lastStep.kind === 'panel' && !lastStep.error ? lastStep : undefined;
+  const glued = lastStep && lastStep.kind === 'panel' && !lastStep.error ? lastStep : undefined;
+  // Once the board has been measured, it is that board the inlay is placed on.
+  const panel = glued && (stages[finishAt('built')] ?? glued);
+  /**
+   * Set the length or the width the board was measured at, up to the 120 inches a saved design
+   * keeps. Only a side that was typed is kept, and one that is the recipe's own is no measurement:
+   * it is left off, so that side goes on following the recipe.
+   */
+  const setBuilt = (patch: NonNullable<Design['built']>) => {
+    if (!glued) return;
+    const typed = { ...design.built, ...patch };
+    const next = {
+      ...(typed.length !== undefined && Math.abs(typed.length - glued.size[0]) > 1e-4 ? { length: Math.min(typed.length, 120) } : {}),
+      ...(typed.width !== undefined && Math.abs(typed.width - glued.size[2]) > 1e-4 ? { width: Math.min(typed.width, 120) } : {}),
+    };
+    const { built: _was, ...rest } = design;
+    onChange(Object.keys(next).length ? { ...rest, built: next } : rest);
+  };
   /** Change the inlay. */
   const setInlay = (next: Inlay) => setFinish({ inlay: next });
   /**
-   * Bring a drawing in from an SVG file and put it on the board, in a wood the board is not made
-   * of, so that it shows. What the file had that cannot be inlaid is said, and so is a file that
-   * cannot be read at all.
+   * Bring a drawing in from an SVG file and put it on the board (`drawingFromFile`). What the
+   * file had that cannot be inlaid is said, and so is a file that cannot be read at all.
    */
   const addDrawing = async (file: File) => {
     if (!panel) return;
     try {
-      const drawing = readSvg(await file.text());
-      const onBoard = new Set(panel.slices[0].pieces.map((p) => p.species));
-      const wood = (species.find((s) => s.id === 'walnut' && !onBoard.has(s.id)) ?? species.find((s) => !onBoard.has(s.id)) ?? species[0]).id;
-      const art = artFrom(drawing, file.name, { length: panel.size[0], width: panel.size[2] }, species, wood, newArtId(inlay));
+      const { art, note } = await drawingFromFile(file, panel, species, inlay);
       setInlay(withArt(inlay, art));
-      const left = [
-        drawing.left.open && `${drawing.left.open} open ${drawing.left.open === 1 ? 'line' : 'lines'}`,
-        drawing.left.text && `${drawing.left.text} of text, which has to be turned into outlines in a drawing program`,
-        drawing.left.images && `${drawing.left.images} ${drawing.left.images === 1 ? 'picture' : 'pictures'}`,
-        drawing.left.other && `${drawing.left.other} drawn by reference`,
-      ].filter(Boolean);
-      const sized = art.scale !== 1 ? ` It was too big for the board at the size the file says, and is shown at ${Math.round(art.scale * 100)}%.` : '';
-      setInlayNote(`Added ${art.shapes.length} ${art.shapes.length === 1 ? 'outline' : 'outlines'} from ${file.name}.${sized}${left.length ? ` Left out: ${left.join(', ')}.` : ''}`);
+      setInlayNote(note('Added'));
       setPlaceArt(art.id);
       setPlacing(true);
     } catch (e) {
@@ -188,7 +199,16 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     const at = mine.length ? mine[mine.length - 1] : -1, st = at >= 0 ? stages[mine[0]] : undefined;
     const title = 'Shaper Origin inlay';
     return (
-      <div key="inlay" className={`step touch inlay-card${st && mine.includes(selected) ? ' selected' : ''}${inlay.on ? '' : ' off'}`} onClick={() => st && onSelect(at)}>
+      <div key="inlay" className={`step touch inlay-card${st && mine.includes(selected) ? ' selected' : ''}${inlay.on ? '' : ' off'}`} onClick={() => st && onSelect(at)}
+        // A double click on the card opens the window that places the drawings, as its button does: not one in a field or on a
+        // button, which is a double click meant for that.
+        onDoubleClick={(e) => {
+          if (!inlay.on || !panel || (e.target as HTMLElement).closest('input, select, button, label, textarea')) return;
+          setPlaceArt(null);
+          setPlacing(true);
+        }}
+        title={inlay.on && panel ? 'Double click to place the drawings and set their woods' : undefined}
+      >
         <header>
           {st && <em>{mine.length > 1 ? `${numberOf(mine[0]).split('–')[0]}–${numberOf(at).split('–').pop()}` : numberOf(at)}</em>}
           <label className="check" onClick={(e) => e.stopPropagation()}>
@@ -232,7 +252,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                   }}
                 />
               </label>
-              <button className="place-inlay" disabled={!panel || !inlay.art.length} onClick={() => { setPlaceArt(null); setPlacing(true); }} title="Move, size and turn each drawing on the board, and set the wood of each outline">Place and set woods…</button>
+              <button className="place-inlay" disabled={!panel} onClick={() => { setPlaceArt(null); setPlacing(true); }} title="Add, replace and remove drawings, move, size and turn each on the board, and set the wood of each outline">Place and set woods…</button>
             </div>
             {inlayNote && <small className="hint inlay-note">{inlayNote}</small>}
             {originFiles.length > 0 && (
@@ -245,7 +265,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           </div>
         )}
         {st?.warning && <p className="warning">{say(st.warning, st)}</p>}
-        {placing && panel && <InlayEditor inlay={inlay} board={panel} species={species} bit={(tools?.shaper ?? BEST_SHAPER).detailBit} first={placeArt} onChange={setInlay} onClose={() => setPlacing(false)} />}
+        {placing && panel && <InlayEditor inlay={inlay} board={panel} species={species} bit={(tools?.shaper ?? BEST_SHAPER).detailBit} first={placeArt} groove={finish.groove.on ? stages.find((st, n) => n >= firstFinish && st.groovePath)?.groovePath : undefined} onChange={setInlay} onClose={() => setPlacing(false)} />}
       </div>
     );
   };
@@ -658,6 +678,24 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
         );
       })}
       <h3 className="finishing">Finishing</h3>
+      {glued && finishAt('built') >= 0 && (() => {
+        const at = finishAt('built'), differs = builtDiffers(glued.size, design.built);
+        return (
+          <div className={`step touch built${selected === at ? ' selected' : ''}`} onClick={() => onSelect(at)}>
+            <header><em>{numberOf(at)}</em><strong>{BUILT_TITLE}</strong></header>
+            <div className="row" onClick={(e) => e.stopPropagation()}>
+              <Len label="Length as built" value={design.built?.length ?? glued.size[0]} min={1} title="The length of the glued board as you measured it, from end A to end B." onChange={(length) => setBuilt({ length })} />
+              <Len label="Width as built" value={design.built?.width ?? glued.size[2]} min={1} title="The width of the glued board as you measured it, from edge A to edge B." onChange={(width) => setBuilt({ width })} />
+              <button className="as-designed" disabled={!differs} onClick={() => setBuilt({ length: glued.size[0], width: glued.size[2] })} title="Take the board to be the size the recipe makes">As designed</button>
+            </div>
+            <small className="hint built-note">
+              {differs
+                ? `The finishing steps, the juice groove and the inlay are worked out for the board as measured. The recipe makes it ${fieldLength(glued.size[0], board)}${fieldMark(board)} × ${fieldLength(glued.size[2], board)}${fieldMark(board)}, and is not changed. Print the steps from here and export the Origin's files again.`
+                : 'Measure the board once it is glued and flat. If it is not this size, type what you measured: the finishing steps, the juice groove and the inlay are then worked out for the real board. The recipe is not changed.'}
+            </small>
+          </div>
+        );
+      })()}
       {(() => {
         // One card for each finishing step, shown in the order they are done.
         const cards: Record<FinishPart | 'inlay', ReactNode> = {
@@ -738,7 +776,19 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               onChange={(cornerRadius) => setFinish({ groove: { ...finish.groove, cornerRadius } })}
             />
           </div>
-          {grooveByOrigin && <small className="hint origin-groove">Cut with the Shaper Origin, as Tools has it: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
+          {tools && onTools && (
+            <label className="check" title="Cuts the groove with a Shaper Origin and no template. It is the same choice as the Juice groove's tool under Tools, and puts the Origin in your shop there.">
+              <input type="checkbox" aria-label="Cut the groove with the Shaper Origin" checked={grooveByOrigin} onChange={(e) => onTools(withGrooveBy(tools, e.target.checked))} />
+              Cut with the Shaper Origin
+            </label>
+          )}
+          {grooveByOrigin && !grooveSaved && <small className="hint origin-groove">Cut with the Shaper Origin: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
+          {grooveSaved && (
+            <div className="origin-files">
+              <small className="hint origin-groove">Cut with the Shaper Origin from a file, because the groove is lined up with the pattern: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.</small>
+              <button onClick={() => saveFile(grooveSaved)} title={`Save ${grooveSaved.name}`}>{grooveSaved.name.slice(fileBase(design.name).length + 3)}</button>
+            </div>
+          )}
         </>
       ), grooved),
         };

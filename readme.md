@@ -239,6 +239,15 @@ allows), its card says so in plain words and the board is drawn up to the step b
 Under the steps are the finishing cards. Each is off until ticked, has its own sizes, and becomes
 a numbered step with its own picture and instruction:
 
+- **Design meets reality** is the first of them whenever there is a finishing step, and has no
+  tick. A board rarely comes out of the clamps at exactly the size on paper, so its step says to
+  measure it. If it is the size the recipe makes, nothing changes. If not, type the **Length as
+  built** and **Width as built** and save the design: every finishing step after it, the juice
+  groove, an inlay's place and the files for the Shaper Origin are then worked out for the board
+  as measured, to be printed and exported again. A measured size is written as it was typed in
+  every step after: 18.9 in stays 18.9 in, whatever the design rounds to. A side left as the
+  recipe makes it is not a measurement, and goes on following the recipe. The recipe and the cut list are not changed, and
+  the board is drawn stretched evenly to the measured size. **As designed** puts it back.
 - The finishing steps are done in the order of their cards, and the **↑** and **↓** on a card move
   it: the juice groove can be cut first, while the board is still square, and the top edge before
   the bottom. The corners always come before the two edge details, which follow them round, and
@@ -259,8 +268,12 @@ a numbered step with its own picture and instruction:
   **Face** puts it in the top or the bottom: the bottom keeps it clear of an inlay and leaves a
   plain face to turn up, and its step says to turn the board over. A groove in the top that runs
   through an inlay is warned of on its card, and the inlay is not drawn where the groove cuts it.
-  With the Shaper Origin chosen for **Juice groove** under Tools it is cut with the Origin: there
-  is no template and no file. The steps are scan the board, set the grid from edge B and end A,
+  With **Cut with the Shaper Origin** ticked on its card, which is the same choice as the Origin
+  for **Juice groove** under Tools, it is cut with the Origin and there is no template. A groove
+  lined up with the pattern is cut from a file: the card offers **juice groove.svg**, the whole
+  face of the board with the middle of the groove drawn on it, and the steps are scan the board,
+  set the grid, place that file with its corner on the grid's zero, and rout along its line. One
+  not lined up needs no file. Its steps are scan the board, set the grid from edge B and end A,
   draw a rectangle on the Origin the size of the board with its corner on the grid's zero, and
   rout inside it with the distance from the edge as the offset: a pass at a time (the **Groove
   pass** under Tools, 2 mm to begin with), then once more 0.1 mm deeper. With **AutoPass**
@@ -532,7 +545,8 @@ The sections above are the directions. This is the full list, for looking things
   - **Units**: inches as fractions, inches as decimals, or millimetres, like the modes of a
     caliper. Every length in the window, the cut list, the instructions and the printed sheet is
     written that way, and it comes first in the tile because every size box is in those units
-    too. A number typed with the other unit's mark (`43mm`, `4.3cm`, `3/4"`, `2 in`) is converted
+    too. A decimal point typed twice running (`0..5`) is taken as one. A number typed with the
+    other unit's mark (`43mm`, `4.3cm`, `3/4"`, `2 in`) is converted
     to the design's units when the box is left. A box shows the size held, not rounded: a
     fraction, a decimal to a thousandth of an inch, or millimetres to a thousandth.
   - **Round to**: 1/64 to 1/8 inch, 0.001 to 0.01 inch, or 0.1 to 1 mm, or Exact. Every size is
@@ -790,8 +804,15 @@ The **Shaper Origin** is in the list of tools, unticked until you have one, with
 its job: the sizes in an inlay's steps are written as the Origin is set to read. Once it is
 ticked, **Shaper Origin, for inlays** is the tool's setup: the bit that clears the large pockets, the bit
 for detail, the deepest pass, the speed dial, the offset of a roughing pass and the step a tight
-fit is eased by. **Best practice** fills in what Shaper's guides say to start from in hardwood
-with the two bits every Origin comes with: 1/4″ and 1/8″, speed 4, 0.020″ and 0.003″. An inlay's
+fit is eased by. Each of the two bits says how it is wound: up-spiral, down-spiral, compression or
+straight. The steps name the bit that way, and follow it: an up-spiral or compression detail bit
+goes round each pocket's wall 1/32″ deep first, which keeps the edge that shows clean, and a
+down-spiral bit is vacuumed out between passes. **Wider bit, if any** is a third bit for clearing,
+such as a 16 mm bottom-cleaning bit. A larger bit is used in a pocket only when it can reach most
+of it, 80% or more, going by the outline and not the box round it: a figure with thin legs is
+left to a smaller bit, and the step says how much of the pocket the bit reaches. **Best practice**
+fills in what Shaper's guides say to start from in hardwood with the two bits every Origin comes
+with: 1/4″ and 1/8″ up-spiral, speed 4, 0.020″ and 0.003″. An inlay's
 instructions name every one of them. **On a Shaper Workstation** is for a shop that holds the work
 on one: it has ShaperTape of its own, so the steps fix the work to its Shelf, bring it level with
 that tape and scan it there, and lay no tape on the work. Best practice leaves that tick alone.
@@ -811,12 +832,33 @@ board's edges are square to set the Origin's grid from.
 - A file made for the board can say more. A shape's `data-wood` is its wood, by the wood's name
   or id; its `data-role` is a group it belongs to; and a blue rectangle the size of the board, or
   one with `data-role="guide"`, puts the drawing exactly where it was drawn.
-- **Place and set woods…** opens the board seen from above. Drag any outline and its whole
-  drawing moves. The fields beside it set where the drawing is from end A and edge A, its width
-  or height or size in percent, and turn it a quarter turn at a time.
+- **Place and set woods…**, or a double click on the inlay's card, opens the board seen from above, with four cards beside it:
+  **Drawings**, **Position**, **Size**, and **Outlines and woods**.
+- **Drawings** lists the SVG files on the board. **＋ Add SVG…** brings in another; a click on
+  one in the list makes it the one that Position and Size work on; **Replace…** reads it again
+  from its file, or from another, leaving it where it is at its size, with the woods its outlines
+  already had; **✕** takes it off the board. A right click on the bare board offers **Add SVG…**
+  too, and a right click on an outline offers to replace or remove its drawing.
+- Drag any outline and its whole drawing moves. A drag lands on the design's rounding step
+  (**Dimensions**), measured from whichever end and whichever edge the drawing is nearer.
+  **Size** sets its width or height or size in percent, and turns it a quarter turn at a time.
+- To place a drawing exactly, type how far it is **From end A**, **From end B**, **From edge A**
+  or **From edge B**: 1 in From end A and 1 in From edge B puts it one inch in from that corner.
+  The distances are measured to the drawing's outlines as they will be cut, and only to those
+  still in it. Dashed lines from the drawing to the four edges show each distance, written as
+  the fields write it, and follow the drawing while it is dragged.
+- A board with a juice groove has the groove drawn on the plan. With one in the top the distances,
+  the lines and a drag start out **Measured from** the inside edge of the groove, which is the
+  boundary the eye sees: 1 in From end A is then an inch inside the groove. Choose **The board's
+  edges** to measure from those instead. A groove in the bottom face is drawn faint and dashed.
 - Click an outline to pick it, Shift or Ctrl click for more, or drag a box on the board to pick
   all it touches. The buttons pick every outline of one wood, one group or one size. The wood
   chosen is given to all that are picked.
+- Right-click an outline for a menu: **Delete** takes it off the board, and a wood from the list
+  becomes its wood. With several picked, a right click on one of them does it to them all. The
+  **Delete** key, and the Delete button beside the count of what is picked, delete what is picked
+  too. The outlines that are left stay where they are. **Ctrl+Z** in this window undoes the last
+  change, a deleted outline or a wood, and **Ctrl+Y** does it again.
 - The drawings are copied into the design, so a `.board` file with an inlay is whole on its own.
 - **Pocket depth** and **Inlay wood thickness** start at 3/16″ and 1/4″: a quarter of an inch is
   the thinnest most planers make, and the pieces stand 1/16″ above the board until made flush.
@@ -1027,8 +1069,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 759 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 76 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 769 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 82 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

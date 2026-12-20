@@ -1,6 +1,6 @@
 import { fitToBit } from './bitfit';
 import { after, boxOf, movedPath, type Matrix, type SvgDrawing } from './svg';
-import type { Inlay, InlayArt, InlayShape } from './types';
+import type { GroovePath, Inlay, InlayArt, InlayShape } from './types';
 
 /**
  * Inlays: drawings brought in as SVG files, placed on the top of the board, each outline given a
@@ -133,6 +133,53 @@ export interface Placed {
   apart?: true;
 }
 
+/**
+ * The box round the outlines of one drawing as they are placed, which is what is measured from
+ * the board's edges: the outlines that are left in it, as they will be cut. Null when none of
+ * `shapes` is that drawing's.
+ */
+export function outlinesBox(shapes: Placed[], art: string): Box | null {
+  const own = shapes.filter((s) => s.art === art);
+  if (!own.length) return null;
+  const x0 = Math.min(...own.map((s) => s.box.x)), y0 = Math.min(...own.map((s) => s.box.y));
+  return { x: x0, y: y0, width: Math.max(...own.map((s) => s.box.x + s.box.width)) - x0, height: Math.max(...own.map((s) => s.box.y + s.box.height)) - y0 };
+}
+
+/** What a drawing's place is measured from: a rectangle on the top of the board, the board's own edges or the inside of its juice groove. */
+export interface Frame { x0: number; y0: number; x1: number; y1: number }
+
+/** The edges of a board as what a drawing is measured from. */
+export const boardFrame = (size: [number, number]): Frame => ({ x0: 0, y0: 0, x1: size[0], y1: size[1] });
+
+/**
+ * The inside edge of a juice groove in the top of the board, as what a drawing is measured
+ * from: on a board with a groove that is the boundary the eye sees, not the board's edge. Null
+ * for a groove in the bottom face, which the top does not show.
+ */
+export function grooveFrame(path: GroovePath | undefined): Frame | null {
+  if (!path || path.bottom) return null;
+  const a = path.width / 2;
+  return { x0: path.x0 + a, y0: path.z0 + a, x1: path.x1 - a, y1: path.z1 - a };
+}
+
+/**
+ * A move of a drawing by the pointer, brought onto the design's step: along the board and across
+ * it, the distance from whichever edge the drawing ends up nearer is made a whole number of
+ * `step`, so the distance that matters reads as a round figure and can be typed again. `box` is
+ * the box round the drawing's outlines before the move (`outlinesBox`), `by` how far the pointer
+ * has taken it. Without a step the move is as it was. With `frame` the distances are those from
+ * its sides, the inside of a juice groove say, and not from the board's edges.
+ */
+export function snappedMove(box: Box, by: { x: number; y: number }, size: [number, number], step: number, frame: Frame = boardFrame(size)): { x: number; y: number } {
+  if (!(step > 0)) return by;
+  /** One way of the board: where the box starts, how long it is, and where what it is measured from starts and ends. */
+  const along = (start: number, length: number, lo: number, hi: number, moved: number) => {
+    const near = start + moved - lo, far = hi - (start + moved) - length;
+    return (near <= far ? lo + Math.round(near / step) * step : hi - length - Math.round(far / step) * step) - start;
+  };
+  return { x: along(box.x, box.width, frame.x0, frame.x1, by.x), y: along(box.y, box.height, frame.y0, frame.y1, by.y) };
+}
+
 /** The key of an outline: see `Placed.key`. */
 export const shapeKey = (art: string, shape: string) => `${art}/${shape}`;
 
@@ -175,6 +222,21 @@ export function inlayWoods(inlay: Inlay): { wood: string; count: number }[] {
 /** An inlay with another drawing added, and turned on: adding one is asking for it. */
 export const withArt = (inlay: Inlay, art: InlayArt): Inlay => ({ ...inlay, on: true, art: [...inlay.art, art] });
 
+/**
+ * An inlay with one of its drawings replaced by a newer reading of its file (`fresh`). It stays
+ * where it was, at the scale and turn it had, and takes the new name, outlines and the box round
+ * them, so a file redrawn bigger is bigger on the board; an outline the
+ * old drawing also had, by its id, keeps the wood it was given. The same inlay when it has no
+ * such drawing.
+ */
+export function withArtReplaced(inlay: Inlay, id: string, fresh: InlayArt): Inlay {
+  const old = inlay.art.find((a) => a.id === id);
+  if (!old) return inlay;
+  const woods = new Map(old.shapes.map((s) => [s.id, s.wood]));
+  const next: InlayArt = { ...old, name: fresh.name, width: fresh.width, height: fresh.height, shapes: fresh.shapes.map((s) => ({ ...s, wood: woods.get(s.id) ?? s.wood })) };
+  return { ...inlay, art: inlay.art.map((a) => (a.id === id ? next : a)) };
+}
+
 /** An inlay without one of its drawings. */
 export const withoutArt = (inlay: Inlay, id: string): Inlay => ({ ...inlay, art: inlay.art.filter((a) => a.id !== id) });
 
@@ -207,6 +269,18 @@ export function withWood(inlay: Inlay, keys: Iterable<string>, wood: string): In
     }),
   }));
   return changed ? { ...inlay, art } : inlay;
+}
+
+/**
+ * An inlay without the picked outlines (by `Placed.key`). The outlines left stay where they
+ * are, since a drawing is placed by the box it came with; a drawing left with no outline goes
+ * with its last one. The same inlay when none of the keys is an outline of it.
+ */
+export function withoutShapes(inlay: Inlay, keys: Iterable<string>): Inlay {
+  const picked = new Set(keys);
+  const art = inlay.art.map((a) => ({ ...a, shapes: a.shapes.filter((s) => !picked.has(shapeKey(a.id, s.id))) }));
+  if (art.every((a, i) => a.shapes.length === inlay.art[i].shapes.length)) return inlay;
+  return { ...inlay, art: art.filter((a) => a.shapes.length > 0) };
 }
 
 /** An id for a new drawing that none of the inlay's has. */

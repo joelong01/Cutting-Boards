@@ -111,6 +111,65 @@ function inside(pt: Pt, ring: Pt[]): boolean {
 /** How many separate pieces some rings make: a ring inside an even number of the others is a piece, and one inside an odd number is a hole in one. */
 const pieces = (rings: Pt[][]): number => rings.filter((ring, i) => rings.filter((other, k) => k !== i && inside(ring[0], other)).length % 2 === 0).length;
 
+/** How much of an outline a bit can cut: see `reachOf`. */
+export interface Reach {
+  /** The area inside the outline, in square inches. */
+  area: number;
+  /** The area of it the bit can cut without crossing the line. */
+  reached: number;
+}
+
+// What a bit reaches, by bit and outline: asked for again every time the steps are written.
+const reaches = new Map<string, Reach>();
+
+/** The area some rings enclose, in square inches: holes, which are wound the other way, come off. */
+const areaOf = (paths: clipperModule.Paths) => Math.abs(paths.reduce((sum, p) => sum + Clipper.Clipper.Area(p), 0)) / (SCALE * SCALE);
+
+/**
+ * How much of the inside of an outline (path data, in inches) a bit `bit` across can cut when
+ * it must not cross the line, which is how the Origin clears a pocket. The outline shrunk by the
+ * bit's radius is where the middle of the bit can go, and that grown back is what it cuts: a leg
+ * or a neck narrower than the bit is not reached, however big the box round the outline is.
+ */
+export function reachOf(d: string, bit: number): Reach {
+  const key = `${bit}|${d}`;
+  const seen = reaches.get(key);
+  if (seen) return seen;
+  const rings = ringsOf(d);
+  const start = Clipper.Clipper.SimplifyPolygons(rings.map((ring) => ring.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))), Clipper.PolyFillType.pftEvenOdd);
+  const area = areaOf(start);
+  const out: Reach = { area, reached: bit > 0 ? Math.min(area, areaOf(grown(grown(start, -bit / 2), bit / 2))) : area };
+  if (reaches.size > 2000) reaches.clear();
+  reaches.set(key, out);
+  return out;
+}
+
+// What a bit and a cut round the wall leave, by both bits and outline.
+const lefts = new Map<string, number>();
+
+/**
+ * The area, in square inches, still standing in a pocket after a bit `bit` across has cleared
+ * what it can reach and a bit `wall` across has then been taken once round the wall: what is
+ * neither reached by the first nor within the second's width of the line. A neck no wider than
+ * twice the wall bit is emptied by the cut round the wall alone, and so is the wood a round bit
+ * leaves in a corner, so neither counts.
+ */
+export function leftOf(d: string, bit: number, wall: number): number {
+  const key = `${bit}|${wall}|${d}`;
+  const seen = lefts.get(key);
+  if (seen !== undefined) return seen;
+  const start = Clipper.Clipper.SimplifyPolygons(ringsOf(d).map((ring) => ring.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))), Clipper.PolyFillType.pftEvenOdd);
+  const clip = new Clipper.Clipper();
+  clip.AddPaths(grown(start, -wall), Clipper.PolyType.ptSubject, true);
+  clip.AddPaths(grown(grown(start, -bit / 2), bit / 2), Clipper.PolyType.ptClip, true);
+  const rest: clipperModule.Paths = [];
+  clip.Execute(Clipper.ClipType.ctDifference, rest, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
+  const out = areaOf(rest);
+  if (lefts.size > 2000) lefts.clear();
+  lefts.set(key, out);
+  return out;
+}
+
 // What fitting gave, by bit and outline: the same outlines are asked for again every time the board is drawn.
 const known = new Map<string, Fitted>();
 

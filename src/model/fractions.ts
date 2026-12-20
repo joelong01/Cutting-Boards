@@ -7,10 +7,12 @@ export const hasInchMark = (text: string): boolean => text.trim().replace(INCH_M
 /**
  * Parse shop-style lengths: `1 1/2`, `1-1/2"`, `3/4`, `1.5`. Returns null when not a length. An
  * inch mark after the number is ignored, whichever one the keyboard gives: a straight quote, the
- * curly quotes a phone puts in its place, a double prime, two single primes, or "in".
+ * curly quotes a phone puts in its place, a double prime, two single primes, or "in". A decimal
+ * point typed twice running is taken as one.
  */
 export function parseLength(text: string): number | null {
-  const t = text.trim().replace(INCH_MARK, '').trim();
+  // A decimal point struck twice is one point: "0..5" is a slip of the finger, not another number.
+  const t = text.trim().replace(INCH_MARK, '').trim().replace(/\.{2,}/g, '.');
   if (!t) return null;
   const neg = t.startsWith('-');
   const body = neg ? t.slice(1).trim() : t;
