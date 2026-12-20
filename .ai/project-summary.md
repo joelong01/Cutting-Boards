@@ -11,8 +11,8 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.20.0**; `package.json` on the working branch says 0.21.0, the version
-  its merge will release (a `ui:` change is a minor one; the workflow works the number out
+- `main` is at **0.21.0**; `package.json` on the working branch says 0.22.0, the version
+  its merge will release (a `model:` change is a minor one; the workflow works the number out
   from the last tag). On
   Electron 45. 769 tests (`npm test`) and 82 checks of the real window (`npm run smoke`) pass.
 - An inlay's outlines are fitted to the Origin's small bit unless `Inlay.round` is false

@@ -29,8 +29,12 @@ const typed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math
 
 /** How much deeper than the wood is thick a cut that frees a piece goes: Shaper's own example cuts 0.51″ through 0.5″. */
 const THROUGH = 0.01;
-/** The least wood left between two pieces on a sheet, and between a piece and the sheet's edge. */
-const SHEET_EDGE = 0.5;
+/**
+ * The wood left between a piece and the edge of the sheet it is cut from. The bit and the rough
+ * cut's offset take about 3/16″ of it, and what is left has to hold together as a frame until
+ * the last pass frees the piece: half an inch left a frame that thin wood could crack.
+ */
+const SHEET_EDGE = 1;
 
 /**
  * The depths to set, one for each pass, so that no pass takes more than `most` and the last is

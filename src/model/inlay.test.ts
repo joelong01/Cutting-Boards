@@ -366,8 +366,8 @@ describe('an inlay at the bench', () => {
 
   it('asks for the wood of the pieces, which the cut list then carries', () => {
     expect(mine[0].stock).toEqual([
-      { species: 'walnut', count: 1, thickness: 0.25, width: 3, length: 9, use: 'Inlay' },
-      { species: 'padauk', count: 1, thickness: 0.25, width: 1.25, length: 2, use: 'Inlay' },
+      { species: 'walnut', count: 1, thickness: 0.25, width: 4, length: 10, use: 'Inlay' },
+      { species: 'padauk', count: 1, thickness: 0.25, width: 2.25, length: 3, use: 'Inlay' },
     ]);
     expect(buildCutList(stages, design).lines.filter((l) => l.use === 'Inlay')).toHaveLength(2);
   });
@@ -524,19 +524,20 @@ describe('the files for the Origin', () => {
 
   it('lays one wood\'s pieces on a piece of it, clear of each other and of its edge', () => {
     const sheet = sheetFor('padauk', shapes, BEST_SHAPER);
-    expect([sheet.width, sheet.length]).toEqual([1.25, 2]);
+    expect([sheet.width, sheet.length]).toEqual([2.25, 3]);
     expect(sheet.pieces).toHaveLength(2);
     const [a, b] = sheet.pieces;
-    expect(a.x).toBe(0.5);
+    expect(a.x).toBe(1);
+    expect(a.y).toBe(1);
     expect(b.x - (a.x + a.shape.box.width)).toBeCloseTo(0.375);
     for (const p of sheet.pieces) {
       const box = boxOf(p.d);
       expect(box.x).toBeCloseTo(p.x, 3);
-      expect(box.x + box.width).toBeLessThanOrEqual(sheet.length - 0.5 + 1e-3);
-      expect(box.y + box.height).toBeLessThanOrEqual(sheet.width - 0.5 + 1e-3);
+      expect(box.x + box.width).toBeLessThanOrEqual(sheet.length - 1 + 1e-3);
+      expect(box.y + box.height).toBeLessThanOrEqual(sheet.width - 1 + 1e-3);
     }
     const svg = piecesSvg(sheet, inlay);
-    expect(svg).toContain('width="50.8mm" height="31.75mm"');
+    expect(svg).toContain('width="76.2mm" height="57.15mm"');
     expect(svg).toContain('data-stock="padauk"');
     expect(svg.match(/fill="#000000" stroke="#000000"/g)).toHaveLength(2);
     // Cut a hundredth deeper than the wood is thick, to free the piece.
