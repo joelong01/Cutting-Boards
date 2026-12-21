@@ -300,16 +300,19 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .print-sheet h3 { color: #444; }
 .print-sheet .note, .print-sheet .dim, .print-sheet .cutlist thead th { color: #444; }
 .print-sheet .cutlist th, .print-sheet .cutlist td, .print-sheet .cutlist ol { font-size: 10.5pt; }
-/* The illustrated order of operations: each step's picture beside what to do. */
+/* The illustrated order of operations: each step's picture beside what to do. A step may be
+   longer than a page (an inlay's, with a table of the Origin's screens), so a step is not held
+   whole: its picture sits at its top, beside its heading, and its text runs on over the page.
+   Held whole, a step taller than a page printed after an empty page. */
 .print-steps h3 { margin-bottom: 4pt; }
 .print-steps figure {
-  display: grid; grid-template-columns: 2.6in 1fr; gap: 12pt; align-items: center;
-  margin: 0; padding: 6pt 0; border-top: 1px solid #ddd; break-inside: avoid;
+  display: grid; grid-template-columns: 2.6in 1fr; gap: 12pt; align-items: start;
+  margin: 0; padding: 6pt 0; border-top: 1px solid #ddd;
 }
 .print-steps img, .print-steps .no-picture { width: 2.6in; height: 1.62in; object-fit: contain; }
 .print-steps figcaption { font-size: 10.5pt; line-height: 1.35; }
 .print-steps figcaption strong { display: block; font-size: 11.5pt; }
-.print-steps figcaption .dim { color: #444; font-size: 9.5pt; }
+.print-steps figcaption .dim { display: block; color: #444; font-size: 9.5pt; }
 .print-steps figcaption p { margin: 3pt 0 0; }
 /* In the side panel the instructions are narrow: each picture sits above its step. */
 .side .print-steps figure { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
@@ -349,8 +352,8 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
   .sheet-page, .preview.open .sheet-page { display: none; }
   /* What is never split across pages, and what stays with the piece after it. The preview lays
      its pages out by these same rules (UNIT and KEEPS in ui/paginate.ts): change both together. */
-  .print-sheet :is(h1, h3, h4, p, li, tr, figure) { break-inside: avoid; }
-  .print-sheet :is(h1, h3, h4, thead tr, tr.buy) { break-after: avoid; }
+  .print-sheet :is(h1, h3, h4, p, li, tr, figure > img, figure > .no-picture) { break-inside: avoid; }
+  .print-sheet :is(h1, h3, h4, thead tr, tr.buy, figcaption > strong, figcaption > .dim) { break-after: avoid; }
   /* A table's header row is printed once, not again at the top of each page, as in the preview. */
   .print-sheet thead { display: table-row-group; }
   /* Keep swatch colours; browsers drop backgrounds in print by default. */

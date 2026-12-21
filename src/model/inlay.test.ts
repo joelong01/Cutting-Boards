@@ -380,7 +380,7 @@ describe('an inlay at the bench', () => {
     // A bit set in millimetres is given back as it was set.
     const metricBit = run(design, names, { ...BEST_SHAPER, detailBit: 3 / 25.4 }).filter((s) => s.finish === 'inlay')[1];
     expect(showStep(metricBit.actions!.find((a) => /bit diameter/.test(a))!, 'inlay', () => ({ imperial: false, metric: true, step: 0.1 / 25.4 } as never))).toContain('set it to 3 mm, exactly');
-    expect(pieces).toContain('Clean cut: set "Offset" to 0 and "Depth" to 0.26 inch, a hundredth more than the wood is thick. This is the cut that frees the pieces.');
+    expect(pieces).toContain('Clean cut: set "Offset" to 0 and "Depth" to 0.26 inch, which is 0.01 inch more than the wood is thick. This is the cut that frees the pieces.');
     // The bit's diameter is given exactly, never as a rounded size.
     expect(pieces).toContain('Tap the bit diameter and set it to ⌀0.125 inch, exactly.');
     expect(showStep(mine[1].actions!.find((a) => /bit diameter/.test(a))!, 'inlay', () => ({ imperial: false, metric: true, step: 0.1 / 25.4 } as never))).toContain('set it to 3.175 mm, exactly');
@@ -464,13 +464,25 @@ describe('an inlay at the bench', () => {
     }
     // The distances to check before placing are from the grid's new corner, and are what the turned file shows from its bottom left.
     const place = turned[5].actions!.join(' ');
-    const [, along, across] = /should start (\S+(?: \d+\/\d+)?″) from end B and (\S+(?: \d+\/\d+)?″) from edge A/.exec(place)!;
+    const [, along, across] = /should start ≈(\S+) inch from end B and ≈(\S+) inch from edge A/.exec(place)!;
     const on = placedShapes(real, size, BEST_SHAPER.detailBit);
     const nearest = [...on].sort((a, b) => (size[0] - a.box.x - a.box.width + a.box.y) - (size[0] - b.box.x - b.box.width + b.box.y))[0];
-    expect(along).toBe(inches(Math.round((size[0] - nearest.box.x - nearest.box.width) * 32) / 32));
-    expect(across).toBe(inches(Math.round(nearest.box.y * 32) / 32));
+    // They are the sizes themselves, marked for a rule: rounded only when written, to 1/32″ or to half a millimetre of the size and not of its 1/32″.
+    expect(+along).toBeCloseTo(size[0] - nearest.box.x - nearest.box.width, 4);
+    expect(+across).toBeCloseTo(nearest.box.y, 4);
+    const inchRule = writeWith(DEFAULT_TOOLS, { imperial: true, metric: false, decimal: false });
+    const mmRule = writeWith({ ...DEFAULT_TOOLS, tools: { ...DEFAULT_TOOLS.tools, shaperOrigin: { have: true, measure: 'metric' } } }, { imperial: true, metric: false, decimal: false });
+    expect(showStep(place, 'inlay', inchRule)).toContain(`should start ${inches(Math.round(+along * 32) / 32)} from end B and ${inches(Math.round(+across * 32) / 32)} from edge A`);
+    expect(showStep(place, 'inlay', mmRule)).toContain(`should start ${Math.round(+along * 50.8) / 2} mm from end B and ${Math.round(+across * 50.8) / 2} mm from edge A`);
+    expect(showStep('starts ≈1.742 inch from end A', 'inlay', mmRule)).toBe('starts 44 mm from end A');
+    expect(showStep('starts ≈1.742 inch from end A', 'inlay', inchRule)).toBe('starts 1 3/4″ from end A');
     expect(mine[5].actions!.join(' ')).toMatch(/from end A and .* from edge B/);
     expect(turned[5].summary).toContain('drawn turned end for end as the board lies');
+    // From the scan to the fit each step says how the board lies, for its picture; the steps before and after, which are not at the Origin with the board, say nothing.
+    const atOrigin = (s: Stage) => /^Inlay: (tape and scan the board|scan the board|set the grid|place the pockets|clear the large|rout the small pockets|rout the pockets|fit the pieces)/.test(s.title);
+    expect(turned.filter(atOrigin).length).toBeGreaterThanOrEqual(5);
+    for (const s of turned) expect(s.lies).toBe(atOrigin(s) ? 'turned' : undefined);
+    for (const s of mine) expect(s.lies).toBe(atOrigin(s) ? 'drawn' : undefined);
     // A piece goes in half a turn from the way it was cut. Its own file, and the test pockets, are as they were.
     expect(turned[8].actions![0]).toContain('half a turn from the way it lay when it was cut');
     expect(piecesSvg(sheetFor('padauk', on, BEST_SHAPER), { ...real, turned: true })).toBe(piecesSvg(sheetFor('padauk', on, BEST_SHAPER), real));
@@ -662,11 +674,31 @@ describe('an inlay at the bench', () => {
     // A 2″ square with a tail 0.2″ wide and 2″ long: the 1/4″ bit cannot get into the tail, which is a tenth of the pocket.
     const tailed = inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="4in" height="2in" viewBox="0 0 4 2"><path d="M0 0H2V0.9H4V1.1H2V2H0Z" /></svg>');
     const clear = run(withInlay(defaultDesign(), withArtSet(tailed, 'art-1', { scale: 1, x: 1, y: 1 })), names).find((s) => s.title === 'Inlay: clear the large pockets')!;
-    expect(clear.summary).toContain('The bit can reach about 91% of it: where the pocket is narrower than the bit the Origin holds it back, and that wood is left for the 1/8″ bit.');
+    // The Origin also keeps the bit a quarter of its width back from the wall all the way round, so less is cleared than the bit could reach.
+    expect(clear.summary).toMatch(/This clears about (\d+)% of it: the Origin keeps the bit back from the wall all the way round, and out of any part narrower than the bit\. What is left is for the 1\/8″ bit, in the next step\./);
+    const cleared = Number(/about (\d+)% of it/.exec(clear.summary)![1]);
+    expect(cleared).toBeLessThan(91);
+    expect(cleared).toBeGreaterThan(70);
+    // A neck 0.3″ wide: wider than the two widths of the 1/8″ bit that a cut round the wall takes, and too narrow for the 1/4″ bit kept 1/16″ back from each wall.
+    // With no margin the two between them empty it; with the Origin's margin a strip is left down its middle, so the small bit clears it first.
+    const necked = placedShapes(withArtSet(inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="4in" height="2in" viewBox="0 0 4 2"><path d="M0 0H2V0.85H4V1.15H2V2H0Z" /></svg>'), 'art-1', { scale: 1, x: 0, y: 0 }), [18, 12])[0].d;
+    expect(leftOf(necked, 0.25, 0.125)).toBeLessThan(1e-3);
+    expect(leftOf(necked, 0.25, 0.125, 0.0625)).toBeGreaterThan(0.05);
+    const neckWall = run(withInlay(defaultDesign(), withArtSet(inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="4in" height="2in" viewBox="0 0 4 2"><path d="M0 0H2V0.85H4V1.15H2V2H0Z" /></svg>'), 'art-1', { scale: 1, x: 0, y: 0 })), names).find((s) => /every wall$/.test(s.title))!;
+    expect(neckWall.actions!.join('\n')).toContain('set its cut type to "Pocket"');
+    expect(neckWall.actions!.some((a) => /^Clearing, pass 1 of/.test(a))).toBe(true);
     // The slab has a tail 0.4″ wide that the wide bit cannot enter and the cut round the wall will not empty: the
     // small bit clears it first. The comb's teeth are all reached by the 1/4″ bit but for their corners, which the wall's cut takes.
     expect(leftOf(placedShapes(withArtSet(both, 'art-1', { scale: 1, x: 1, y: 1 }), [18, 12])[0].d, 0.25, 0.125)).toBeLessThan(1e-3);
-    expect(steps[at + 2].actions!.join('\n')).toContain('Tap the outline that still has wood standing inside it and is more than 1/4″ across, and set its cut type to "Pocket"');
+    // The outline is named by what was done to it, so it can be found: the one a larger bit has been in.
+    expect(steps[at + 2].actions!.join('\n')).toContain('Tap the one large outline cleared with a larger bit that still has wood standing in its narrow parts, and set its cut type to "Pocket"');
+    // Both clearings say to plunge again beyond a neck the bit is not carried through, and the grid's step to see tape where it probes.
+    for (const s of [steps[at], steps[at + 2]]) expect(s.actions!.join('\n')).toContain('At every depth, lift the bit and plunge again in each such part.');
+    expect(steps.find((s) => /set the grid/.test(s.title))!.actions![2]).toContain('the Origin must see tape at each as it must where it cuts');
+    // A step's summary gives the depth its passes end at, not that depth rounded: 0.2277 inch is 5.78 mm in both.
+    const fine = run(withInlay(defaultDesign(), { ...withArtSet(both, 'art-1', { scale: 1, x: 1, y: 1 }), depth: 0.2277, stock: 0.268 }), names).filter((s) => /^Inlay: (clear|rout the small)/.test(s.title));
+    expect(fine.length).toBeGreaterThan(0);
+    for (const s of fine) expect(s.summary).toContain('0.2277 inch deep');
     // With the 1/4″ and 1/8″ bits alone nothing is left for the small bit to clear: the walls are all it cuts.
     expect(run(withInlay(defaultDesign(), withArtSet(both, 'art-1', { scale: 1, x: 1, y: 1 })), names).find((s) => /every wall$/.test(s.title))!.actions!.join('\n')).not.toContain('"Pocket"');
   });
@@ -768,8 +800,14 @@ describe('the Shaper setup under Tools', () => {
     const rough = stages.find((s) => /^Inlay: rout the .* pieces$/.test(s.title))!;
     const all = (s: Stage, write = metric) => [s.summary, ...(s.actions ?? [])].map((a) => showStep(a, s.job, write)).join(' ');
     expect(all(rough)).toContain('set "Offset" to +0.51 mm and "Depth" to 3.2 mm');
-    expect(all(rough)).toContain('"Depth" to 6.6 mm, a hundredth more than the wood is thick');
-    expect(all(rough)).not.toMatch(/\d inch\b|″/);
+    expect(all(rough)).toContain('"Depth" to 6.6 mm, which is 0.25 mm more than the wood is thick');
+    // A bit keeps its name, which is its size in inches; no other inch is left.
+    expect(all(rough)).toContain('with the Origin and the 1/8″ up-spiral bit');
+    expect(all(rough)).toContain('fit the 1/8″ up-spiral bit');
+    expect(all(rough)).toContain('set it to 3.175 mm, exactly');
+    expect(all(rough).replace(/\d+\/\d+″(?= (?:up-spiral )?bit\b)/g, '')).not.toMatch(/\d inch\b|″/);
+    // A bit sized in millimetres has no such name: it is written as the length it is.
+    expect(showStep('fit the 0.236″ up-spiral bit, 1/4″ deep', 'inlay', metric)).toBe('fit the 6 mm up-spiral bit, 6.3 mm deep');
     expect(all(rough, writeWith(DEFAULT_TOOLS, { imperial: true, metric: false, decimal: false }))).toContain('set "Offset" to +0.02 inch');
     // Milling the wood for the pieces is the saw's and the planer's: its sizes are theirs, in inches here, and the Origin's step names no size of the wood.
     const mill = stages.find((s) => s.title === 'Inlay: mill the wood for the pieces')!;
@@ -891,7 +929,7 @@ describe('the Shaper setup under Tools', () => {
     const place = lined[2].actions!.join(' ');
     expect(place).toContain('choose "My-board - juice groove.svg"');
     expect(place).toContain('Tap "X" and type 0, then tap "Y" and type 0.');
-    expect(place).toContain(`the groove's line should be ${inches(Math.round(path.x0 * 32) / 32)} in from end A and ${inches(Math.round((Z - path.z1) * 32) / 32)} in from edge B`);
+    expect(showStep(place, 'groove', writeWith(DEFAULT_TOOLS, { imperial: true, metric: false, decimal: false }))).toContain(`the groove's line should be ${inches(Math.round(path.x0 * 32) / 32)} in from end A and ${inches(Math.round((Z - path.z1) * 32) / 32)} in from edge B`);
     const rout = lined[3].actions!.join(' ');
     expect(rout).toContain('check its cut type reads "On-line": the file marks it so. Set "Offset" to 0.');
     expect(rout).not.toMatch(/"Inside"|rectangle/);

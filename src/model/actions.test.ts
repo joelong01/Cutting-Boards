@@ -186,7 +186,10 @@ describe('primitive actions', () => {
     // A board of one wood at one width is a single size, said in one plain sentence.
     const plain = run(PRESETS.find((p) => p.key === 'single-end-grain')!.make(), names)[0];
     expect(plain.summary).toMatch(/^Mill \d+ \S.* strips [^,]+ wide, [^,]+ thick and [^,]+ long\. Check both sizes/);
-    expect(glued.summary).toBe('Glue them edge to edge in order into a panel 12 1/4″ wide.');
+    // The order is said, since the strips are not all alike: once, with how often it repeats and what ends the row.
+    expect(glued.summary).toBe('Glue them edge to edge in order into a panel 12 1/4″ wide. From edge A across to edge B the strips are maple 1″, purpleheart 1/8″, in that order 10 times over, and then maple 1″.');
+    // Strips all alike have no order to say.
+    expect(run(PRESETS.find((p) => p.key === 'single-end-grain')!.make(), names)[1].summary).toMatch(/^Glue them edge to edge in order into a panel [^.]+ wide\.$/);
     // Gluing changes nothing but that the strips are now one panel.
     expect(glued.kind).toBe('panel');
     expect(glued.slices).toHaveLength(1);

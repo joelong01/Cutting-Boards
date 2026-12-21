@@ -376,8 +376,10 @@ To get it on paper:
 - **Print** (Ctrl+P) shows those instructions as they will print; print or save a PDF from there.
   The preview shows the pages as they will print: one sheet of paper after another, each
   saying "Page 2 of 4" at its foot, as the paper and the PDF do, so loose pages at the bench can
-  be put back in order. A heading, a paragraph, a step and a table row are never split across
-  two pages. The pages are US Letter, as the PDF is; a printer set to another paper size breaks
+  be put back in order. A heading, a paragraph, a picture and a table row are never split across
+  two pages. A step starts on the page that has room for its picture and the head of its text; a
+  long one runs on over the page, and no page is left empty before it. The pages are US Letter, as the PDF is; a
+  printer set to another paper size breaks
   them elsewhere.
 - **Export → PDF of the instructions…** saves the same sheet.
 - **Picture** saves the view of the board as a PNG image.
@@ -914,6 +916,26 @@ board's edges are square to set the Origin's grid from.
   edge at the top would bring the inlay nearer to you.
 - When the board was measured at another size, the head of the instructions says so: the size as measured,
   the size the recipe makes, and that the steps up to **Design meets reality** are for the recipe's board.
+- From the scan to the fit, each step's picture shows the board as it lies at the Origin, turned end for
+  end if it is, with its two edges and two ends named, on screen and on the printed sheet.
+- A bit is called by its name on an Origin read in millimetres too: the 1/8″ bit, not the 3.2 mm bit. Only
+  the diameter typed into the tool is in millimetres, exactly. A bit sized in millimetres is written so.
+- The distances checked with a rule before a file is placed are rounded from the size itself: to 1/32″, or
+  to half a millimetre, and not to 1/32″ first and millimetres after.
+- Gluing strips into a panel says their order from edge A across to edge B, each wood and width, and an
+  order that repeats once with how many times it comes. Strips all alike have no order to say.
+- A board whose inlay pieces are already cut is kept with the tests, with the files it was cut from: a
+  change that would alter the pockets still to be cut in it fails a test. The designs made so far, and
+  the Origin files exported for them, are in `designs/`.
+- With **Fit step** under Tools coarser than 0.001″, a hint at the fitting step says what that costs, a gap
+  that shows by the third cut, and where to change it.
+- The steps that clear a pocket say to plunge again in any part shut off by a narrow neck, at every depth,
+  and name the outlines the small bit clears by what was done to them. The grid's step checks for tape
+  where the edges are probed. A step's opening sentence gives the same depth as its passes, 5.78 mm.
+- The Origin keeps a bit back from the wall when it clears a pocket, a quarter of the bit's width. The steps
+  allow for it: a part of a pocket too narrow for the larger bit and that margin, yet wider than the cut
+  round the wall takes, is cleared with the small bit first, so no wood is left standing under a piece.
+  The step that clears with the larger bit says how much it clears with the margin counted.
 - **Buy list**, **Step pictures**, **Piece tables** and **Hints** stay as they were left: the choice is
   kept in the browser, or in the desktop app, and a page loaded again or the app started again shows
   the instructions the same way.

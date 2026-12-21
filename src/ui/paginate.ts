@@ -2,8 +2,9 @@
  * The print preview as pages. On paper the browser breaks the sheet into pages; on screen the
  * same sheet is one long column. This lays that column out as the pages it prints on, by the
  * rules the print styles give the printer (styles.css, `@media print`): a heading, a paragraph,
- * a list item, a table row and a step's picture with its text are never split, and a heading or
- * a table's header row stays with what follows it. Whatever would cross the foot of a page is
+ * a list item, a table row and a step's picture are never split, a heading or a table's header
+ * row stays with what follows it, and a step starts on the page that has room for its picture,
+ * its heading and its first paragraph together. Whatever would cross the foot of a page is
  * pushed down to the top of the next one, and the window draws the paper behind (`pageTop`).
  * The paper is US Letter, as the PDF is; a printer set to another size breaks elsewhere.
  */
@@ -17,7 +18,10 @@ export const PAGE = { width: 8.5 * INCH, height: 11 * INCH, top: 12 * MM, bottom
 const CONTENT = PAGE.height - PAGE.top - PAGE.bottom;
 
 /** What is never split across two pages: each is moved whole. One inside another is part of the outer one. */
-const UNIT = 'h1, h3, h4, p, li, tr, figure';
+const UNIT = 'h1, h3, h4, p, li, tr';
+
+/** A step with its picture: it starts where its picture and the head of its text fit, and its text may run over the page. */
+const STEP = 'figure';
 
 /** What stays on the same page as the piece after it: a heading, a table's header row, and a board in the buy list with its first cut. */
 const KEEPS = 'h1, h3, h4, thead tr, tr.buy';
@@ -40,12 +44,14 @@ export function unpaginate(sheet: HTMLElement): void {
  * Lay the sheet out as pages and return how many there are. Each piece that would cross the foot
  * of its page is marked (`data-page-push`) and given the distance to the top of the next page
  * (`--page-push`), which the preview's styles turn into space above it: a margin, or for a table
- * row padding in its cells. A piece taller than a page starts a page and runs over. Doing it
- * again starts from the plain column, so it can be run after every change.
+ * row padding in its cells. A piece taller than a page starts a page and runs over. A step is
+ * moved whole when its picture or the head of its text would cross; the rest of its text is
+ * pieces like any other. Doing it again starts from the plain column, so it can be run after
+ * every change.
  */
 export function paginate(sheet: HTMLElement): number {
   unpaginate(sheet);
-  const units = [...sheet.querySelectorAll<HTMLElement>(UNIT)].filter((el) => !el.parentElement?.closest(UNIT) && el.getClientRects().length > 0);
+  const units = [...sheet.querySelectorAll<HTMLElement>(`${UNIT}, ${STEP}`)].filter((el) => !el.parentElement?.closest(UNIT) && el.getClientRects().length > 0);
   /** A piece's top and bottom, down from the top of the sheet. */
   const span = (el: HTMLElement) => {
     const r = el.getBoundingClientRect(), s = sheet.getBoundingClientRect();
@@ -53,12 +59,25 @@ export function paginate(sheet: HTMLElement): number {
   };
   /** Where a page's content starts and ends. */
   const first = (page: number) => pageTop(page) + PAGE.top, last = (page: number) => first(page) + CONTENT;
+  /** How far down a piece has to fit on the page it starts on: all of it, or for a step its picture and its text down to the end of its first paragraph. */
+  const foot = (el: HTMLElement): number => {
+    if (!el.matches(STEP)) return span(el).bottom;
+    const head = [el.querySelector<HTMLElement>(':scope > img, :scope > .no-picture'), el.querySelector<HTMLElement>('figcaption > p')].filter((e): e is HTMLElement => !!e);
+    return Math.max(span(el).top, ...head.map((e) => span(e).bottom));
+  };
   let page = 0;
   units.forEach((el, i) => {
+    if (el.matches(STEP)) {
+      if (foot(el) > last(page) + 0.5 && span(el).top > first(page) + 0.5) {
+        page++;
+        push(el, first(page), span);
+      }
+      return;
+    }
     const at = span(el), tall = at.bottom - at.top > CONTENT;
     // What has to fit: this piece, and whatever it stays with.
     let bottom = at.bottom;
-    for (let j = i; j + 1 < units.length && units[j].matches(KEEPS); j++) bottom = span(units[j + 1]).bottom;
+    for (let j = i; j + 1 < units.length && units[j].matches(KEEPS); j++) bottom = foot(units[j + 1]);
     if (bottom > last(page) + 0.5 && at.top > first(page) + 0.5) {
       page++;
       push(el, first(page), span);

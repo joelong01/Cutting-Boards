@@ -399,8 +399,8 @@ async function createWindow() {
     // Diagnostic: run one expression in the page after it settles and print the result.
     await settle(win, 2500);
     console.log(`eval ${JSON.stringify(await win.webContents.executeJavaScript(probe))}`);
-    // A probe on its own is a one-shot check; with --screenshot the capture below ends the run.
-    if (!shot) app.quit();
+    // A probe on its own is a one-shot check; with --screenshot or --pdf the capture below ends the run, of the page as the probe left it.
+    if (!shot && !devArg('pdf')) app.quit();
   }
 
   const pdfOut = devArg('pdf');

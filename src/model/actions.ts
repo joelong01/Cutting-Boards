@@ -1074,10 +1074,37 @@ function shift(prev: Stage, a: Extract<Action, { type: 'shift' }>): Stage {
 }
 
 /**
+ * The order of the strips of a glue-up, from edge A across to edge B, as a sentence to follow the
+ * one that says to glue them: each strip's wood and width, with a run of the same strip counted
+ * once. An order that repeats is written once, with how many times it comes and what is left
+ * over at edge B. Nothing for strips all alike, which have no order, or for strips made of
+ * several pieces.
+ */
+function stripOrder(slices: Slice[], names: Names): string {
+  if (slices.some((s) => s.pieces.length !== 1)) return '';
+  const runs: { name: string; count: number }[] = [];
+  for (const s of slices) {
+    const name = `${names(s.pieces[0].species)} ${inches(boxSize(bbox(s.pieces))[2])}`;
+    const last = runs[runs.length - 1];
+    if (last?.name === name) last.count++;
+    else runs.push({ name, count: 1 });
+  }
+  if (runs.length < 2) return '';
+  const said = runs.map((r) => (r.count > 1 ? `${r.count} of ${r.name}` : r.name));
+  // The shortest order that the whole row is made of, two times over or more.
+  for (let p = 2; 2 * p <= said.length; p++) {
+    if (!said.every((s, i) => i < p || s === said[i - p])) continue;
+    const times = Math.floor(said.length / p), rest = said.slice(times * p);
+    return ` From edge A across to edge B the strips are ${said.slice(0, p).join(', ')}, in that order ${times} times over${rest.length ? `, and then ${rest.join(', ')}` : ''}.`;
+  }
+  return ` From edge A across to edge B the strips are: ${said.join(', ')}.`;
+}
+
+/**
  * Glue what is on the bench into one panel. Ripped strips go edge to edge, as they lie. Cross-cut
  * slices go face to face, and the panel notes what a later trim can square off.
  */
-function glue(prev: Stage): Stage {
+function glue(prev: Stage, names: Names): Stage {
   if (prev.kind === 'strips') {
     const pieces = prev.slices.flatMap((s) => s.pieces);
     if (prev.block && !prev.block.ripped) {
@@ -1101,7 +1128,7 @@ function glue(prev: Stage): Stage {
         + `Clamp across the flats. The row is ${inches(boxSize(bbox(row))[2])} wide, with a zigzag top and bottom.`);
     }
     return stage('panel', [{ pieces }], TITLES.glue,
-      `Glue them edge to edge in order into a panel ${inches(boxSize(bbox(pieces))[2])} wide.`);
+      `Glue them edge to edge in order into a panel ${inches(boxSize(bbox(pieces))[2])} wide.${stripOrder(prev.slices, names)}`);
   }
   if (prev.block) return glueBlock(prev);
   const laid = layout(prev.slices);
@@ -1377,7 +1404,7 @@ export const ACTIONS: { [K in ActionType]: Apply<K> } = {
   borderMitre,
   borderEnds,
   borderSides,
-  glue,
+  glue: (prev, _a, names) => glue(prev, names),
   trim,
   flatten,
   ripPanel,

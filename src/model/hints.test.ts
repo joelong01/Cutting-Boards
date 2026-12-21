@@ -85,6 +85,10 @@ describe('hints under the steps', () => {
     expect(board).toContain('The same pocket in the board has to be repaired.');
     expect(board).not.toContain('costs the board');
     expect(of(/^Inlay: fit the pieces$/)).toContain('A pocket that has gone wrong is not the end of the board. The usual repair is an insert: a rectangle with rounded corners');
+    // A fit step coarser than a thousandth is the shop's setting: the hint says what it costs and where it is changed, first of all. At a thousandth it is not there.
+    expect(of(/^Inlay: fit the pieces$/)).not.toContain('"Fit step"');
+    const coarse = run(inlaid(preset('single-edge-grain')), undefined, { ...originFor(DEFAULT_TOOLS), fitStep: 0.003 });
+    expect(hintsFor(coarse.find((s) => s.title === 'Inlay: fit the pieces')!, coarse)[0]).toBe('A pocket cut wider 0.003 inch at a time is easy to take past the fit: by the third cut it is 0.018 inch wider across than its piece, a gap that shows as a glue line. At 0.001 inch a cut the fit is found and not passed. The size of the step is the shop\'s setting, not this board\'s: in Tools, under the Shaper Origin, "Fit step" set to 1 makes these steps count by 0.001 inch.');
     // Every step of the inlay that cuts or fixes something has a hint; setting the grid has none.
     expect(of(/^Inlay: set the grid/)).toBe('');
     // On a Workstation no tape is laid and the board is fixed to its Shelf: only the push is said.

@@ -67,6 +67,17 @@ const PLACE_TRIAL = 'The last moment a wrong placing costs nothing is before the
 const POCKET_FLOOR = 'A small ridge left on the floor of a pocket holds the piece up out of it, and you usually find it when the glue is already on. A fingertip run over the floor after each pass finds it while it is still easy to cut away.';
 
 /** Fitting and gluing an inlay's pieces. */
+/**
+ * The hint for a fit step coarser than a thousandth of an inch, which is a setting of the shop's
+ * tools and not of the design: what it costs, and where it is changed. The step is read from the
+ * stage's own instruction, the first offset it names. Nothing at a thousandth.
+ */
+const fitCoarse = (stage: Stage): string[] => {
+  const step = Number(/set "Offset" to −(\d*\.?\d+) inch/.exec((stage.actions ?? []).join(' '))?.[1] ?? 0);
+  if (!(step > 0.001 + 1e-9)) return [];
+  const wider = Math.round(6 * step * 1000) / 1000;
+  return [`A pocket cut wider ${step} inch at a time is easy to take past the fit: by the third cut it is ${wider} inch wider across than its piece, a gap that shows as a glue line. At 0.001 inch a cut the fit is found and not passed. The size of the step is the shop's setting, not this board's: in Tools, under the Shaper Origin, "Fit step" set to 1 makes these steps count by 0.001 inch.`];
+};
 const FIT_BETWEEN = 'Too tight at one offset and a little loose at the next is common, and the answer is a figure between the two: the Origin takes one. The file of test pockets lets you find that figure in scrap, where a loose pocket costs nothing.';
 const FIT_EDGE = 'A piece that will not start often only needs its bottom edge eased: a stroke or two of fine paper there helps it in and changes nothing at the top, which is the edge that shows.';
 const POCKET_PATCH = 'A pocket that has gone wrong is not the end of the board. The usual repair is an insert: a rectangle with rounded corners is routed over the mistake, a piece of wood milled to fit it is glued in and made flush, and the inlay\'s pocket is cut again in the insert. In a wood chosen for it, the insert can frame the inlay, and a mistake becomes a chance to make something unique.';
@@ -98,7 +109,7 @@ export function hintsFor(stage: Stage, stages: Stage[]): string[] {
     if (what === 'scan the board on the Workstation') return [...testFirst(stage), BENCH_PUSH];
     if (what === 'place the pockets file') return [PLACE_TRIAL, POWER];
     if (/^clear the large pockets/.test(what) || /^rout the (small )?pockets/.test(what)) return [POCKET_FLOOR];
-    if (what === 'fit the pieces') return [FIT_BETWEEN, FIT_EDGE, POCKET_PATCH];
+    if (what === 'fit the pieces') return [...fitCoarse(stage), FIT_BETWEEN, FIT_EDGE, POCKET_PATCH];
     if (what === 'glue the pieces in') return [GLUE_DUST];
     if (what === 'make the pieces flush') return [FLUSH_THIN];
     return [];

@@ -126,6 +126,12 @@ export interface Stage {
    */
   beside?: Slice[];
   /**
+   * How the board lies in front of the person for this step, when the step depends on it: as it
+   * is drawn everywhere else, with end A on the left and edge B toward them, or turned end for
+   * end. The picture of such a step is drawn that way round, with its edges and ends named.
+   */
+  lies?: 'drawn' | 'turned';
+  /**
    * Carried from milling a border to gluing it on: the pieces for the two ends and the two
    * sides, placed where they go round the panel as it now lies, and the sentence for each
    * glue-up. Gluing the ends on uses up `ends`; gluing the sides on uses up the rest.

@@ -1,0 +1,176 @@
+{
+  "version": 2,
+  "name": "Hard maple brick",
+  "style": "brick",
+  "autoName": false,
+  "target": {
+    "length": 18,
+    "width": 12,
+    "thickness": 1.625
+  },
+  "autoFit": true,
+  "batch": {
+    "boards": 2,
+    "spare": 2,
+    "strips": 0
+  },
+  "dimensions": {
+    "notation": "fraction",
+    "rounding": 0.0625,
+    "minWidth": 0.125,
+    "kerf": 0.125,
+    "lumber": [
+      {
+        "quarters": 4,
+        "use": true,
+        "milled": 0.875
+      },
+      {
+        "quarters": 5,
+        "use": false,
+        "milled": 1.125
+      },
+      {
+        "quarters": 6,
+        "use": false,
+        "milled": 1.375
+      },
+      {
+        "quarters": 8,
+        "use": true,
+        "milled": 1.875
+      },
+      {
+        "quarters": 10,
+        "use": false,
+        "milled": 2.375
+      },
+      {
+        "quarters": 12,
+        "use": false,
+        "milled": 2.875
+      },
+      {
+        "quarters": 16,
+        "use": false,
+        "milled": 3.875
+      }
+    ]
+  },
+  "finish": {
+    "template": {
+      "on": false,
+      "stripWidth": 2,
+      "thickness": 0.5
+    },
+    "feet": {
+      "on": false,
+      "diameter": 0.82,
+      "height": 0.35,
+      "inset": 1
+    },
+    "groove": {
+      "on": true,
+      "inset": 0.75,
+      "width": 0.5,
+      "depth": 0.25,
+      "cornerRadius": 0,
+      "align": true
+    },
+    "chamfer": {
+      "on": true,
+      "size": 0.25
+    },
+    "corners": {
+      "on": true,
+      "radius": 0.5
+    },
+    "roundover": {
+      "on": true,
+      "radius": 0.25,
+      "profile": "chamfer"
+    }
+  },
+  "steps": [
+    {
+      "length": 15.5,
+      "thickness": 1.75,
+      "repeat": 10,
+      "closeWithFirst": false,
+      "strips": [
+        {
+          "id": "mxnx5kyj-r-vuhp",
+          "species": "maple",
+          "width": 2
+        }
+      ],
+      "id": "mxnx5kyj-10-ljd7",
+      "type": "strips",
+      "scale": 0.9473684210518627,
+      "along": -0.12500000000473224
+    },
+    {
+      "id": "mxnx5kyj-11-4nbq",
+      "type": "glue"
+    },
+    {
+      "type": "flatten",
+      "top": 0.0625,
+      "bottom": 0.0625,
+      "id": "mxnx5kyj-s-vyne"
+    },
+    {
+      "type": "trim",
+      "auto": false,
+      "x0": 0.25,
+      "x1": 0.25,
+      "z0": 0,
+      "z1": 0,
+      "id": "mxnx5kyj-t-cp7u"
+    },
+    {
+      "type": "crosscut",
+      "width": 1.75,
+      "kerf": 0.125,
+      "angle": 0,
+      "id": "mxnx5kyj-u-3ivq"
+    },
+    {
+      "type": "turn",
+      "sel": {
+        "mode": "all"
+      },
+      "id": "mxnx5kyj-v-b8gk"
+    },
+    {
+      "type": "shift",
+      "sel": {
+        "mode": "every",
+        "n": 2,
+        "offset": 1
+      },
+      "amount": 1,
+      "id": "mxnx5kyj-w-81s4"
+    },
+    {
+      "type": "glue",
+      "id": "mxnx5kyj-x-rhii"
+    },
+    {
+      "type": "trim",
+      "auto": true,
+      "x0": 0,
+      "x1": 0,
+      "z0": 0,
+      "z1": 0,
+      "id": "mxnx5kyj-y-yd0k"
+    },
+    {
+      "type": "flatten",
+      "top": 0.0625,
+      "bottom": 0.0625,
+      "id": "mxnx5kyj-z-ioga"
+    }
+  ],
+  "customSpecies": []
+}

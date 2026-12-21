@@ -130,15 +130,18 @@ const areaOf = (paths: clipperModule.Paths) => Math.abs(paths.reduce((sum, p) =>
  * it must not cross the line, which is how the Origin clears a pocket. The outline shrunk by the
  * bit's radius is where the middle of the bit can go, and that grown back is what it cuts: a leg
  * or a neck narrower than the bit is not reached, however big the box round the outline is.
+ * With `margin`, the bit is also kept that far back from the line, as the Origin keeps it when
+ * it clears a pocket: what it cuts then stops short of the wall all the way round, and it gets
+ * into nothing narrower than itself and twice the margin.
  */
-export function reachOf(d: string, bit: number): Reach {
-  const key = `${bit}|${d}`;
+export function reachOf(d: string, bit: number, margin = 0): Reach {
+  const key = `${bit}|${margin}|${d}`;
   const seen = reaches.get(key);
   if (seen) return seen;
   const rings = ringsOf(d);
   const start = Clipper.Clipper.SimplifyPolygons(rings.map((ring) => ring.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))), Clipper.PolyFillType.pftEvenOdd);
   const area = areaOf(start);
-  const out: Reach = { area, reached: bit > 0 ? Math.min(area, areaOf(grown(grown(start, -bit / 2), bit / 2))) : area };
+  const out: Reach = { area, reached: bit > 0 ? Math.min(area, areaOf(grown(grown(start, -bit / 2 - margin), bit / 2))) : area };
   if (reaches.size > 2000) reaches.clear();
   reaches.set(key, out);
   return out;
@@ -152,16 +155,18 @@ const lefts = new Map<string, number>();
  * what it can reach and a bit `wall` across has then been taken once round the wall: what is
  * neither reached by the first nor within the second's width of the line. A neck no wider than
  * twice the wall bit is emptied by the cut round the wall alone, and so is the wood a round bit
- * leaves in a corner, so neither counts.
+ * leaves in a corner, so neither counts. `margin` is how far back from the line the first bit
+ * is kept (see `reachOf`): with one, a neck wider than twice the wall bit but too narrow for
+ * the first bit and its margin keeps a strip of wood down its middle.
  */
-export function leftOf(d: string, bit: number, wall: number): number {
-  const key = `${bit}|${wall}|${d}`;
+export function leftOf(d: string, bit: number, wall: number, margin = 0): number {
+  const key = `${bit}|${wall}|${margin}|${d}`;
   const seen = lefts.get(key);
   if (seen !== undefined) return seen;
   const start = Clipper.Clipper.SimplifyPolygons(ringsOf(d).map((ring) => ring.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))), Clipper.PolyFillType.pftEvenOdd);
   const clip = new Clipper.Clipper();
   clip.AddPaths(grown(start, -wall), Clipper.PolyType.ptSubject, true);
-  clip.AddPaths(grown(grown(start, -bit / 2), bit / 2), Clipper.PolyType.ptClip, true);
+  clip.AddPaths(grown(grown(start, -bit / 2 - margin), bit / 2), Clipper.PolyType.ptClip, true);
   const rest: clipperModule.Paths = [];
   clip.Execute(Clipper.ClipType.ctDifference, rest, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
   const out = areaOf(rest);

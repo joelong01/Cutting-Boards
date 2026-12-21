@@ -2,7 +2,7 @@
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket weave without a border 1`] = `
 [
-  " 0 First glue-up | panel 1 | 9.375000 x 0.875000 x 10.750000 | 6d9ffb0595e41c50",
+  " 0 First glue-up | panel 1 | 9.375000 x 0.875000 x 10.750000 | f3a57b16eb5bde04",
   " 1 Make flat | panel 1 | 9.375000 x 0.750000 x 10.750000 | d83b49ae08025027",
   " 2 Trim | panel 1 | 8.875000 x 0.750000 x 10.750000 | ee7f2514dc898b47",
   " 3 Cross cut | slices 6 | 8.250000 x 0.750000 x 10.750000 | dcdfed9ffab83b10",
@@ -18,13 +18,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "13 Make flat | panel 1 | 13.250000 x 1.250000 x 15.750000 | 3811383164f7f783",
   "14 Trim | panel 1 | 12.500000 x 1.250000 x 10.000000 | 2a8cce68edb8ad13",
   "15 Finish | panel 1 | 12.500000 x 1.250000 x 10.000000 | a6411ec6fc8cd248",
-  "cut list | 7 lines | 2.589952 bf | yield 0.406065 | 05154df7f6b9b5d2",
+  "cut list | 7 lines | 2.589952 bf | yield 0.406065 | c40c819c20a2a847",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket weave, 2 inch bars, 3 x 6 1`] = `
 [
-  " 0 First glue-up | panel 1 | 13.500000 x 1.125000 x 10.750000 | abd8b4e57084132a",
+  " 0 First glue-up | panel 1 | 13.500000 x 1.125000 x 10.750000 | 6c961302dcec649f",
   " 1 Make flat | panel 1 | 13.500000 x 1.000000 x 10.750000 | abfc76a17b183507",
   " 2 Trim | panel 1 | 13.000000 x 1.000000 x 10.750000 | adec2c0acc6fc09b",
   " 3 Cross cut | slices 7 | 12.250000 x 1.000000 x 10.750000 | 4c3e8b3f9046a606",
@@ -42,13 +42,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "15 Add a border | panel 1 | 23.750000 x 1.625000 x 14.000000 | 37ef9379b56f7bc4",
   "16 Make flat | panel 1 | 23.750000 x 1.500000 x 14.000000 | 43e6c6082936d1df",
   "17 Finish | panel 1 | 23.750000 x 1.500000 x 14.000000 | 6f106db30ce3181b",
-  "cut list | 11 lines | 8.073351 bf | yield 0.421418 | 4ce15f5e02a36b82",
+  "cut list | 11 lines | 8.073351 bf | yield 0.421418 | f50ad09d4f9f3271",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket-weave 1`] = `
 [
-  " 0 First glue-up | panel 1 | 10.125000 x 0.875000 x 10.750000 | 7d8372fb0a00c1f3",
+  " 0 First glue-up | panel 1 | 10.125000 x 0.875000 x 10.750000 | a818e64ceea8ba5e",
   " 1 Make flat | panel 1 | 10.125000 x 0.750000 x 10.750000 | 414452c14f449931",
   " 2 Trim | panel 1 | 9.625000 x 0.750000 x 10.750000 | c29616a4e8522c39",
   " 3 Cross cut | slices 6 | 9.000000 x 0.750000 x 10.750000 | ede5765016db242c",
@@ -66,13 +66,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "15 Add a border | panel 1 | 15.750000 x 1.375000 x 13.250000 | 9fe5dc2681a0d5ab",
   "16 Make flat | panel 1 | 15.750000 x 1.250000 x 13.250000 | 4a3776b445e7421f",
   "17 Finish | panel 1 | 15.750000 x 1.250000 x 13.250000 | 8270c305dfd653e1",
-  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | bbf610ba7353ec0c",
+  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | fe23fc51181dad90",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket-weave fitted to 12 x 9 x 0.75 1`] = `
 [
-  " 0 First glue-up | panel 1 | 6.000000 x 0.875000 x 8.250000 | b5ffbb77557539ce",
+  " 0 First glue-up | panel 1 | 6.000000 x 0.875000 x 8.250000 | 2d015073975eba01",
   " 1 Make flat | panel 1 | 6.000000 x 0.750000 x 8.250000 | f85ce9b80de6f3e7",
   " 2 Trim | panel 1 | 5.500000 x 0.750000 x 8.250000 | ee35977aed8927c1",
   " 3 Cross cut | slices 5 | 5.000000 x 0.750000 x 8.250000 | fc41f5c5865226c9",
@@ -90,13 +90,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "15 Add a border | panel 1 | 13.250000 x 0.875000 x 10.750000 | e265ea41a27dcb95",
   "16 Make flat | panel 1 | 13.250000 x 0.750000 x 10.750000 | 7e4e5b83479eeb48",
   "17 Finish | panel 1 | 13.250000 x 0.750000 x 10.750000 | f75753041dd16d54",
-  "cut list | 11 lines | 2.488498 bf | yield 0.282859 | 5585a2e99aa4d3fb",
+  "cut list | 11 lines | 2.488498 bf | yield 0.282859 | 24cfed35fd742b09",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket-weave fitted to 14.5 x 10.25 x 1.125 1`] = `
 [
-  " 0 First glue-up | panel 1 | 9.500000 x 0.875000 x 8.250000 | 6ac07544f552ffc3",
+  " 0 First glue-up | panel 1 | 9.500000 x 0.875000 x 8.250000 | 72ba6d90038bc957",
   " 1 Make flat | panel 1 | 9.500000 x 0.750000 x 8.250000 | 4f33d0bc477b471f",
   " 2 Trim | panel 1 | 9.000000 x 0.750000 x 8.250000 | 83ad8853509f388d",
   " 3 Cross cut | slices 6 | 8.250000 x 0.750000 x 8.250000 | a175cdb90e8e5677",
@@ -114,13 +114,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "15 Add a border | panel 1 | 15.750000 x 1.250000 x 10.750000 | 747263e1c79d9f7a",
   "16 Make flat | panel 1 | 15.750000 x 1.125000 x 10.750000 | 9d046292107154a8",
   "17 Finish | panel 1 | 15.750000 x 1.125000 x 10.750000 | e57599a5069d0aae",
-  "cut list | 11 lines | 3.617052 bf | yield 0.353872 | 9b5e7c8ae846b42b",
+  "cut list | 11 lines | 3.617052 bf | yield 0.353872 | 944197e60068a779",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket-weave fitted to 16 x 12 x 1.25 1`] = `
 [
-  " 0 First glue-up | panel 1 | 11.750000 x 0.875000 x 10.750000 | 62d30ee77d224cc7",
+  " 0 First glue-up | panel 1 | 11.750000 x 0.875000 x 10.750000 | df221690bf37eeb7",
   " 1 Make flat | panel 1 | 11.750000 x 0.750000 x 10.750000 | a06e3754fdff8a24",
   " 2 Trim | panel 1 | 11.250000 x 0.750000 x 10.750000 | df141674418cf789",
   " 3 Cross cut | slices 7 | 10.500000 x 0.750000 x 10.750000 | c4967af5bccb4e38",
@@ -138,13 +138,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "15 Add a border | panel 1 | 18.250000 x 1.375000 x 13.250000 | 6bd6ad36bcc5f6a0",
   "16 Make flat | panel 1 | 18.250000 x 1.250000 x 13.250000 | 95dfc755371dccfb",
   "17 Finish | panel 1 | 18.250000 x 1.250000 x 13.250000 | 9ab503cf0f102f53",
-  "cut list | 11 lines | 4.789876 bf | yield 0.427480 | b62f11e32ab01570",
+  "cut list | 11 lines | 4.789876 bf | yield 0.427480 | 4ccbbc729f2519af",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket-weave fitted to 20 x 16 x 2 1`] = `
 [
-  " 0 First glue-up | panel 1 | 19.500000 x 0.875000 x 15.750000 | f0915b1a2ce001b1",
+  " 0 First glue-up | panel 1 | 19.500000 x 0.875000 x 15.750000 | c73f045731078f95",
   " 1 Make flat | panel 1 | 19.500000 x 0.750000 x 15.750000 | de9b746f8c25a245",
   " 2 Trim | panel 1 | 19.000000 x 0.750000 x 15.750000 | a93b497d4eea76f5",
   " 3 Cross cut | slices 8 | 18.000000 x 0.750000 x 15.750000 | 35cb557b410fe8b6",
@@ -162,13 +162,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "15 Add a border | panel 1 | 20.750000 x 2.125000 x 18.250000 | 1a9e4d2d350e9ebc",
   "16 Make flat | panel 1 | 20.750000 x 2.000000 x 18.250000 | ff797e2d5b826f6e",
   "17 Finish | panel 1 | 20.750000 x 2.000000 x 18.250000 | d9dae76d2261c8fe",
-  "cut list | 11 lines | 9.949110 bf | yield 0.522074 | 7fd6061fdffddcfa",
+  "cut list | 11 lines | 9.949110 bf | yield 0.522074 | 9f43702204d24500",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > basket-weave turned to end grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 10.125000 x 0.875000 x 10.750000 | 7d8372fb0a00c1f3",
+  " 0 First glue-up | panel 1 | 10.125000 x 0.875000 x 10.750000 | a818e64ceea8ba5e",
   " 1 Make flat | panel 1 | 10.125000 x 0.750000 x 10.750000 | 414452c14f449931",
   " 2 Trim | panel 1 | 9.625000 x 0.750000 x 10.750000 | c29616a4e8522c39",
   " 3 Cross cut | slices 6 | 9.000000 x 0.750000 x 10.750000 | ede5765016db242c",
@@ -186,7 +186,7 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "15 Add a border | panel 1 | 15.750000 x 1.375000 x 13.250000 | 9fe5dc2681a0d5ab",
   "16 Make flat | panel 1 | 15.750000 x 1.250000 x 13.250000 | 4a3776b445e7421f",
   "17 Finish | panel 1 | 15.750000 x 1.250000 x 13.250000 | 8270c305dfd653e1",
-  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | bbf610ba7353ec0c",
+  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | fe23fc51181dad90",
 ]
 `;
 
@@ -303,7 +303,7 @@ exports[`reference outputs: running a design gives exactly what it gave before >
 
 exports[`reference outputs: running a design gives exactly what it gave before > brick-grid 1`] = `
 [
-  " 0 First glue-up | panel 1 | 24.500000 x 1.125000 x 14.750000 | d5f9e2a7607b2fde",
+  " 0 First glue-up | panel 1 | 24.500000 x 1.125000 x 14.750000 | 6dc47fd7051843b1",
   " 1 Make flat | panel 1 | 24.500000 x 1.000000 x 14.750000 | 92e743d0eede5d80",
   " 2 Trim | panel 1 | 24.000000 x 1.000000 x 14.750000 | 5811f64f97f51a97",
   " 3 Cross cut | slices 13 | 21.125000 x 1.000000 x 14.750000 | 251c1577202c6b4f",
@@ -314,13 +314,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 8 Trim | panel 1 | 14.500000 x 1.625000 x 13.687500 | 2720c69bf378e47d",
   " 9 Make flat | panel 1 | 14.500000 x 1.500000 x 13.687500 | 922823af203bdc24",
   "10 Finish | panel 1 | 14.500000 x 1.500000 x 13.687500 | dc9214dfbbf29874",
-  "cut list | 3 lines | 3.765137 bf | yield 0.537221 | 42927602c786960f",
+  "cut list | 3 lines | 3.765137 bf | yield 0.537221 | 5c43f1a87c6025cd",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > brick-grid fitted to 12 x 9 x 0.75 1`] = `
 [
-  " 0 First glue-up | panel 1 | 11.500000 x 1.102273 x 10.013889 | 630e89165f2189ec",
+  " 0 First glue-up | panel 1 | 11.500000 x 1.102273 x 10.013889 | 298bcba46baa9095",
   " 1 Make flat | panel 1 | 11.500000 x 0.977273 x 10.013889 | 59693322a91da01b",
   " 2 Trim | panel 1 | 11.000000 x 0.977273 x 10.013889 | 38dd2849884b7179",
   " 3 Cross cut | slices 11 | 9.625000 x 0.977273 x 10.013889 | 4defcba4f5f5970b",
@@ -331,13 +331,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 8 Trim | panel 1 | 12.000000 x 0.875000 x 9.000000 | 1ca178fab5c1db07",
   " 9 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 3864cd0cd1b15478",
   "10 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 97a02dd7911e138f",
-  "cut list | 3 lines | 1.237812 bf | yield 0.428881 | 22937b548e23dcb6",
+  "cut list | 3 lines | 1.237812 bf | yield 0.428881 | 85ad52dc1d017df1",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > brick-grid fitted to 14.5 x 10.25 x 1.125 1`] = `
 [
-  " 0 First glue-up | panel 1 | 18.250000 x 1.125000 x 11.193182 | c4eba3a86ab69a7b",
+  " 0 First glue-up | panel 1 | 18.250000 x 1.125000 x 11.193182 | ac9628a769c2e6bd",
   " 1 Make flat | panel 1 | 18.250000 x 1.000000 x 11.193182 | 7571b395ff0d0088",
   " 2 Trim | panel 1 | 17.750000 x 1.000000 x 11.193182 | 193fa5334bad0077",
   " 3 Cross cut | slices 13 | 16.250000 x 1.000000 x 11.193182 | 788e0c55012d6144",
@@ -348,13 +348,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 8 Trim | panel 1 | 14.500000 x 1.250000 x 10.250000 | 062f663f3ceeacb8",
   " 9 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 30fdcf1296509cf5",
   "10 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | ba70cf4bcf439d97",
-  "cut list | 3 lines | 2.183865 bf | yield 0.514167 | 5454881edcb310f3",
+  "cut list | 3 lines | 2.183865 bf | yield 0.514167 | 5e8b09934b976524",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > brick-grid fitted to 16 x 12 x 1.25 1`] = `
 [
-  " 0 First glue-up | panel 1 | 23.000000 x 1.075000 x 12.932692 | 6a1cc36e42c618a1",
+  " 0 First glue-up | panel 1 | 23.000000 x 1.075000 x 12.932692 | fadf98e6c0b3c8a3",
   " 1 Make flat | panel 1 | 23.000000 x 0.950000 x 12.932692 | bbdefdd7fc2b9bf4",
   " 2 Trim | panel 1 | 22.500000 x 0.950000 x 12.932692 | 4ac006bee390658f",
   " 3 Cross cut | slices 15 | 20.625000 x 0.950000 x 12.932692 | e63926b0e507775c",
@@ -365,13 +365,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 8 Trim | panel 1 | 16.000000 x 1.375000 x 12.000000 | 85a264005b582bc3",
   " 9 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 24cbee6857d785d1",
   "10 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 63df3a0b2d9898a3",
-  "cut list | 3 lines | 3.032522 bf | yield 0.534991 | cbcd2c590cc188aa",
+  "cut list | 3 lines | 3.032522 bf | yield 0.534991 | 58206481f0a38762",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > brick-grid fitted to 20 x 16 x 2 1`] = `
 [
-  " 0 First glue-up | panel 1 | 41.000000 x 1.118056 x 16.948529 | 263aac822dae0835",
+  " 0 First glue-up | panel 1 | 41.000000 x 1.118056 x 16.948529 | 7a0cd320a0290b21",
   " 1 Make flat | panel 1 | 41.000000 x 0.993056 x 16.948529 | 9027b4a584256a7e",
   " 2 Trim | panel 1 | 40.500000 x 0.993056 x 16.948529 | a24a94c8b3888d12",
   " 3 Cross cut | slices 18 | 38.250000 x 0.993056 x 16.948529 | b923ddab1b289d6b",
@@ -382,13 +382,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 8 Trim | panel 1 | 20.000000 x 2.125000 x 16.000000 | b05833f8f8b7c3fb",
   " 9 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 12eece8ab73bdae4",
   "10 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | c97199fcf22ca228",
-  "cut list | 3 lines | 7.180142 bf | yield 0.610770 | fa46ced6bc0b945a",
+  "cut list | 3 lines | 7.180142 bf | yield 0.610770 | 643ff098518d7a19",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > brick-grid turned to edge grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 16.500000 x 1.750000 x 12.932692 | e8925e0991725dcf",
+  " 0 First glue-up | panel 1 | 16.500000 x 1.750000 x 12.932692 | 57ccdd5d73ec1364",
   " 1 Make flat | panel 1 | 16.500000 x 1.625000 x 12.932692 | ad2c20e7acba0b82",
   " 2 Trim | panel 1 | 16.000000 x 1.625000 x 12.932692 | 3c4e6e5fe7a10534",
   " 3 Cross cut | slices 15 | 14.250000 x 1.625000 x 12.932692 | c710781f6c4e3fc1",
@@ -398,13 +398,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 7 Trim | panel 1 | 16.000000 x 1.625000 x 12.000000 | e0ed0af4aea335ab",
   " 8 Make flat | panel 1 | 16.000000 x 1.500000 x 12.000000 | be2c40dd09765b6e",
   " 9 Finish | panel 1 | 16.000000 x 1.500000 x 12.000000 | c632767f625b69be",
-  "cut list | 3 lines | 3.462432 bf | yield 0.564730 | ae7c682e2ac1c967",
+  "cut list | 3 lines | 3.462432 bf | yield 0.564730 | c34979869bdef25b",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > brick-grid turned to end grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 24.500000 x 1.125000 x 14.750000 | d5f9e2a7607b2fde",
+  " 0 First glue-up | panel 1 | 24.500000 x 1.125000 x 14.750000 | 6dc47fd7051843b1",
   " 1 Make flat | panel 1 | 24.500000 x 1.000000 x 14.750000 | 92e743d0eede5d80",
   " 2 Trim | panel 1 | 24.000000 x 1.000000 x 14.750000 | 5811f64f97f51a97",
   " 3 Cross cut | slices 13 | 21.125000 x 1.000000 x 14.750000 | 251c1577202c6b4f",
@@ -415,13 +415,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 8 Trim | panel 1 | 14.500000 x 1.625000 x 13.687500 | 2720c69bf378e47d",
   " 9 Make flat | panel 1 | 14.500000 x 1.500000 x 13.687500 | 922823af203bdc24",
   "10 Finish | panel 1 | 14.500000 x 1.500000 x 13.687500 | dc9214dfbbf29874",
-  "cut list | 3 lines | 3.765137 bf | yield 0.537221 | 42927602c786960f",
+  "cut list | 3 lines | 3.765137 bf | yield 0.537221 | 5c43f1a87c6025cd",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > checkerboard 1`] = `
 [
-  " 0 First glue-up | panel 1 | 22.500000 x 1.625000 x 12.000000 | 4e4c8d757d6d62c9",
+  " 0 First glue-up | panel 1 | 22.500000 x 1.625000 x 12.000000 | 3cbe66b6d266e924",
   " 1 Make flat | panel 1 | 22.500000 x 1.500000 x 12.000000 | 4d72d077b61ee668",
   " 2 Trim | panel 1 | 22.000000 x 1.500000 x 12.000000 | 4c5ba2ce1318f6b2",
   " 3 Cross cut | slices 12 | 19.500000 x 1.500000 x 12.000000 | d7f7c48635dde027",
@@ -430,13 +430,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | c929765dfbc6cb08",
   " 7 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 9451d565f8a8f9d8",
   " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | a05e7e99bb8b6a27",
-  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | dd6721b0636d1810",
+  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | e2bc74b5561425db",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > checkerboard fitted to 12 x 9 x 0.75 1`] = `
 [
-  " 0 First glue-up | panel 1 | 8.500000 x 1.625000 x 9.000000 | b3f493badba000e5",
+  " 0 First glue-up | panel 1 | 8.500000 x 1.625000 x 9.000000 | 682ae41a3d93aef2",
   " 1 Make flat | panel 1 | 8.500000 x 1.500000 x 9.000000 | 0f0f13f6618d5590",
   " 2 Trim | panel 1 | 8.000000 x 1.500000 x 9.000000 | 1ff7c7fdb5eaeb80",
   " 3 Cross cut | slices 8 | 7.000000 x 1.500000 x 9.000000 | 8afa262ccb30c5c9",
@@ -445,13 +445,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 12.000000 x 0.875000 x 9.000000 | 825aaff7158301f1",
   " 7 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 9d9898ea74e6086b",
   " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | ce4c8ff65f0af744",
-  "cut list | 2 lines | 1.125651 bf | yield 0.470525 | a37f332dd8e2de97",
+  "cut list | 2 lines | 1.125651 bf | yield 0.470525 | 41096bb97de04aa7",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > checkerboard fitted to 14.5 x 10.25 x 1.125 1`] = `
 [
-  " 0 First glue-up | panel 1 | 14.250000 x 1.575000 x 10.250000 | 0c41a143b78c35a6",
+  " 0 First glue-up | panel 1 | 14.250000 x 1.575000 x 10.250000 | 010774d410ca2ba7",
   " 1 Make flat | panel 1 | 14.250000 x 1.450000 x 10.250000 | 02236328b1075b5d",
   " 2 Trim | panel 1 | 13.750000 x 1.450000 x 10.250000 | 0402a075a5cfe337",
   " 3 Cross cut | slices 10 | 12.500000 x 1.450000 x 10.250000 | de765afd0a7f2610",
@@ -460,13 +460,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 14.500000 x 1.250000 x 10.250000 | 583410528cdcd8d1",
   " 7 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | ae42897f02389b02",
   " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | ed57e0f95b78b8c2",
-  "cut list | 2 lines | 2.025391 bf | yield 0.553488 | eafe494ae44b5191",
+  "cut list | 2 lines | 2.025391 bf | yield 0.553488 | 80eecd9fc149cc1c",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > checkerboard fitted to 16 x 12 x 1.25 1`] = `
 [
-  " 0 First glue-up | panel 1 | 17.000000 x 1.579545 x 12.000000 | ab88bf6c5c31c585",
+  " 0 First glue-up | panel 1 | 17.000000 x 1.579545 x 12.000000 | df66a8032970a866",
   " 1 Make flat | panel 1 | 17.000000 x 1.454545 x 12.000000 | 073972ec1d288958",
   " 2 Trim | panel 1 | 16.500000 x 1.454545 x 12.000000 | 6080749bf1afb142",
   " 3 Cross cut | slices 11 | 15.125000 x 1.454545 x 12.000000 | 4b758fce5f2db735",
@@ -475,13 +475,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 16.000000 x 1.375000 x 12.000000 | 2a69852c84d23616",
   " 7 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 473a02bbc7b69ff2",
   " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 23f1a7f4317ab348",
-  "cut list | 2 lines | 2.769886 bf | yield 0.585275 | 80a502f2367e719f",
+  "cut list | 2 lines | 2.769886 bf | yield 0.585275 | de4b19df631f03a3",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > checkerboard fitted to 20 x 16 x 2 1`] = `
 [
-  " 0 First glue-up | panel 1 | 32.000000 x 1.553571 x 16.000000 | 04f8fe62fc607118",
+  " 0 First glue-up | panel 1 | 32.000000 x 1.553571 x 16.000000 | 418d40a1b9495b97",
   " 1 Make flat | panel 1 | 32.000000 x 1.428571 x 16.000000 | 5911af207ae5384f",
   " 2 Trim | panel 1 | 31.500000 x 1.428571 x 16.000000 | 4cbc8b6d1fc1e5f0",
   " 3 Cross cut | slices 14 | 29.750000 x 1.428571 x 16.000000 | 8bef368524bac213",
@@ -490,13 +490,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 20.000000 x 2.125000 x 16.000000 | 9c3b07c115bf6543",
   " 7 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 4e557fd0f2155ce5",
   " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 9ca8875ce68da261",
-  "cut list | 2 lines | 6.731771 bf | yield 0.651222 | f790f5e3a6ad0159",
+  "cut list | 2 lines | 6.731771 bf | yield 0.651222 | 5b026d30efc9c8c4",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > checkerboard turned to edge grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 20.000000 x 1.750000 x 12.000000 | 01c38b4cd5d7dcb9",
+  " 0 First glue-up | panel 1 | 20.000000 x 1.750000 x 12.000000 | c7a4fe2b613358f0",
   " 1 Make flat | panel 1 | 20.000000 x 1.625000 x 12.000000 | b296f0b33f887be5",
   " 2 Trim | panel 1 | 19.500000 x 1.625000 x 12.000000 | a56dc57b4852b45c",
   " 3 Cross cut | slices 12 | 18.000000 x 1.625000 x 12.000000 | cf543ff2a43ff315",
@@ -504,13 +504,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | 22be105ddc17495c",
   " 6 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 5c60b982f47d2dfb",
   " 7 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 46e2d65d5d2ac680",
-  "cut list | 2 lines | 3.554688 bf | yield 0.619099 | 5a785d173ea528c4",
+  "cut list | 2 lines | 3.554688 bf | yield 0.619099 | 04be37548c60c346",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > checkerboard turned to end grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 22.500000 x 1.625000 x 12.000000 | 4e4c8d757d6d62c9",
+  " 0 First glue-up | panel 1 | 22.500000 x 1.625000 x 12.000000 | 3cbe66b6d266e924",
   " 1 Make flat | panel 1 | 22.500000 x 1.500000 x 12.000000 | 4d72d077b61ee668",
   " 2 Trim | panel 1 | 22.000000 x 1.500000 x 12.000000 | 4c5ba2ce1318f6b2",
   " 3 Cross cut | slices 12 | 19.500000 x 1.500000 x 12.000000 | d7f7c48635dde027",
@@ -519,13 +519,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | c929765dfbc6cb08",
   " 7 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 9451d565f8a8f9d8",
   " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | a05e7e99bb8b6a27",
-  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | dd6721b0636d1810",
+  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | e2bc74b5561425db",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chess board, end grain, 1.5 inch squares 1`] = `
 [
-  " 0 First glue-up | panel 1 | 11.375000 x 1.625000 x 12.000000 | 7899fa63f242ae21",
+  " 0 First glue-up | panel 1 | 11.375000 x 1.625000 x 12.000000 | d9dee579860dac8e",
   " 1 Make flat | panel 1 | 11.375000 x 1.500000 x 12.000000 | 4f0006fec2bd3778",
   " 2 Trim | panel 1 | 10.875000 x 1.500000 x 12.000000 | 15c256b5ee6fc71d",
   " 3 Cross cut | slices 8 | 10.000000 x 1.500000 x 12.000000 | d9ad086ae2b09cf3",
@@ -534,13 +534,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 12.000000 x 1.250000 x 12.000000 | 2c00bd2edb89c97f",
   " 7 Make flat | panel 1 | 12.000000 x 1.125000 x 12.000000 | daddfb6e62289e5c",
   " 8 Finish | panel 1 | 12.000000 x 1.125000 x 12.000000 | d015b3dbf72a5413",
-  "cut list | 2 lines | 1.955078 bf | yield 0.568883 | 5ff2d9dfd040d1f8",
+  "cut list | 2 lines | 1.955078 bf | yield 0.568883 | b92a1d975a73a9e3",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chess board, end grain, 2 inch squares 1`] = `
 [
-  " 0 First glue-up | panel 1 | 14.375000 x 2.125000 x 16.000000 | 4397238fb29f52b4",
+  " 0 First glue-up | panel 1 | 14.375000 x 2.125000 x 16.000000 | 0dbbd226481ad7f5",
   " 1 Make flat | panel 1 | 14.375000 x 2.000000 x 16.000000 | f4561a06ab8cd7a2",
   " 2 Trim | panel 1 | 13.875000 x 2.000000 x 16.000000 | 6e0f5f388947e3d5",
   " 3 Cross cut | slices 8 | 13.000000 x 2.000000 x 16.000000 | 7b3942891aae0429",
@@ -549,13 +549,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 16.000000 x 1.625000 x 16.000000 | b11ace7eaf419f16",
   " 7 Make flat | panel 1 | 16.000000 x 1.500000 x 16.000000 | bfa884fdeebd351b",
   " 8 Finish | panel 1 | 16.000000 x 1.500000 x 16.000000 | 9a4759831b368d91",
-  "cut list | 2 lines | 4.083984 bf | yield 0.648756 | 8606482be171f030",
+  "cut list | 2 lines | 4.083984 bf | yield 0.648756 | 083ecd4afba63bc1",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chess board, face grain, 1.5 inch squares 1`] = `
 [
-  " 0 First glue-up | panel 1 | 13.375000 x 1.375000 x 12.000000 | 06d3e5263227b24a",
+  " 0 First glue-up | panel 1 | 13.375000 x 1.375000 x 12.000000 | d1a108ac2b798b48",
   " 1 Make flat | panel 1 | 13.375000 x 1.250000 x 12.000000 | 824409ddec0f5e5e",
   " 2 Trim | panel 1 | 12.875000 x 1.250000 x 12.000000 | de3e1d9597054963",
   " 3 Cross cut | slices 8 | 12.000000 x 1.250000 x 12.000000 | ed7408c918a4074e",
@@ -563,13 +563,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Glue up | panel 1 | 12.000000 x 1.250000 x 12.000000 | 8f8c6362152ca7f3",
   " 6 Make flat | panel 1 | 12.000000 x 1.125000 x 12.000000 | 8d16951565de1825",
   " 7 Finish | panel 1 | 12.000000 x 1.125000 x 12.000000 | 5d93ef97de0e1834",
-  "cut list | 2 lines | 1.946615 bf | yield 0.571357 | 13cc290a5d30e041",
+  "cut list | 2 lines | 1.946615 bf | yield 0.571357 | 5eae76b26222f742",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chess board, face grain, 2 inch squares 1`] = `
 [
-  " 0 First glue-up | panel 1 | 17.375000 x 1.750000 x 16.000000 | dcf88832a2377458",
+  " 0 First glue-up | panel 1 | 17.375000 x 1.750000 x 16.000000 | 63f06397b0146991",
   " 1 Make flat | panel 1 | 17.375000 x 1.625000 x 16.000000 | 2ae2e94e38c48760",
   " 2 Trim | panel 1 | 16.875000 x 1.625000 x 16.000000 | 6b41d7e7cb416d53",
   " 3 Cross cut | slices 8 | 16.000000 x 1.625000 x 16.000000 | 7a75b61ebb5506f8",
@@ -577,13 +577,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Glue up | panel 1 | 16.000000 x 1.625000 x 16.000000 | 198bf3a6c70660c5",
   " 6 Make flat | panel 1 | 16.000000 x 1.500000 x 16.000000 | 73dfb32aba27253a",
   " 7 Finish | panel 1 | 16.000000 x 1.500000 x 16.000000 | e8b9e76194cdc957",
-  "cut list | 2 lines | 4.067383 bf | yield 0.651404 | 0af282bf676ff4bd",
+  "cut list | 2 lines | 4.067383 bf | yield 0.651404 | a1771692c3d7b386",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chevron 1`] = `
 [
-  " 0 First glue-up | panel 1 | 42.000000 x 1.000000 x 12.500000 | 15f7a5efad74233c",
+  " 0 First glue-up | panel 1 | 42.000000 x 1.000000 x 12.500000 | 6e728d045bbcb5b0",
   " 1 Make flat | panel 1 | 42.000000 x 0.875000 x 12.500000 | 1ecb431965fdb85d",
   " 2 Cross cut | slices 9 | 18.000000 x 0.875000 x 19.677670 | 595ad494327dd1af",
   " 3 Flip | slices 9 | 18.000000 x 0.875000 x 19.677670 | c474529644628bdd",
@@ -591,13 +591,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Trim | panel 1 | 18.000000 x 0.875000 x 15.677670 | 8ffad15994216d09",
   " 6 Make flat | panel 1 | 18.000000 x 0.812500 x 15.677670 | 6980ae824cd3353a",
   " 7 Finish | panel 1 | 18.000000 x 0.812500 x 15.677670 | 09feafdba9fe7acf",
-  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | d2e51b329d02367b",
+  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | 6cc91c4b9cfe6879",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chevron fitted to 12 x 9 x 0.75 1`] = `
 [
-  " 0 First glue-up | panel 1 | 29.750000 x 0.937500 x 10.000000 | 49e276b671b60a0b",
+  " 0 First glue-up | panel 1 | 29.750000 x 0.937500 x 10.000000 | cfb57d1ab2451079",
   " 1 Make flat | panel 1 | 29.750000 x 0.812500 x 10.000000 | 9503d0a3c2785698",
   " 2 Cross cut | slices 6 | 12.000000 x 0.812500 x 16.142136 | 94fe05ecd6ffd28f",
   " 3 Flip | slices 6 | 12.000000 x 0.812500 x 16.142136 | a3a5de0395b1f497",
@@ -605,13 +605,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Trim | panel 1 | 12.000000 x 0.812500 x 12.142136 | 8531edff9e213061",
   " 6 Make flat | panel 1 | 12.000000 x 0.750000 x 12.142136 | 955233afee6c22ac",
   " 7 Finish | panel 1 | 12.000000 x 0.750000 x 12.142136 | c414073f7c5d91d6",
-  "cut list | 4 lines | 2.609212 bf | yield 0.276673 | e8441658e0451dd7",
+  "cut list | 4 lines | 2.609212 bf | yield 0.276673 | 3f36d0e4b207dac7",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chevron fitted to 14.5 x 10.25 x 1.125 1`] = `
 [
-  " 0 First glue-up | panel 1 | 35.750000 x 1.312500 x 10.000000 | 5736b72005b637f4",
+  " 0 First glue-up | panel 1 | 35.750000 x 1.312500 x 10.000000 | 48ae0ef4d422d7ea",
   " 1 Make flat | panel 1 | 35.750000 x 1.187500 x 10.000000 | d5d6985b46a204d2",
   " 2 Cross cut | slices 8 | 16.000000 x 1.187500 x 16.142136 | 01663ac823f842e2",
   " 3 Flip | slices 8 | 16.000000 x 1.187500 x 16.142136 | 2b9f6a6f999117b0",
@@ -619,13 +619,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Trim | panel 1 | 16.000000 x 1.187500 x 12.142136 | 2db521e0df236dfd",
   " 6 Make flat | panel 1 | 16.000000 x 1.125000 x 12.142136 | 9969134ed8af213e",
   " 7 Finish | panel 1 | 16.000000 x 1.125000 x 12.142136 | 247378f839b7004f",
-  "cut list | 4 lines | 4.218913 bf | yield 0.349240 | acf7592f4db5c8af",
+  "cut list | 4 lines | 4.218913 bf | yield 0.349240 | f034d49b2eab9e85",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chevron fitted to 16 x 12 x 1.25 1`] = `
 [
-  " 0 First glue-up | panel 1 | 35.750000 x 1.437500 x 10.000000 | 1ce601cf2dbd3cab",
+  " 0 First glue-up | panel 1 | 35.750000 x 1.437500 x 10.000000 | c79db3f3d92ea68d",
   " 1 Make flat | panel 1 | 35.750000 x 1.312500 x 10.000000 | b707fe8768c304be",
   " 2 Cross cut | slices 8 | 16.000000 x 1.312500 x 16.142136 | c09f045c6c06f7f5",
   " 3 Flip | slices 8 | 16.000000 x 1.312500 x 16.142136 | 8835dabf55e11fa6",
@@ -633,13 +633,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Trim | panel 1 | 16.000000 x 1.312500 x 12.142136 | 28d7b25365bf8635",
   " 6 Make flat | panel 1 | 16.000000 x 1.250000 x 12.142136 | d873771f30777b5c",
   " 7 Finish | panel 1 | 16.000000 x 1.250000 x 12.142136 | b1147f576cb5ea8f",
-  "cut list | 4 lines | 4.585775 bf | yield 0.358036 | d977cc6058e43fd4",
+  "cut list | 4 lines | 4.585775 bf | yield 0.358036 | dffdcffc2d682d97",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chevron fitted to 20 x 16 x 2 1`] = `
 [
-  " 0 First glue-up | panel 1 | 44.750000 x 2.187500 x 15.000000 | f28e34e7c5d667a8",
+  " 0 First glue-up | panel 1 | 44.750000 x 2.187500 x 15.000000 | 8df0401debab4306",
   " 1 Make flat | panel 1 | 44.750000 x 2.062500 x 15.000000 | 2859ca7cc451c28a",
   " 2 Cross cut | slices 10 | 20.000000 x 2.062500 x 23.213203 | 45270d02939a00fc",
   " 3 Flip | slices 10 | 20.000000 x 2.062500 x 23.213203 | 552c170a9b4fb431",
@@ -647,13 +647,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Trim | panel 1 | 20.000000 x 2.062500 x 19.213203 | 02571e3684ff06b7",
   " 6 Make flat | panel 1 | 20.000000 x 2.000000 x 19.213203 | efdfc42900c57d1a",
   " 7 Finish | panel 1 | 20.000000 x 2.000000 x 19.213203 | 9e3b49195848b34b",
-  "cut list | 4 lines | 12.673584 bf | yield 0.416022 | e7edafe60842793b",
+  "cut list | 4 lines | 12.673584 bf | yield 0.416022 | bffda0e40aa7873b",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > chevron turned to edge grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 42.000000 x 1.000000 x 12.500000 | 15f7a5efad74233c",
+  " 0 First glue-up | panel 1 | 42.000000 x 1.000000 x 12.500000 | 6e728d045bbcb5b0",
   " 1 Make flat | panel 1 | 42.000000 x 0.875000 x 12.500000 | 1ecb431965fdb85d",
   " 2 Cross cut | slices 9 | 18.000000 x 0.875000 x 19.677670 | 595ad494327dd1af",
   " 3 Flip | slices 9 | 18.000000 x 0.875000 x 19.677670 | c474529644628bdd",
@@ -661,13 +661,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Trim | panel 1 | 18.000000 x 0.875000 x 15.677670 | 8ffad15994216d09",
   " 6 Make flat | panel 1 | 18.000000 x 0.812500 x 15.677670 | 6980ae824cd3353a",
   " 7 Finish | panel 1 | 18.000000 x 0.812500 x 15.677670 | 09feafdba9fe7acf",
-  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | d2e51b329d02367b",
+  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | 6cc91c4b9cfe6879",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > double border, end grain, 3 x 3 1`] = `
 [
-  " 0 First glue-up | panel 1 | 4.500000 x 2.125000 x 7.687500 | f2c9ecda0a8c8c79",
+  " 0 First glue-up | panel 1 | 4.500000 x 2.125000 x 7.687500 | 9963e884bff9a845",
   " 1 Make flat | panel 1 | 4.500000 x 2.000000 x 7.687500 | fdd24f1be5c0d87f",
   " 2 Trim | panel 1 | 4.000000 x 2.000000 x 7.687500 | eadbd9b6d3650409",
   " 3 Cross cut | slices 3 | 3.750000 x 2.000000 x 7.687500 | 2d2fd5e49302a4ab",
@@ -682,13 +682,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "12 Make flat | panel 1 | 7.875000 x 1.000000 x 8.250000 | a75d9c25e2797b75",
   "13 Trim | panel 1 | 7.875000 x 1.000000 x 7.875000 | 359705b6f64be75b",
   "14 Finish | panel 1 | 7.875000 x 1.000000 x 7.875000 | b614e0bf562f3b89",
-  "cut list | 6 lines | 0.939738 bf | yield 0.435724 | 34f8d701d3e2fefd",
+  "cut list | 6 lines | 0.939738 bf | yield 0.435724 | c873ffab14008248",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > double border, end grain, 6 x 4 1`] = `
 [
-  " 0 First glue-up | panel 1 | 10.125000 x 1.625000 x 7.500000 | 74842151f1afad0b",
+  " 0 First glue-up | panel 1 | 10.125000 x 1.625000 x 7.500000 | 5fa2e2212d0997dc",
   " 1 Make flat | panel 1 | 10.125000 x 1.500000 x 7.500000 | c47509099ae6f6a5",
   " 2 Trim | panel 1 | 9.625000 x 1.500000 x 7.500000 | a2cf4ce87d8db90e",
   " 3 Cross cut | slices 6 | 9.000000 x 1.500000 x 7.500000 | f4807cc31079219a",
@@ -703,13 +703,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "12 Make flat | panel 1 | 7.625000 x 1.250000 x 11.625000 | 644e160013a5cf37",
   "13 Trim | panel 1 | 7.625000 x 1.250000 x 11.375000 | 32e38fc73410e79c",
   "14 Finish | panel 1 | 7.625000 x 1.250000 x 11.375000 | c2fc681042ef7246",
-  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | f97478f4a366930c",
+  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | 28d0ad706b880458",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > double border, face grain, 3 x 3 1`] = `
 [
-  " 0 First glue-up | panel 1 | 6.750000 x 1.375000 x 7.687500 | 7bf4eebbb7f9d736",
+  " 0 First glue-up | panel 1 | 6.750000 x 1.375000 x 7.687500 | f5e5480137f22fd8",
   " 1 Make flat | panel 1 | 6.750000 x 1.250000 x 7.687500 | ac2623bf7b4ad5a1",
   " 2 Trim | panel 1 | 6.250000 x 1.250000 x 7.687500 | 98e10af2d309f7c7",
   " 3 Cross cut | slices 3 | 6.000000 x 1.250000 x 7.687500 | ea7d9191973a5ace",
@@ -723,13 +723,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "11 Make flat | panel 1 | 7.875000 x 1.000000 x 8.250000 | 4422e81303c2e5bc",
   "12 Trim | panel 1 | 7.875000 x 1.000000 x 7.875000 | 3fe340ebedfb418c",
   "13 Finish | panel 1 | 7.875000 x 1.000000 x 7.875000 | eb42f73a097078e9",
-  "cut list | 6 lines | 0.897746 bf | yield 0.456105 | 8657a8193d81bfbf",
+  "cut list | 6 lines | 0.897746 bf | yield 0.456105 | 4202a2312b5a2801",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > double border, face grain, 6 x 4 1`] = `
 [
-  " 0 First glue-up | panel 1 | 10.125000 x 1.625000 x 7.500000 | 7bb4e0e6288bae82",
+  " 0 First glue-up | panel 1 | 10.125000 x 1.625000 x 7.500000 | cbcdfbe6e2457e62",
   " 1 Make flat | panel 1 | 10.125000 x 1.500000 x 7.500000 | c47509099ae6f6a5",
   " 2 Trim | panel 1 | 9.625000 x 1.500000 x 7.500000 | a2cf4ce87d8db90e",
   " 3 Cross cut | slices 6 | 9.000000 x 1.500000 x 7.500000 | 703cc36820367ebf",
@@ -743,85 +743,85 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "11 Make flat | panel 1 | 7.625000 x 1.250000 x 11.625000 | 480aa57545bc4270",
   "12 Trim | panel 1 | 7.625000 x 1.250000 x 11.375000 | ac8105ab9449844b",
   "13 Finish | panel 1 | 7.625000 x 1.250000 x 11.375000 | 002e8074676374f3",
-  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | d350dc51a685317e",
+  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | 815e21e57914b310",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-border 1`] = `
 [
-  " 0 First glue-up | panel 1 | 14.500000 x 1.250000 x 10.000000 | 16a2f2435238e950",
+  " 0 First glue-up | panel 1 | 14.500000 x 1.250000 x 10.000000 | ae3c7a73fa12e196",
   " 1 Trim | panel 1 | 14.000000 x 1.250000 x 10.000000 | 7c778b9912f552ae",
   " 2 Make flat | panel 1 | 14.000000 x 1.187500 x 10.000000 | c35ce48f55e4317e",
   " 3 Add a border | panel 1 | 16.000000 x 1.187500 x 12.000000 | d65977f4e5da59f5",
   " 4 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | e09a2e42ed37a927",
   " 5 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 21fd9ad2446be6df",
-  "cut list | 4 lines | 2.220757 bf | yield 0.656135 | c7bd5ed57cfb3799",
+  "cut list | 4 lines | 2.220757 bf | yield 0.656135 | 796c1675a9f73b14",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-border fitted to 12 x 9 x 0.75 1`] = `
 [
-  " 0 First glue-up | panel 1 | 10.500000 x 0.875000 x 7.000000 | 2e150cf128c01ce0",
+  " 0 First glue-up | panel 1 | 10.500000 x 0.875000 x 7.000000 | b0b0622550710661",
   " 1 Trim | panel 1 | 10.000000 x 0.875000 x 7.000000 | 998b1d2edf952755",
   " 2 Make flat | panel 1 | 10.000000 x 0.812500 x 7.000000 | aae5d2480c17da9d",
   " 3 Add a border | panel 1 | 12.000000 x 0.812500 x 9.000000 | e4245f2d2f71a564",
   " 4 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 2b37f0a6ebf7b7ec",
   " 5 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | c6304911c47ae6c2",
-  "cut list | 4 lines | 0.936523 bf | yield 0.568167 | 08fbf36e97cb22e4",
+  "cut list | 4 lines | 0.936523 bf | yield 0.568167 | 9c5433de48bcf01a",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-border fitted to 14.5 x 10.25 x 1.125 1`] = `
 [
-  " 0 First glue-up | panel 1 | 13.000000 x 1.250000 x 8.250000 | 1bd21bcb05ebb534",
+  " 0 First glue-up | panel 1 | 13.000000 x 1.250000 x 8.250000 | a5e71b32bbb95e99",
   " 1 Trim | panel 1 | 12.500000 x 1.250000 x 8.250000 | 485e0876017db673",
   " 2 Make flat | panel 1 | 12.500000 x 1.187500 x 8.250000 | a1c282bd5223a68a",
   " 3 Add a border | panel 1 | 14.500000 x 1.187500 x 10.250000 | 31f909743220f89c",
   " 4 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | a41284c9bd91e5d7",
   " 5 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 7a70f05996ed5e40",
-  "cut list | 4 lines | 1.744113 bf | yield 0.644334 | bdb6a2824780a56c",
+  "cut list | 4 lines | 1.744113 bf | yield 0.644334 | d3ff7ed39f8b2b70",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-border fitted to 16 x 12 x 1.25 1`] = `
 [
-  " 0 First glue-up | panel 1 | 14.500000 x 1.375000 x 10.000000 | 86765f62bd30e4bc",
+  " 0 First glue-up | panel 1 | 14.500000 x 1.375000 x 10.000000 | 5628ed022d9ab362",
   " 1 Trim | panel 1 | 14.000000 x 1.375000 x 10.000000 | 290b9e1f34f757a7",
   " 2 Make flat | panel 1 | 14.000000 x 1.312500 x 10.000000 | c207a6c3d7b75afb",
   " 3 Add a border | panel 1 | 16.000000 x 1.312500 x 12.000000 | 8164eb238004bc43",
   " 4 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | f2f81662acc5c72c",
   " 5 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | bac77dbd6fa825c1",
-  "cut list | 4 lines | 2.425130 bf | yield 0.669490 | a362f7791979160e",
+  "cut list | 4 lines | 2.425130 bf | yield 0.669490 | 90322263406117e0",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-border fitted to 20 x 16 x 2 1`] = `
 [
-  " 0 First glue-up | panel 1 | 18.500000 x 2.125000 x 14.000000 | b8a52078d824ac9c",
+  " 0 First glue-up | panel 1 | 18.500000 x 2.125000 x 14.000000 | 41461a9130e2f431",
   " 1 Trim | panel 1 | 18.000000 x 2.125000 x 14.000000 | b6d220bc708d6b95",
   " 2 Make flat | panel 1 | 18.000000 x 2.062500 x 14.000000 | c67f336e9ecca67d",
   " 3 Add a border | panel 1 | 20.000000 x 2.062500 x 16.000000 | 8933f4f5a1140d1a",
   " 4 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 7e65ee689c9b56a6",
   " 5 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 2f1fe3dc2fa8bc1e",
-  "cut list | 4 lines | 5.991211 bf | yield 0.732179 | 0556069686ceab29",
+  "cut list | 4 lines | 5.991211 bf | yield 0.732179 | 220641435b5650bf",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-border turned to edge grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 14.500000 x 1.250000 x 10.000000 | 16a2f2435238e950",
+  " 0 First glue-up | panel 1 | 14.500000 x 1.250000 x 10.000000 | ae3c7a73fa12e196",
   " 1 Trim | panel 1 | 14.000000 x 1.250000 x 10.000000 | 7c778b9912f552ae",
   " 2 Make flat | panel 1 | 14.000000 x 1.187500 x 10.000000 | c35ce48f55e4317e",
   " 3 Add a border | panel 1 | 16.000000 x 1.187500 x 12.000000 | d65977f4e5da59f5",
   " 4 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | e09a2e42ed37a927",
   " 5 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 21fd9ad2446be6df",
-  "cut list | 4 lines | 2.220757 bf | yield 0.656135 | c7bd5ed57cfb3799",
+  "cut list | 4 lines | 2.220757 bf | yield 0.656135 | 796c1675a9f73b14",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-border turned to end grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 16.250000 x 1.229167 x 10.000000 | 25bddb2eafa4896e",
+  " 0 First glue-up | panel 1 | 16.250000 x 1.229167 x 10.000000 | ac982f6e7b93da6f",
   " 1 Trim | panel 1 | 15.750000 x 1.229167 x 10.000000 | 4ceb5948e0485c1d",
   " 2 Make flat | panel 1 | 15.750000 x 1.166667 x 10.000000 | 2401e0dabf993aa0",
   " 3 Cross cut | slices 12 | 14.250000 x 1.166667 x 10.000000 | 67b23409ab0b6b69",
@@ -830,86 +830,86 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Add a border | panel 1 | 16.000000 x 1.187500 x 12.000000 | 39577498d945ae22",
   " 7 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 1fd5f06a382da915",
   " 8 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 6c0b7d77b11ef44c",
-  "cut list | 4 lines | 2.674791 bf | yield 0.545333 | 5e936d30a0abb4cf",
+  "cut list | 4 lines | 2.674791 bf | yield 0.545333 | 70b730fe48b4d211",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-stripes 1`] = `
 [
-  " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | b1f0d3c32486f448",
+  " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | c5ed20de893b7522",
   " 1 Trim | panel 1 | 16.000000 x 1.250000 x 12.000000 | e68760fe4b8022c5",
   " 2 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 2786a4f5c9883bb3",
   " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 48dfcedbebbe9698",
-  "cut list | 3 lines | 2.151421 bf | yield 0.676425 | da48356917cac25f",
+  "cut list | 3 lines | 2.151421 bf | yield 0.676425 | 13675c00c5e41df5",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-stripes fitted to 12 x 9 x 0.75 1`] = `
 [
-  " 0 First glue-up | panel 1 | 12.500000 x 0.875000 x 9.000000 | 085dee5d30d4bfa9",
+  " 0 First glue-up | panel 1 | 12.500000 x 0.875000 x 9.000000 | 50875bbc34769a44",
   " 1 Trim | panel 1 | 12.000000 x 0.875000 x 9.000000 | 797bce46d139de15",
   " 2 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | ef327b03708178d1",
   " 3 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 30a7b8f6dc5a713c",
-  "cut list | 3 lines | 0.925781 bf | yield 0.574097 | 77ba202c131a0316",
+  "cut list | 3 lines | 0.925781 bf | yield 0.574097 | 8bcc201fd32f29fc",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-stripes fitted to 14.5 x 10.25 x 1.125 1`] = `
 [
-  " 0 First glue-up | panel 1 | 15.000000 x 1.250000 x 10.250000 | ee2c04b61af12f37",
+  " 0 First glue-up | panel 1 | 15.000000 x 1.250000 x 10.250000 | c8fdc35df05a2fb0",
   " 1 Trim | panel 1 | 14.500000 x 1.250000 x 10.250000 | 6fbd76c1dc1e4bc8",
   " 2 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 8ee46dab16daf014",
   " 3 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | fae1ff34e57f6f15",
-  "cut list | 3 lines | 1.699653 bf | yield 0.660467 | ac9a2c3f86f1699b",
+  "cut list | 3 lines | 1.699653 bf | yield 0.660467 | 6f16bcfeb402f6d9",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-stripes fitted to 16 x 12 x 1.25 1`] = `
 [
-  " 0 First glue-up | panel 1 | 16.500000 x 1.375000 x 12.000000 | 3b29b6f9d5829442",
+  " 0 First glue-up | panel 1 | 16.500000 x 1.375000 x 12.000000 | 984b8bacba4ec549",
   " 1 Trim | panel 1 | 16.000000 x 1.375000 x 12.000000 | 98d2546208aed6de",
   " 2 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 8b356a6941e717d2",
   " 3 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | d2f9a1b3e2c62fc8",
-  "cut list | 3 lines | 2.347005 bf | yield 0.690991 | 60049ee83f1829d9",
+  "cut list | 3 lines | 2.347005 bf | yield 0.690991 | 58f9a935a8fd9db9",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-stripes fitted to 20 x 16 x 2 1`] = `
 [
-  " 0 First glue-up | panel 1 | 20.500000 x 2.125000 x 16.000000 | 1effca2b8d19cf4f",
+  " 0 First glue-up | panel 1 | 20.500000 x 2.125000 x 16.000000 | a6a8357bc067860a",
   " 1 Trim | panel 1 | 20.000000 x 2.125000 x 16.000000 | 0f3f19067973af39",
   " 2 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | c886f55d4cc20768",
   " 3 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | ce1e78d39c6a4f22",
-  "cut list | 3 lines | 5.836914 bf | yield 0.751481 | 5ac19f2efab47932",
+  "cut list | 3 lines | 5.836914 bf | yield 0.751481 | b66b6396f647af58",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-stripes turned to edge grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | b1f0d3c32486f448",
+  " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | c5ed20de893b7522",
   " 1 Trim | panel 1 | 16.000000 x 1.250000 x 12.000000 | e68760fe4b8022c5",
   " 2 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 2786a4f5c9883bb3",
   " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 48dfcedbebbe9698",
-  "cut list | 3 lines | 2.151421 bf | yield 0.676425 | da48356917cac25f",
+  "cut list | 3 lines | 2.151421 bf | yield 0.676425 | 13675c00c5e41df5",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > edge-grain-stripes turned to end grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 19.250000 x 1.191667 x 11.000000 | b35fa7be46a483c7",
+  " 0 First glue-up | panel 1 | 19.250000 x 1.191667 x 11.000000 | 4562994073d14da5",
   " 1 Trim | panel 1 | 18.750000 x 1.191667 x 11.000000 | b8076cc7d882e1a2",
   " 2 Make flat | panel 1 | 18.750000 x 1.066667 x 11.000000 | 601c72dc1eceb55d",
   " 3 Cross cut | slices 15 | 16.875000 x 1.066667 x 11.000000 | a8160818fd674190",
   " 4 Turn to end grain | slices 15 | 16.000000 x 1.125000 x 11.000000 | 4e94e8bba6a409d6",
   " 5 Glue up | panel 1 | 16.000000 x 1.125000 x 11.000000 | warning | 534ee3463c278916",
   " 6 Finish | panel 1 | 16.000000 x 1.125000 x 11.000000 | 0f5730547a098640",
-  "cut list | 3 lines | 2.198730 bf | yield 0.606354 | 57035cf7bf10f10d",
+  "cut list | 3 lines | 2.198730 bf | yield 0.606354 | d6946861519337ec",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > maple-purpleheart 1`] = `
 [
-  " 0 First glue-up | panel 1 | 20.500000 x 1.125000 x 12.250000 | 9d8d4d6078764eb5",
+  " 0 First glue-up | panel 1 | 20.500000 x 1.125000 x 12.250000 | 0b8567f10d89d8ce",
   " 1 Make flat | panel 1 | 20.500000 x 1.000000 x 12.250000 | cea129e85738ae9e",
   " 2 Trim | panel 1 | 20.000000 x 1.000000 x 12.250000 | d267d2edcfd5d8f7",
   " 3 Cross cut | slices 14 | 17.500000 x 1.000000 x 12.250000 | 2a162a38cc6856aa",
@@ -918,13 +918,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 15.625000 x 1.250000 x 12.250000 | 403ab2223d721f4e",
   " 7 Make flat | panel 1 | 15.625000 x 1.125000 x 12.250000 | 4c4a1bd7d17c68f0",
   " 8 Finish | panel 1 | 15.625000 x 1.125000 x 12.250000 | 63977be6d03915a6",
-  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | c9569d5d48586877",
+  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | 87581faaeaa4f4bb",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > maple-purpleheart fitted to 12 x 9 x 0.75 1`] = `
 [
-  " 0 First glue-up | panel 1 | 11.500000 x 1.102273 x 9.000000 | d3daf5e2ab492c66",
+  " 0 First glue-up | panel 1 | 11.500000 x 1.102273 x 9.000000 | dae7e61438dfb066",
   " 1 Make flat | panel 1 | 11.500000 x 0.977273 x 9.000000 | 74a1d41dedcc46b3",
   " 2 Trim | panel 1 | 11.000000 x 0.977273 x 9.000000 | bbce45186ba14ac9",
   " 3 Cross cut | slices 11 | 9.625000 x 0.977273 x 9.000000 | 52925b8e1aaab212",
@@ -933,13 +933,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 12.000000 x 0.875000 x 9.000000 | b95e78adc86e444b",
   " 7 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 2ddfd6f18e7145a3",
   " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 0fb741e155b449c6",
-  "cut list | 3 lines | 1.165463 bf | yield 0.455505 | 107c746dfe6af1e2",
+  "cut list | 3 lines | 1.165463 bf | yield 0.455505 | f70ebd3da852bb08",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > maple-purpleheart fitted to 14.5 x 10.25 x 1.125 1`] = `
 [
-  " 0 First glue-up | panel 1 | 18.250000 x 1.125000 x 10.250000 | 4ebeae573e60950f",
+  " 0 First glue-up | panel 1 | 18.250000 x 1.125000 x 10.250000 | 4b86799a3a4d3f5a",
   " 1 Make flat | panel 1 | 18.250000 x 1.000000 x 10.250000 | b440378d602abcc3",
   " 2 Trim | panel 1 | 17.750000 x 1.000000 x 10.250000 | 13bfce95acff85f9",
   " 3 Cross cut | slices 13 | 16.250000 x 1.000000 x 10.250000 | ca2830984e45745c",
@@ -948,13 +948,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 14.500000 x 1.250000 x 10.250000 | 04a0742f56461302",
   " 7 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 2305482eaa142999",
   " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | c7c12820749cfb29",
-  "cut list | 3 lines | 2.082791 bf | yield 0.539118 | f7ecdcea039f668c",
+  "cut list | 3 lines | 2.082791 bf | yield 0.539118 | d8230b732cd484e9",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > maple-purpleheart fitted to 16 x 12 x 1.25 1`] = `
 [
-  " 0 First glue-up | panel 1 | 23.000000 x 1.075000 x 12.000000 | e0b5e40239995e3c",
+  " 0 First glue-up | panel 1 | 23.000000 x 1.075000 x 12.000000 | aab121a1d2d3539f",
   " 1 Make flat | panel 1 | 23.000000 x 0.950000 x 12.000000 | 2e507efd79209caf",
   " 2 Trim | panel 1 | 22.500000 x 0.950000 x 12.000000 | 965f9a290d74bbaa",
   " 3 Cross cut | slices 15 | 20.625000 x 0.950000 x 12.000000 | f1bd7aa3b5eecf2c",
@@ -963,13 +963,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 16.000000 x 1.375000 x 12.000000 | c2a6e0a7846835b9",
   " 7 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | a4a2f8ef2dc1176e",
   " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 2f8fda39bd223882",
-  "cut list | 3 lines | 2.911979 bf | yield 0.557138 | 5a711fb5b81e6b9d",
+  "cut list | 3 lines | 2.911979 bf | yield 0.557138 | 524a2748270804a8",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > maple-purpleheart fitted to 20 x 16 x 2 1`] = `
 [
-  " 0 First glue-up | panel 1 | 41.000000 x 1.118056 x 16.000000 | 3c03bb0de7abce40",
+  " 0 First glue-up | panel 1 | 41.000000 x 1.118056 x 16.000000 | cd5e64cefc0702ee",
   " 1 Make flat | panel 1 | 41.000000 x 0.993056 x 16.000000 | c6bf248d9b5e7cc7",
   " 2 Trim | panel 1 | 40.500000 x 0.993056 x 16.000000 | 9c93fdac8379f8f6",
   " 3 Cross cut | slices 18 | 38.250000 x 0.993056 x 16.000000 | 9455f163a6578765",
@@ -978,13 +978,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 20.000000 x 2.125000 x 16.000000 | 2f50f28f7e63dd7b",
   " 7 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 44beae3371c9918b",
   " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 5118bf991b4cc092",
-  "cut list | 3 lines | 7.045175 bf | yield 0.622470 | 25b1f31b6a37a111",
+  "cut list | 3 lines | 7.045175 bf | yield 0.622470 | e1841dd480f25d31",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > maple-purpleheart turned to edge grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 16.500000 x 1.375000 x 12.000000 | ac0d2c72c47b3cf7",
+  " 0 First glue-up | panel 1 | 16.500000 x 1.375000 x 12.000000 | 7499ae758eadb31e",
   " 1 Make flat | panel 1 | 16.500000 x 1.250000 x 12.000000 | d4a04233f88c3c74",
   " 2 Trim | panel 1 | 16.000000 x 1.250000 x 12.000000 | 560a91b0e3aba461",
   " 3 Cross cut | slices 15 | 14.250000 x 1.250000 x 12.000000 | 6cf763189c0c20ee",
@@ -992,13 +992,13 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Glue up | panel 1 | 16.000000 x 1.250000 x 12.000000 | ebe7d8574a817090",
   " 6 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | f8fdb678b4c3e19d",
   " 7 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 959cc2430825d9d2",
-  "cut list | 3 lines | 2.655382 bf | yield 0.548279 | 3b1f2118eae26325",
+  "cut list | 3 lines | 2.655382 bf | yield 0.548279 | c0ddab9b72fbfe6c",
 ]
 `;
 
 exports[`reference outputs: running a design gives exactly what it gave before > maple-purpleheart turned to end grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 20.500000 x 1.125000 x 12.250000 | 9d8d4d6078764eb5",
+  " 0 First glue-up | panel 1 | 20.500000 x 1.125000 x 12.250000 | 0b8567f10d89d8ce",
   " 1 Make flat | panel 1 | 20.500000 x 1.000000 x 12.250000 | cea129e85738ae9e",
   " 2 Trim | panel 1 | 20.000000 x 1.000000 x 12.250000 | d267d2edcfd5d8f7",
   " 3 Cross cut | slices 14 | 17.500000 x 1.000000 x 12.250000 | 2a162a38cc6856aa",
@@ -1007,7 +1007,7 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 15.625000 x 1.250000 x 12.250000 | 403ab2223d721f4e",
   " 7 Make flat | panel 1 | 15.625000 x 1.125000 x 12.250000 | 4c4a1bd7d17c68f0",
   " 8 Finish | panel 1 | 15.625000 x 1.125000 x 12.250000 | 63977be6d03915a6",
-  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | c9569d5d48586877",
+  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | 87581faaeaa4f4bb",
 ]
 `;
 
@@ -1270,7 +1270,7 @@ exports[`reference outputs: running a design gives exactly what it gave before >
 
 exports[`reference outputs: running a design gives exactly what it gave before > tumbling-blocks turned to edge grain 1`] = `
 [
-  " 0 First glue-up | panel 1 | 28.500000 x 1.875000 x 19.832532 | de46e7c64cc1dd32",
+  " 0 First glue-up | panel 1 | 28.500000 x 1.875000 x 19.832532 | 9d15346f169d8c73",
   " 1 Make flat | panel 1 | 28.500000 x 1.750000 x 19.832532 | 783a5c5fe36a8d6c",
   " 2 Cross cut | slices 10 | 12.500000 x 1.750000 x 23.622323 | ce676f88eb783ac9",
   " 3 Flip | slices 10 | 12.500000 x 1.750000 x 23.622323 | b14380b82db686cf",
@@ -1284,7 +1284,7 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "11 Trim | panel 1 | 16.000000 x 1.625000 x 12.000000 | 0986469e88f6aee3",
   "12 Make flat | panel 1 | 16.000000 x 1.500000 x 12.000000 | 8f3aaec8d7d2e96e",
   "13 Finish | panel 1 | 16.000000 x 1.500000 x 12.000000 | b5ebbd9fceb527e1",
-  "cut list | 3 lines | 9.150135 bf | yield 0.213695 | ce47d33628c0d49d",
+  "cut list | 3 lines | 9.150135 bf | yield 0.213695 | 13dfba2517945fa3",
 ]
 `;
 

@@ -1,5 +1,6 @@
 import type { ActionType } from './actions';
 import type { Notation } from './types';
+import { formatLength } from './fractions';
 import { showLength, showSize, showText, type Units } from './units';
 
 /**
@@ -86,7 +87,8 @@ export type OriginUse = ShaperSetup & { groove?: boolean };
 /**
  * What Shaper's own guides say to start from in hardwood, with the two bits every Origin comes
  * with: the 1/4″ bit to clear and the 1/8″ bit for detail, the speed dial at 4, a roughing pass
- * 0.02″ off the line and then one on it, and a fit loosened 0.003″ at a time. Its guides allow a
+ * 0.02″ off the line and then one on it. A tight fit is loosened 0.001″ at a time, which is finer
+ * than the 0.003″ first used here: three of those leave a gap that shows. Its guides allow a
  * pass as deep as the bit is wide; half that for the larger bit is kinder to a first try. A juice
  * groove's wide bit goes down 2 mm at a time, which is the owner's practice and not from a guide.
  * The Origin's own bits are up-spiral, and no wider bit is assumed.
@@ -298,19 +300,34 @@ const TYPED = /([+−]?)(\d+(?:\.\d+)?) inch\b/g;
  */
 const DIAMETER = /⌀(\d+(?:\.\d+)?) inch\b/g;
 
+/** A size to be checked with a rule, marked ≈ (see `ruled` in shaper.ts): it is rounded here, for the rule, and not before. */
+const RULED = /≈(\d+(?:\.\d+)?) inch\b/g;
+
 /**
- * Such numbers written for a tool read in millimetres: a diameter to a thousandth, anything else
- * to a hundredth. For a tool read in inches they stay as they are, in decimal inches.
+ * Such numbers written for a tool read in millimetres: a diameter to a thousandth, a size for a
+ * rule to half a millimetre, anything else to a hundredth. For a tool read in inches they stay
+ * as they are, in decimal inches, but a size for a rule, which is written to 1/32″.
  */
 const typedFor = (text: string, units: Units): string => {
   const metric = units.metric && !units.imperial;
   return text
+    .replace(RULED, (_all, n: string) => (metric ? `${Math.round(Number(n) * 50.8) / 2} mm` : `${formatLength(Math.round(Number(n) * 32) / 32)}″`))
     .replace(DIAMETER, (_all, n: string) => (metric ? `${Math.round(Number(n) * 25400) / 1000} mm` : `${n} inch`))
     .replace(TYPED, (_all, sign: string, n: string) => (metric ? `${sign}${Math.round(Number(n) * 2540) / 100} mm` : `${sign}${n} inch`));
 };
 
 /**
- * An instruction rewritten for the tools. A step that is one job is written whole the way that
+ * A router bit called by its size, "the 1/8″ up-spiral bit": a fraction of an inch, then the word
+ * "bit", with what kind of bit it is between them or nothing. That is the bit's name, as it is
+ * sold and as it is marked, and it stays in inches on a tool read in millimetres: the number
+ * typed into the tool is another thing, and is written exactly (`DIAMETER`). A bit sized in
+ * millimetres is written as a decimal of an inch, and is converted like any length.
+ */
+const BIT_NAME = /(\d+ \d+\/\d+|\d+\/\d+)″(?= (?:(?:up-spiral|down-spiral|compression|straight|juice groove \(round-bottomed\)) )?bit\b)/g;
+
+/**
+ * An instruction rewritten for the tools. A step of the Shaper Origin keeps the names of its bits
+ * (`BIT_NAME`). A step that is one job is written whole the way that
  * job's tool is read, so every number needed at the saw is in the saw's units; a step that is no
  * tool's is written the preferred way. Milling is three jobs in one sentence, so each length in
  * it goes by what it is: a size written `a × b × c` is thickness, width and length; a length
@@ -320,6 +337,11 @@ const typedFor = (text: string, units: Units): string => {
  */
 export function showStep(text: string, job: StepJob | undefined, by: Write, exact = false): string {
   const write: Write = exact ? (j) => exactly(by(j)) : by;
+  if (job === 'inlay' || job === 'groove') {
+    // The name is kept from the conversion behind a mark no length carries, and given its inch mark back afterward.
+    const named = typedFor(text, write(job)).replace(BIT_NAME, '$1\uE000');
+    return showText(named, write(job)).replace(/\uE000/g, '″');
+  }
   if (job !== 'mill') return showText(typedFor(text, write(job)), write(job));
   const cue: Record<string, Job> = { ' thick': 'thickness', ' wide': 'rip', ' long': 'crosscut' };
   return text.replace(MILLED, (_all, t?: string, w?: string, l?: string, one?: string, word?: string) => {

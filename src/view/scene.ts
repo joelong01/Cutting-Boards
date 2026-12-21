@@ -112,6 +112,8 @@ interface Shown {
   sizeY: number;
   centerZ: number;
   sizeZ: number;
+  /** How the stage says the board lies (`Stage.lies`): its tags are always drawn, and turned it is drawn end for end. */
+  lies?: Stage['lies'];
 }
 
 /** How far past the work the set-aside slices sit, and the gap drawn between them. */
@@ -347,7 +349,7 @@ export class BoardScene {
       shown: this.shown, gapMul: this.gapMul, motionT: this.motionT, anim: this.anim,
       autoFit: this.autoFit, fitGoal: this.fitGoal, tagsOn: this.tagsOn,
     };
-    // The pictures on the printed sheet carry no edge tags.
+    // The pictures on the printed sheet carry no edge tags, but for a stage that says how the board lies.
     this.tagsOn = false;
     const camPos = this.camera.position.clone(), target = this.controls.target.clone();
     for (const n of [...(keep.shown?.nodes ?? []), ...(keep.shown?.aside ?? [])]) this.root.remove(n.group);
@@ -449,6 +451,7 @@ export class BoardScene {
       asideZ: parked ? all.max[2] + ASIDE_GAP - parked.min[2] : 0,
       asideDepth: parked ? parked.max[2] - parked.min[2] + ASIDE_GAP : 0,
       asideX: parked ? parked.max[0] - parked.min[0] + (aside.length - 1) * ASIDE_SPREAD : 0,
+      ...(stage.lies ? { lies: stage.lies } : {}),
     };
     this.applyHighlights();
   }
@@ -598,23 +601,28 @@ export class BoardScene {
   /**
    * Position every slice for this frame: centred on the origin, spread by the gap, and part-way
    * through its move while a step is animating. Also puts the edge tags just outside the middle
-   * of each side of a panel: edge A at the low-Z long edge, end A at the low-X end.
+   * of each side of a panel: edge A at the low-Z long edge, end A at the low-X end. A stage that
+   * says how the board lies has its tags whether they are switched on or not, and one that lies
+   * turned end for end is drawn half a turn round, its tags with it.
    */
   private applyTransforms() {
     const s = this.shown;
-    this.tagGroup.visible = this.tagsOn && !!s && s.kind === 'panel';
+    this.tagGroup.visible = !!s && s.kind === 'panel' && (this.tagsOn || !!s.lies);
     if (!s) return;
+    const turn = s.lies === 'turned' ? -1 : 1;
     if (this.tagGroup.visible) {
       const out = 0.8, y = s.sizeY;
-      this.tags.edgeA.position.set(0, y, -s.sizeZ / 2 - out);
-      this.tags.edgeB.position.set(0, y, s.sizeZ / 2 + out);
-      this.tags.endA.position.set(-s.sizeX / 2 - out, y, 0);
-      this.tags.endB.position.set(s.sizeX / 2 + out, y, 0);
+      this.tags.edgeA.position.set(0, y, turn * (-s.sizeZ / 2 - out));
+      this.tags.edgeB.position.set(0, y, turn * (s.sizeZ / 2 + out));
+      this.tags.endA.position.set(turn * (-s.sizeX / 2 - out), y, 0);
+      this.tags.endB.position.set(turn * (s.sizeX / 2 + out), y, 0);
     }
     // Slices lie apart along the board, strips across it; a panel has no gaps.
     const gap = s.kind === 'slices' ? this.gap * this.gapMul : 0;
     const gapZ = s.kind === 'strips' ? this.gap * this.gapMul : 0;
-    this.root.position.set(-this.totalX() / 2, 0, -s.centerZ - this.spreadZ() / 2);
+    // Half a turn about the upright axis puts a point at (x, z) at (-x, -z): the centring moves the other way.
+    this.root.rotation.y = turn < 0 ? Math.PI : 0;
+    this.root.position.set(turn * -this.totalX() / 2, 0, turn * (-s.centerZ - this.spreadZ() / 2));
     const t = this.motionT;
     const m = new THREE.Matrix4(), r = new THREE.Matrix4(), back = new THREE.Matrix4();
     s.nodes.forEach((n, i) => {
