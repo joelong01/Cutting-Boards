@@ -3,10 +3,10 @@ import { buildCutList } from './cutlist';
 import { finishOf } from './finish';
 import { inches } from './fractions';
 import { volume as pieceVolume } from './geometry';
-import { artBox, artFrom, grooveFrame, inlayOf, inlayWoods, NO_INLAY, offBoard, outlinesBox, placedShapes, snappedMove, shapeKey, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood } from './inlay';
+import { artBox, artFrom, grooveFrame, inlayAsBuilt, inlayOf, inlayWoods, NO_INLAY, offBoard, outlinesBox, placedShapes, snappedMove, shapeKey, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood } from './inlay';
 import { run } from './pipeline';
 import { defaultDesign } from './presets';
-import { clearingBit, fitNote, grooveSvg, inlayProblems, passes, piecesCsv, piecesSvg, pocketKind, pocketsSvg, shaperFiles, sheetFor } from './shaper';
+import { clearingBit, fitNote, grooveSvg, inlayProblems, passes, piecesCsv, piecesSvg, pocketKind, pocketsSvg, shaperFiles, sheetFor, testPockets, testPocketsSvg } from './shaper';
 import { leftOf, reachOf } from './bitfit';
 import { BUILTIN_SPECIES } from './species';
 import { validateDesign, zipName } from './storage';
@@ -310,6 +310,48 @@ describe('an inlay at the bench', () => {
     expect(stages[stages.length - 1].finish).toBe('sand');
   });
 
+  it('is cut for the inlay wood as it was measured: the pieces through that thickness, and the pockets deeper by the difference', () => {
+    const designed = finishOf(design).inlay;
+    expect([designed.stock, designed.depth]).toEqual([0.25, 0.1875]);
+    // Nothing measured, or the design's own thickness, is the design's inlay.
+    expect(inlayAsBuilt(designed, undefined)).toBe(designed);
+    expect(inlayAsBuilt(designed, 0.25)).toBe(designed);
+    // Wood 0.014″ thicker: the pocket is that much deeper, so the pieces stand the same 1/16″ above the board.
+    const real = inlayAsBuilt(designed, 0.264);
+    expect(real.stock).toBe(0.264);
+    expect(real.depth).toBeCloseTo(0.2015, 9);
+    expect(real.stock - real.depth).toBeCloseTo(designed.stock - designed.depth, 9);
+    // Wood far thinner still gets a pocket.
+    expect(inlayAsBuilt(designed, 0.07).depth).toBe(1 / 16);
+
+    const built = run({ ...design, built: { inlay: 0.264 } }, names);
+    const cut = built.filter((s) => s.finish === 'inlay');
+    expect(cut.map((s) => s.title)).toEqual(mine.map((s) => s.title));
+    // The pieces are cut a hundredth through the wood as measured, and the pockets to the deeper depth.
+    expect(cut[1].screens!.slice(-1)[0].depth).toBe('0.274 inch');
+    const walls = cut.find((s) => s.screens?.some((x) => x.type === 'Inside'))!.screens!;
+    expect(walls[walls.length - 1].depth).toBe('0.2015 inch');
+    expect(mine.find((s) => s.screens?.some((x) => x.type === 'Inside'))!.screens!.slice(-1)[0].depth).toBe('3/16″');
+    expect(cut[0].summary).toContain('0.264');
+    // Measured sizes are written as they are, on every finishing step; as designed none is.
+    expect(built.filter((s) => s.finish).every((s) => s.exact)).toBe(true);
+    expect(stages.some((s) => s.exact)).toBe(false);
+    // The measuring step asks for the thickness, and says what is cut for it.
+    const ask = stages.find((s) => s.finish === 'built')!.actions!.join(' ');
+    expect(ask).toContain('Measure the thickness of the wood milled for the inlay\'s pieces. If it is not 1/4″, type what you measured into "Inlay wood as built"');
+    expect(ask).toContain('the pockets 3/16″ deep, so the pieces stand 1/16″ above the board');
+    const told = built.find((s) => s.finish === 'built')!.actions!.join(' ');
+    expect(told).toContain('as it was measured, not the 1/4″ of the design');
+    // A board with no inlay is asked for no such thing.
+    expect(run(defaultDesign(), names).find((s) => s.finish === 'built')!.actions!.join(' ')).not.toMatch(/inlay's pieces/);
+    // The files follow: the pieces' cut is through the measured wood.
+    const size: [number, number] = [cut[0].size[0], cut[0].size[2]];
+    expect(shaperFiles(real, size, BEST_SHAPER, names, 'b').map((f) => f.text).join('')).toContain(`shaper:cutDepth="${Math.round(0.274 * 25.4 * 1000) / 1000}mm"`);
+    // It is kept in the design's file, when it is a thickness such wood can be.
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { inlay: 0.264 } }))).built).toEqual({ inlay: 0.264 });
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { inlay: 9 } }))).built).toBeUndefined();
+  });
+
   it('writes each step as single actions, with every setting the Origin needs', () => {
     const pieces = mine[1].actions!.join('\n');
     expect(pieces).toContain('"Scan", then "New Scan", then "Start Scan"');
@@ -324,13 +366,18 @@ describe('an inlay at the bench', () => {
     expect(pieces).toContain('speed dial on the spindle to 4');
     expect(pieces).toContain('"Outside"');
     expect(pieces).toContain('set "Offset" to +0.02 inch and "Depth" to 1/8″');
-    expect(pieces).toContain('"Depth" to 0.26 inch');
-    expect(pieces).toContain('set "Offset" to 0 and leave "Depth" at 0.26 inch');
+    // The rough cuts stop 1/64″ short of the bottom of the wood, and only the clean cut goes through: a skin holds the thin parts until then.
+    expect(pieces).toContain('"Depth" to 15/64″, which stops just short of the bottom of the wood');
+    expect(pieces).toContain('Clean cut: set "Offset" to 0 and "Depth" to 0.26 inch, a hundredth more than the wood is thick. This is the cut that frees the pieces.');
+    // The bit's diameter is given exactly, never as a rounded size.
+    expect(pieces).toContain('Tap the bit diameter and set it to ⌀0.125 inch, exactly.');
+    expect(showStep(mine[1].actions!.find((a) => /bit diameter/.test(a))!, 'inlay', () => ({ imperial: false, metric: true, step: 0.1 / 25.4 } as never))).toContain('set it to 3.175 mm, exactly');
+    expect(showStep(mine[1].actions!.find((a) => /bit diameter/.test(a))!, 'inlay', () => ({ imperial: true, metric: false, step: 1 / 16 } as never))).toContain('set it to 0.125 inch, exactly');
     // What the Origin's screen reads for each cut, for the picture beside the step: two rough passes off the line, then one on it.
     expect(mine[1].screens).toEqual([
-      { name: 'Rough cut, pass 1 of 2', type: 'Outside', offset: '+0.02 inch', depth: '1/8″', bit: '1/8″' },
-      { name: 'Rough cut, pass 2 of 2', type: 'Outside', offset: '+0.02 inch', depth: '0.26 inch', bit: '1/8″' },
-      { name: 'Clean cut', type: 'Outside', offset: '0', depth: '0.26 inch', bit: '1/8″' },
+      { name: 'Rough cut, pass 1 of 2', type: 'Outside', offset: '+0.02 inch', depth: '1/8″', bit: '⌀0.125 inch' },
+      { name: 'Rough cut, pass 2 of 2', type: 'Outside', offset: '+0.02 inch', depth: '15/64″', bit: '⌀0.125 inch' },
+      { name: 'Clean cut', type: 'Outside', offset: '0', depth: '0.26 inch', bit: '⌀0.125 inch' },
     ]);
     // Every cut a step tells the person to set has a screen, and no other step has any.
     for (const s of mine) {
@@ -347,16 +394,80 @@ describe('an inlay at the bench', () => {
     expect(clear).toContain('"Pocket"');
     expect(clear).toContain('Pass 2 of 2: set "Depth" to 3/16″');
     expect(mine[7].actions!.join('\n')).toContain('"Inside"');
-    expect(mine[8].actions!.join('\n')).toContain('set "Offset" to −0.003 inch');
+    expect(mine[8].actions!.join('\n')).toContain('set "Offset" to −0.001 inch');
+  });
+
+  it('fits by fine steps and gentle pressure, gives the grid\'s probe its exact size, and says when the pieces would stand too far above the board', () => {
+    // A thousandth of an inch at a time, starting from the offset a test pocket found if there was one.
+    expect(BEST_SHAPER.fitStep).toBe(0.001);
+    const fit = mine[8].actions!.join('\n');
+    expect(fit).toContain('If you cut a test pocket and found the offset that fits, set that "Offset" now');
+    expect(fit).toContain('set "Offset" to −0.001 inch');
+    expect(fit).toContain('go to −0.002 inch, and so on, 0.001 inch at a time');
+    // A piece is never forced: it starts under a finger, and is pressed home, not hammered.
+    expect(mine[8].summary).toContain('under light pressure from a finger, binding nowhere');
+    expect(mine[8].summary).not.toMatch(/firm push/);
+    const glue = mine[9].actions!.join('\n');
+    expect(glue).toContain('press it home with your fingers, working from its widest part out to the thin ones');
+    expect(glue).not.toMatch(/tap it home/);
+    expect(mine[4].actions!.join('\n')).toContain('Check the bit diameter on the screen reads ⌀0.25 inch.');
+    // 1/16″ above the board, as the design starts, is said nothing of; wood 0.27″ thick in a 3/16″ pocket is, with the depth that would leave 1/32″.
+    const real = finishOf(design).inlay;
+    expect(real.stock - real.depth).toBeCloseTo(1 / 16, 9);
+    expect(inlayProblems(real, [18, 1.5, 12], BEST_SHAPER) ?? '').not.toMatch(/would stand/);
+    const tall = inlayProblems({ ...real, stock: 0.27 }, [18, 1.5, 12], BEST_SHAPER)!;
+    expect(tall).toMatch(/^The pieces would stand .* above the board, which is a lot to take down/);
+    expect(tall).toContain(`a pocket ${inches(0.27 - 1 / 32)} deep would leave 1/32″`);
   });
 
   it('names the files the export writes', () => {
     const board = 'Hard-maple-and-purpleheart-brick';
     const files = shaperFiles(finishOf(design).inlay, [18, 12], BEST_SHAPER, names, 'Board');
-    expect(files.map((f) => f.name)).toEqual(['Board - pockets.svg', 'Board - Black walnut pieces.svg', 'Board - Padauk pieces.svg', 'Board - inlay pieces.csv']);
+    expect(files.map((f) => f.name)).toEqual(['Board - pockets.svg', 'Board - test pockets.svg', 'Board - Black walnut pieces.svg', 'Board - Padauk pieces.svg', 'Board - inlay pieces.csv']);
     expect(mine[5].summary).toMatch(/^Put ".* - pockets\.svg" on the grid/);
     expect(mine[1].actions!.join(' ')).toMatch(/choose ".* - Black walnut pieces\.svg"/);
     expect(board).not.toMatch(/\s/);
+  });
+
+  it('writes a file of the pockets alone, on a piece of scrap just big enough, to try the fit before the board is cut', () => {
+    const real = finishOf(design).inlay;
+    const size: [number, number] = [mine[0].size[0], mine[0].size[2]];
+    const on = placedShapes(real, size, BEST_SHAPER.detailBit);
+    const test = testPockets(real, size, BEST_SHAPER.detailBit)!;
+    // Every pocket is there, an inch in from the top left corner of the scrap, and the scrap is an inch bigger all round to the quarter above.
+    expect(test.shapes.map((s) => s.key)).toEqual(on.map((s) => s.key));
+    const x0 = Math.min(...on.map((s) => s.box.x)), y0 = Math.min(...on.map((s) => s.box.y));
+    const x1 = Math.max(...on.map((s) => s.box.x + s.box.width)), y1 = Math.max(...on.map((s) => s.box.y + s.box.height));
+    expect(Math.min(...test.shapes.map((s) => s.box.x))).toBeCloseTo(1, 9);
+    expect(Math.min(...test.shapes.map((s) => s.box.y))).toBeCloseTo(1, 9);
+    expect(test.length).toBe(Math.ceil((x1 - x0 + 2) * 4 - 4e-3) / 4);
+    expect(test.width).toBe(Math.ceil((y1 - y0 + 2) * 4 - 4e-3) / 4);
+    expect(test.length).toBeLessThan(size[0]);
+    // Each keeps its shape and its place beside the others: the same outline as on the board, moved.
+    test.shapes.forEach((s, i) => {
+      expect(s.box.x - test.shapes[0].box.x).toBeCloseTo(on[i].box.x - on[0].box.x, 9);
+      expect(boxOf(s.d).width).toBeCloseTo(boxOf(on[i].d).width, 6);
+      expect(boxOf(s.d).x).toBeCloseTo(s.box.x, 2);
+    });
+    // The file is that scrap at true size, its outline a guide, and each pocket an inside cut at the pocket's depth, as in the pockets file.
+    const text = testPocketsSvg(real, size, BEST_SHAPER.detailBit);
+    const mmOf = (v: number) => Math.round(v * 25.4 * 1000) / 1000;
+    expect(text).toContain(`width="${mmOf(test.length)}mm" height="${mmOf(test.width)}mm"`);
+    expect(text).toContain('id="scrap" data-role="guide"');
+    const cutsOf = (svg: string) => [...svg.matchAll(/fill="#ffffff"[^>]*shaper:cutDepth="([^"]+)" id="([^"]+)"/g)].map((m) => m[1] + m[2]);
+    expect(cutsOf(text)).toEqual(cutsOf(pocketsSvg(real, size, BEST_SHAPER.detailBit)));
+    expect(cutsOf(text)).toHaveLength(on.length);
+    expect(shaperFiles(real, size, BEST_SHAPER, names, 'Board')[1].text).toBe(text);
+    // It follows the wood as measured, as the pockets do.
+    expect(testPocketsSvg(inlayAsBuilt(real, 0.264), size, BEST_SHAPER.detailBit)).toContain(`shaper:cutDepth="${Math.round(0.2015 * 25.4 * 1000) / 1000}mm"`);
+    // The step that scans the board says the fit can be tried first, with which file and on how big a piece.
+    const said = mine.find((s) => /scan the board/.test(s.title))!.summary;
+    expect(said).toContain(`To try the fit before the board is cut`);
+    expect(said).toContain(`at least ${inches(test.length)} long and ${inches(test.width)} wide, with "`);
+    expect(said).toMatch(/ - test pockets\.svg" in place of the pockets file/);
+    // No pocket the bit can cut, no file.
+    expect(testPockets(NO_INLAY, size, BEST_SHAPER.detailBit)).toBeUndefined();
+    expect(testPocketsSvg(NO_INLAY, size, BEST_SHAPER.detailBit)).toBe('');
   });
 
   it('follows the setup under Tools', () => {
@@ -589,7 +700,7 @@ describe('the Shaper setup under Tools', () => {
     const rough = stages.find((s) => /^Inlay: rout the .* pieces$/.test(s.title))!;
     const all = (s: Stage, write = metric) => [s.summary, ...(s.actions ?? [])].map((a) => showStep(a, s.job, write)).join(' ');
     expect(all(rough)).toContain('set "Offset" to +0.51 mm and "Depth" to 3.2 mm');
-    expect(all(rough)).toContain('leave "Depth" at 6.6 mm');
+    expect(all(rough)).toContain('"Depth" to 6.6 mm, a hundredth more than the wood is thick');
     expect(all(rough)).not.toMatch(/\d inch\b|″/);
     expect(all(rough, writeWith(DEFAULT_TOOLS, { imperial: true, metric: false, decimal: false }))).toContain('set "Offset" to +0.02 inch');
     // Milling the wood for the pieces is the saw's and the planer's: its sizes are theirs, in inches here, and the Origin's step names no size of the wood.
@@ -848,8 +959,8 @@ describe('an inlay fitted to the bit', () => {
 
   it('writes the fitted outlines into the pockets file and the pieces file alike', () => {
     const names = (id: string) => id;
-    const [pockets, pieces] = shaperFiles(drawn, size, BEST_SHAPER, names, 'b');
-    const [rawPockets, rawPieces] = shaperFiles(asDrawn, size, BEST_SHAPER, names, 'b');
+    const [pockets, , pieces] = shaperFiles(drawn, size, BEST_SHAPER, names, 'b');
+    const [rawPockets, , rawPieces] = shaperFiles(asDrawn, size, BEST_SHAPER, names, 'b');
     expect(pockets.text).not.toBe(rawPockets.text);
     expect(pieces.text).not.toBe(rawPieces.text);
     // The same outline, moved: the pocket's and the piece's are as wide and as tall as each other.
@@ -945,21 +1056,22 @@ describe('what a review of the inlay found', () => {
     const two = withWood(inlayOfSvg(svg('<rect width="1" height="1"/><rect x="2" width="1" height="1"/>')), ['art-1/shape-2'], 'padauk');
     const names = (id: string) => (id === 'padauk' ? 'Walnut 4/4' : 'Walnut 4:4');
     const files = shaperFiles(two, size, BEST_SHAPER, names, 'Board').map((f) => f.name);
-    expect(files).toEqual(['Board - pockets.svg', 'Board - Walnut 4-4 pieces.svg', 'Board - Walnut 4-4 2 pieces.svg', 'Board - inlay pieces.csv']);
+    expect(files).toEqual(['Board - pockets.svg', 'Board - test pockets.svg', 'Board - Walnut 4-4 pieces.svg', 'Board - Walnut 4-4 2 pieces.svg', 'Board - inlay pieces.csv']);
     // The steps name the same files.
     const said = run({ ...withInlay(defaultDesign(), two), name: 'Board' }, names).filter((s) => /rout the .* pieces/.test(s.title)).map((s) => s.actions!.join(' '));
     expect(said[0]).toContain('"Board - Walnut 4-4 pieces.svg"');
     expect(said[1]).toContain('"Board - Walnut 4-4 2 pieces.svg"');
-    expect(shaperFiles(two, size, BEST_SHAPER, () => '../..', 'Board')[1].name).toBe('Board - wood pieces.svg');
+    expect(shaperFiles(two, size, BEST_SHAPER, () => '../..', 'Board')[2].name).toBe('Board - wood pieces.svg');
   });
 
   it('leaves an outline the bit cannot cut out of the files, the list and the sheet of its wood', () => {
     // A square and a sliver a twentieth of an inch wide, in another wood.
     const thin = withWood(inlayOfSvg(svg('<rect width="1" height="1"/><rect x="2" width="0.05" height="1"/>')), ['art-1/shape-2'], 'padauk');
     const files = shaperFiles(thin, size, BEST_SHAPER, (id) => id, 'b');
-    expect(files.map((f) => f.name)).toEqual(['b - pockets.svg', 'b - walnut pieces.svg', 'b - inlay pieces.csv']);
+    expect(files.map((f) => f.name)).toEqual(['b - pockets.svg', 'b - test pockets.svg', 'b - walnut pieces.svg', 'b - inlay pieces.csv']);
     expect(files[0].text).not.toContain('art-1/shape-2');
-    expect(files[2].text.trim().split('\n')).toHaveLength(2);
+    expect(files[1].text).not.toContain('art-1/shape-2');
+    expect(files[3].text.trim().split('\n')).toHaveLength(2);
     expect(inlayProblems(thin, [18, 1.25, 12], BEST_SHAPER)).toMatch(/1 outline is narrower than the 1\/8″ bit and cannot be cut, and is left out of the files and the steps/);
     // No step mills or routs the wood that has nothing to cut.
     expect(run(withInlay(defaultDesign(), thin)).some((s) => /padauk/i.test(s.title))).toBe(false);

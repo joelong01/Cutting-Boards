@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about' | 'pictures' | 'tables' | 'buy' | 'tools' | 'step' | 'finished';
+export type IconName = 'new' | 'open' | 'save' | 'saveas' | 'export' | 'undo' | 'redo' | 'print' | 'picture' | 'panel' | 'instructions' | 'design' | 'addstep' | 'about' | 'pictures' | 'tables' | 'hints' | 'buy' | 'tools' | 'step' | 'finished';
 
 /**
  * The drawing for each toolbar icon on a 24 × 24 grid. Outlines take the button's text colour;
@@ -93,6 +93,12 @@ const DRAWINGS: Record<IconName, ReactNode> = {
       <rect x="3" y="4" width="8" height="6" rx="1" />
       <rect x="3" y="14" width="8" height="6" rx="1" />
       <path className="accent" d="M14 6h7M14 9h5M14 16h7M14 19h5" />
+    </>
+  ),
+  hints: (
+    <>
+      <path d="M9 17h6M10 20h4" />
+      <path className="accent" d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
     </>
   ),
   tables: (

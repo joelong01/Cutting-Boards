@@ -447,6 +447,8 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
   /* The buttons shrink to fit one row, without the group names. */
   .top { flex-wrap: wrap; padding: 4px 2px 2px; }
   .group { padding: 0 1px; }
+  /* A group with more buttons than the screen is wide puts the last of them on a row below, and does not push the page sideways. */
+  .group > div { flex-wrap: wrap; }
   .group > small { display: none; }
   .rb { min-width: 0; padding: 4px 2px; font-size: 10px; }
   .icon { width: 22px; height: 22px; }
@@ -587,6 +589,10 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: #1d
 /* The numbered actions of a step written out one at a time: an inlay's. */
 ol.actions { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; line-height: 1.4; }
 .print-sheet ol.actions { font-size: 9.5pt; gap: 2pt; }
+/* A hint under a step: set apart from the step's own words, which stand without it. */
+p.tip { margin: 5px 0 0; font-style: italic; font-size: 12.5px; line-height: 1.4; opacity: 0.85; }
+p.tip b { font-style: normal; }
+.print-sheet p.tip { font-size: 9.5pt; margin-top: 3pt; }
 
 /* The inlay's card, and the window that places a drawing and sets its woods. */
 .inlay-card .row.drawing { width: 100%; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 0; }

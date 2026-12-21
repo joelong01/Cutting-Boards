@@ -644,8 +644,12 @@ export interface Design {
    * changed; the finished size the cut list gives is the measured board's. A side that was not
    * measured is absent, and is whatever the recipe makes it, so it follows the recipe when that
    * changes. Absent altogether means the board is taken to be as designed.
+   *
+   * `inlay` is the thickness the inlay's wood really came out at. The pieces are then cut through
+   * that thickness, and the pockets are deeper or shallower by the difference, so the pieces
+   * stand as far above the board as the design has them (`inlayAsBuilt`).
    */
-  built?: { length?: number; width?: number };
+  built?: { length?: number; width?: number; inlay?: number };
   /** Juice groove, chamfer, rounded corners and rounded top edge. Absent means the defaults in finish.ts: all on. */
   finish?: Finish;
   /** Everything done to the wood, in order, starting with ripping the strips. */

@@ -879,6 +879,10 @@ board's edges are square to set the Origin's grid from.
   its outline as a guide and each pocket as an inside cut at its depth; one of pieces for each
   wood, laid out on the piece of wood they are cut from as outside cuts; and a list of every
   piece as a CSV. They are in millimetres at true size.
+- With them is a file for a trial cut, "name - test pockets.svg": the same pockets alone, at the same
+  depth, an inch in from the corner of a piece of scrap just big enough for them. Routed into scrap
+  first, it shows whether the pieces fit before the board is cut. The step that scans the board says
+  how big a piece of scrap it needs.
 - At the bench the inlay is a run of steps, each written one numbered action at a time, with
   every setting the Origin needs: mill the wood, rout each wood's pieces, tape and scan the
   board, set the grid from edge B and end A, place the pockets file, clear the large pockets,
@@ -887,6 +891,28 @@ board's edges are square to set the Origin's grid from.
   the cuts on the side away from you, where the Origin's forward camera looks.
 - A wood's piece is held to the scrap under it by painter's tape on both and CA glue between, and
   lifted from its widest part: carpet tape grips so hard that a thin part breaks as it is lifted.
+- With an inlay ticked, **Design meets reality** also has **Inlay wood as built**: the thickness the
+  inlay's wood really came out at. The pieces are then cut through that thickness, and the pockets
+  are deeper or shallower by the difference, so the pieces stand as far above the board as designed.
+  The steps, the Origin's files and the screen pictures all follow, and the measuring step asks for it.
+  A thickness greater than the board's, or than 2″, is refused and the field marked: 6.7 typed for
+  millimetres into a field of inches is not quietly made 2″. Type it as 6.7mm.
+- A bit's diameter is given to the Origin exactly: 3.175 mm for a 1/8″ bit, never 3.2 mm, which would cut
+  every piece a little big and every pocket a little small. A bit is still called by its size.
+- The rough cuts round an inlay's pieces stop 1/64″ short of the bottom of the wood, and only the clean
+  cut goes through: the skin left holds a piece and its thin parts until then.
+- A tight pocket is cut wider 0.001″ at a time (it was 0.003″), starting from the offset a test pocket
+  found. A piece is fitted to start under light pressure from a finger and is pressed home, not tapped.
+- The inlay's card says when the pieces would stand more than 1/16″ above the board, and the pocket depth
+  that would leave 1/32″.
+- When the board was measured at another size, the head of the instructions says so: the size as measured,
+  the size the recipe makes, and that the steps up to **Design meets reality** are for the recipe's board.
+- **Hints** on the toolbar puts hints under each step, in italics, each led by "Hint:" on a line of
+  its own. A hint is not an instruction: it says what to watch for, what goes wrong and what it costs.
+  A step stands without its hints. They follow the board: an edge-grain board's strips are told that
+  width is what cannot be put right, a face of end grain that a planer can break it, a panel that is
+  not trimmed again how to keep snipe off it. The inlay's and the groove's steps say how to fix the
+  wood and the board to the bench for the Origin. Print and Export give them when they are shown.
 - With **Piece tables** on, each step cut with the Origin has a table of its cuts under it: on the
   left a drawing of the Origin's screen set for that cut (depth, cut type, offset, bit diameter and
   AutoPass), on the right the same settings in words. The inlay's cuts and the juice groove's have it.
@@ -1076,8 +1102,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 769 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 83 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 777 tests: inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 86 checks of the real window: a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

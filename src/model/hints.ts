@@ -1,0 +1,127 @@
+import type { Stage } from './types';
+
+/**
+ * Hints: what someone who has made a few boards would say over a beginner's shoulder at each
+ * step. A hint is not an instruction. The step says what to do and stands on its own; a hint
+ * says what experience teaches about it: what to watch for, what it means when you see it, what
+ * goes wrong and what that costs, and where a little care now saves work later. Anything a
+ * person must do belongs in the step, not here. They are shown under a step when Hints is on in
+ * the toolbar.
+ *
+ * They are ordinary practice, not the word of any tool's maker. Each stands alone, and its sizes
+ * are written as the step's are (`showStep`).
+ */
+
+/** Whether the panel is trimmed after `stage`: what a planer does to its ends is then cut off. */
+const trimmedAfter = (stage: Stage, stages: Stage[]) => stages.slice(stages.indexOf(stage) + 1).some((s) => s.title === 'Trim');
+/** Whether the slices `stage` leaves are turned on end after it: their width is then the thickness of an end-grain board. */
+const turnedAfter = (stage: Stage, stages: Stage[]) => stages.slice(stages.indexOf(stage) + 1).some((s) => s.title === 'Turn to end grain');
+/** Whether anything after the first strips is cross cut into slices: the strips' thickness then shows in the pattern too. */
+const crossCut = (stages: Stage[]) => stages.some((s) => s.kind === 'slices');
+
+/** Milling the strips a board starts from. */
+const STRIPS_EDGE = 'The width of a strip is the measurement that cannot be put right later: it is the stripe you see, and once the panel is glued it is fixed. The thickness matters less, as long as the strips match each other: if they all come out a little under, you just end up with a slightly thinner board.';
+const STRIPS_END = 'Both the width and the thickness of a strip show in the finished pattern here, because the panel is cut into slices that are turned or moved. Neither can be put right once the strips are glued, so this is the step where care pays.';
+const STRIPS_LONG = 'A little extra length on the strips costs nothing. Sanding and planing leave marks at the ends of a panel, and strips slide out of line in the clamps: with length to spare, all of that is simply cut off.';
+
+/** Cross cutting a panel into slices that are turned on end. */
+const SLICES_EVEN = 'Measure the slices after the cross cuts: you will be surprised how often there are small differences. Set the fence to the width of the narrowest slice you really have, and run them all through at that. Anything the table saw takes off now saves time making the end-grain board flat. This is a narrow cut between the blade and the fence, so it is one for a push block, and only for slices much longer than they are wide: a short piece there is how kickback happens.';
+
+/** Gluing strips or slices into a panel. */
+const GLUE_CLAMPS = 'Look at where the panel touches the clamps as you tighten them. Tighten too much, or with the clamps all on one side, and you will see a gap open up: the panel is bowing. Loosen the clamps and adjust until everything sits completely flat. If it is glued up bowed, the only way to get it flat is to make the board thinner.';
+const GLUE_TRIANGLE = 'With glue on and the clock running it is easy to turn a strip end for end or put two in the wrong order. A big pencil triangle drawn across them all beforehand shows at a glance that every piece is where it belongs.';
+const GLUE_SCRAPE = 'Squeezed-out glue is easiest to take off when it has turned rubbery, about half an hour on: it peels away in a strip. Wiped wet it can smear into the grain, and left to go hard it is rough on planer knives.';
+
+/** Making a panel flat. */
+const FLAT_PENCIL = 'Pencil scribbled across the face shows what the machine has reached: the low spots keep their pencil. When the last of it has gone the machine has reached the whole face, and every pass after that only costs you thickness.';
+const FLAT_SNIPE = 'A planer cuts a little deeper over the first and last couple of inches of a board (snipe). Here it does not matter: the panel is trimmed after this step, and the snipe is cut off with the ends.';
+const FLAT_RUNNERS = 'A planer cuts a little deeper over the first and last couple of inches of a board (snipe), and this panel is not trimmed again, so snipe would stay in the board. Sacrificial runners take the snipe in the panel\'s place: strips the same thickness as the panel, a few inches longer at both ends, glued along each long edge with wood glue and sawn off afterward. A runner held by anything weaker than glue can come off inside the planer.';
+const FLAT_END_GRAIN = 'End grain is dangerous in a planer: the knives can catch it, shatter the board and throw the pieces back at you, and people have been hurt this way. A drum sander, or a router on a sled, is the safe way. Some people do plane end grain, with sacrificial strips of long grain glued round the board and the lightest passes the planer will give, but getting away with it is not the same as it being safe.';
+
+/** Thin wood for an inlay. */
+const INLAY_THIN = 'Many planers will not go thinner than 1/4″. Thinner wood than that is usually planed stuck to a flat carrier board with double-sided tape, or taken down in a drum sander. Whatever thickness you end up with is fine, as long as you measure it: the pockets are cut to suit what you type into "Inlay wood as built".';
+
+/** Holding thin wood down to be cut into pieces. */
+const PIECES_TAPE = 'Two things go wrong with painter\'s tape and CA glue. An overlap between two strips of tape is a ridge: the wood rocks on it and the cut comes out the wrong depth. And glue that runs past the edge of the tape sticks the wood to the scrap for good.';
+const PIECES_SKIN = 'Thin parts such as a leg or a stem break in the last moments, as the piece comes free and starts to move. That is why the rough cuts stop a hair short of the full depth: the piece is still held by a skin of wood until the clean cut. The clean cut is the one to take slowly.';
+const BIT_SIZE = 'Router bits have tolerances, and that affects the fit: a 1/8″ bit rarely cuts exactly 1/8″, and a sharpened one cuts smaller than it did. Calipers across the flutes of a spiral bit are unreliable, so the cut is the thing to measure: a shape cut from scrap and measured across its outside shows how far the bit is from its nominal size, more surely than a narrow slot does. Whatever is still off, the test pocket and the offset take up, as long as the board is cut with the same bit.';
+const POWER = 'The Origin is meant to keep the scan and the placed drawing through a loss of power, and it can still come back with the drawing sitting somewhere else. Look at the outline on the screen against the wood before cutting again: a shifted drawing is much cheaper to find on the screen than in the wood.';
+
+/** Fixing a board to the bench for the Origin. */
+const BENCH_HOLD = 'A clamp on top of the board always ends up where the Origin needs to go, and moving a clamp moves the board. A board held from its sides or from below, between bench dogs, wedged against stops, or on painter\'s tape and CA glue, never has to be touched again.';
+const BENCH_PUSH = 'Give the board a hard shove with the heel of your hand once it is fixed. If it is going to move, you want it to move now. A board that shifts after the scan, against any tape that is not on the board itself, cannot be put back where it was, and every cut after that lands in the wrong place.';
+const BENCH_LEVEL = 'Near an edge of the board the Origin\'s base runs out of board to sit on and tips, and a tipped Origin cuts too deep on one side. Scrap of the board\'s own thickness set against that edge gives the base something to ride on.';
+const TAPE_CLEAN = 'ShaperTape does not stick well to dusty wood, and a strip that lifts or moves after the scan spoils the scan. Pressing it back down does not put it where it was. A new scan is the sure cure, and it means placing the drawing again.';
+
+/**
+ * The trial cut before an inlay's board is cut. The step that scans the board names the file of
+ * test pockets in its summary (`inlayStages`), and the hint names the same file: none is named
+ * when the bit can cut no pocket, and then there is no such hint.
+ */
+const testFirst = (stage: Stage): string[] => {
+  const file = /"([^"]* - test pockets\.svg)"/.exec(stage.summary)?.[1];
+  return file ? [`Unless you are very comfortable with the Origin, cut a test pocket in scrap before you touch the board. Use "${file}" on the Origin: it is the same pockets alone. With a new inlay the test pocket is also how you zero in on the right pocket offset, which changes with the bit, the wood and the shape. A pocket that comes out wrong in scrap costs an offcut. The same pocket in the board has to be repaired.`] : [];
+};
+
+/** Placing a file. */
+const PLACE_TRIAL = 'The last moment a wrong placing costs nothing is before the first cut. The Origin run right round the drawing with the spindle off and the bit up shows where it will really cut, and whether it can see enough tape all the way.';
+
+/** Emptying a pocket. */
+const POCKET_FLOOR = 'A small ridge left on the floor of a pocket holds the piece up out of it, and you usually find it when the glue is already on. A fingertip run over the floor after each pass finds it while it is still easy to cut away.';
+
+/** Fitting and gluing an inlay's pieces. */
+const FIT_BETWEEN = 'Too tight at one offset and a little loose at the next is common, and the answer is a figure between the two: the Origin takes one. The file of test pockets lets you find that figure in scrap, where a loose pocket costs nothing.';
+const FIT_EDGE = 'A piece that will not start often only needs its bottom edge eased: a stroke or two of fine paper there helps it in and changes nothing at the top, which is the edge that shows.';
+const POCKET_PATCH = 'A pocket that has gone wrong is not the end of the board. The usual repair is an insert: a rectangle with rounded corners is routed over the mistake, a piece of wood milled to fit it is glued in and made flush, and the inlay\'s pocket is cut again in the insert. In a wood chosen for it, the insert can frame the inlay, and a mistake becomes a chance to make something unique.';
+const GLUE_DUST = 'A hairline gap round a piece is not the end of it. Fine sanding dust of the board\'s own wood, worked in with a little glue while the glue is wet, makes it hard to find afterward. A filled gap can come up a shade darker under the oil, so the less glue in the mix the better.';
+const FLUSH_THIN = 'This is where a thin leg or stem gets broken: it stands above the board with nothing beside it to hold it. Worked along its length it survives. Caught across it, it snaps.';
+
+/** Routing an edge. */
+const EDGE_ORDER = 'The bit tears a little wood out of the corner as it leaves the end grain of an end. When the ends are routed before the long sides, the pass along the long side cuts that torn corner clean away.';
+
+/** A juice groove. */
+const GROOVE_SCRAP = 'A groove is the one cut on the board that cannot be planed or sanded away if it goes wrong. A trial in scrap with the same set-up costs a few minutes and an offcut.';
+const GROOVE_BURN = 'Burn marks in a groove come from the bit standing still, even for a moment, and it happens mostly at the corners. They are hard to sand out of the bottom of a groove. A last pass that takes off almost nothing cleans them up better than sandpaper does.';
+
+/** Sanding. */
+const SAND_PENCIL = 'It is easy to miss a patch at one grit and only see its scratches when the oil goes on. Light pencil over the face before each grit shows when that grit has been everywhere.';
+
+/**
+ * The hints for one stage of a board's stages (`run`), in the order they are worth reading, or
+ * none. Which hints a stage has goes by what the stage is: its kind, its job, the finishing step
+ * it belongs to and, for the steps of an inlay, its title. Some depend on the board: whether its
+ * strips are cross cut, whether its slices are turned on end, whether a face being made flat is end grain, and whether a trim follows.
+ */
+export function hintsFor(stage: Stage, stages: Stage[]): string[] {
+  if (stage.finish === 'inlay') {
+    const what = stage.title.replace(/^Inlay: /, '');
+    if (/^mill the wood/.test(what)) return [INLAY_THIN];
+    if (/^rout the .* pieces$/.test(what)) return [BIT_SIZE, PIECES_TAPE, PIECES_SKIN, POWER];
+    if (what === 'tape and scan the board') return [...testFirst(stage), BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN];
+    if (what === 'scan the board on the Workstation') return [...testFirst(stage), BENCH_PUSH];
+    if (what === 'place the pockets file') return [PLACE_TRIAL, POWER];
+    if (/^clear the large pockets/.test(what) || /^rout the (small )?pockets/.test(what)) return [POCKET_FLOOR];
+    if (what === 'fit the pieces') return [FIT_BETWEEN, FIT_EDGE, POCKET_PATCH];
+    if (what === 'glue the pieces in') return [GLUE_DUST];
+    if (what === 'make the pieces flush') return [FLUSH_THIN];
+    return [];
+  }
+  if (stage.finish === 'groove') {
+    // Cut with the Origin the groove is several stages, and only the one that cuts has screens; cut with a router it is one.
+    if (!stages.some((s) => s.finish === 'groove' && s.screens)) return [GROOVE_SCRAP, GROOVE_BURN];
+    if (stage.screens) return [GROOVE_SCRAP, POWER];
+    if (stage.title === 'Juice groove: tape and scan the board') return [BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN];
+    if (stage.title === 'Juice groove: scan the board on the Workstation') return [BENCH_PUSH];
+    return [];
+  }
+  if (stage.finish === 'chamfer' || stage.finish === 'roundover') return [EDGE_ORDER];
+  if (stage.finish === 'sand') return [SAND_PENCIL];
+  if (stage.finish) return [];
+  if (stage.kind === 'strips' && stage.job === 'mill') return [crossCut(stages) ? STRIPS_END : STRIPS_EDGE, STRIPS_LONG];
+  if (stage.title === 'Glue up') return [GLUE_CLAMPS, GLUE_TRIANGLE, GLUE_SCRAPE];
+  if (stage.job === 'crosscut' && stage.kind === 'slices' && turnedAfter(stage, stages)) return [SLICES_EVEN];
+  // Across the grain is a face of end grain; along it, the planer's snipe matters only when no trim follows.
+  if (stage.job === 'flattenAcross') return [FLAT_PENCIL, FLAT_END_GRAIN];
+  if (stage.job === 'flatten') return [FLAT_PENCIL, trimmedAfter(stage, stages) ? FLAT_SNIPE : FLAT_RUNNERS];
+  return [];
+}

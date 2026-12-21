@@ -1,5 +1,6 @@
 import { Defaults } from './defaults';
 import { bbox, boxSize, volume } from './geometry';
+import { hintsFor } from './hints';
 import type { Allowance, Design, OriginScreen, Stage, StockLine } from './types';
 
 /** What to leave on rough stock when the design does not say: enough to joint and plane clean. */
@@ -31,6 +32,10 @@ export function piecesOf(stage: Stage, before?: Stage): StockLine[] {
 /** The pieces each of a cut list's `operations` cuts (`piecesOf`), in the same order: one list for each stage that has something to say. */
 export const operationPieces = (stages: Stage[]): StockLine[][] =>
   stages.flatMap((s, i) => (s.summary || s.error || s.warning ? [piecesOf(s, stages[i - 1])] : []));
+
+/** The hints for each of a cut list's `operations` (`hintsFor`), in the same order: one list, which may be empty, for each stage that has something to say. */
+export const operationHints = (stages: Stage[]): string[][] =>
+  stages.flatMap((s) => (s.summary || s.error || s.warning ? [hintsFor(s, stages)] : []));
 
 export interface CutLine extends StockLine {
   /**

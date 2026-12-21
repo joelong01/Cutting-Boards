@@ -91,7 +91,7 @@ export type OriginUse = ShaperSetup & { groove?: boolean };
  * groove's wide bit goes down 2 mm at a time, which is the owner's practice and not from a guide.
  * The Origin's own bits are up-spiral, and no wider bit is assumed.
  */
-export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.003, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up' };
+export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.001, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up' };
 
 /** A saved Shaper setup made whole: any number missing or out of what the tool can do is the usual one, a wider bit that is no bit is none, and a flute that is not one of those offered is the Origin's own, up-spiral. */
 export function validShaper(raw: unknown): ShaperSetup {
@@ -291,10 +291,23 @@ const MILLED = new RegExp(`(${LENGTH}) × (${LENGTH}) × (${LENGTH})|(${LENGTH})
 /** A number typed into a tool in decimal inches, marked "inch" (see `typed` in shaper.ts): an offset, or a depth too fine for a rule. */
 const TYPED = /([+−]?)(\d+(?:\.\d+)?) inch\b/g;
 
-/** Such numbers written for a tool read in millimetres, to a hundredth; for one read in inches they stay as they are. */
-const typedFor = (text: string, units: Units): string => (units.metric && !units.imperial
-  ? text.replace(TYPED, (_all, sign: string, n: string) => `${sign}${Math.round(Number(n) * 2540) / 100} mm`)
-  : text);
+/**
+ * The diameter of a bit as it is typed into a tool, marked ⌀ (see `across` in shaper.ts). It is
+ * never rounded: a 1/8″ bit is 3.175 mm, and one typed in as 3.2 mm cuts every piece a little big
+ * and every pocket a little small.
+ */
+const DIAMETER = /⌀(\d+(?:\.\d+)?) inch\b/g;
+
+/**
+ * Such numbers written for a tool read in millimetres: a diameter to a thousandth, anything else
+ * to a hundredth. For a tool read in inches they stay as they are, in decimal inches.
+ */
+const typedFor = (text: string, units: Units): string => {
+  const metric = units.metric && !units.imperial;
+  return text
+    .replace(DIAMETER, (_all, n: string) => (metric ? `${Math.round(Number(n) * 25400) / 1000} mm` : `${n} inch`))
+    .replace(TYPED, (_all, sign: string, n: string) => (metric ? `${sign}${Math.round(Number(n) * 2540) / 100} mm` : `${sign}${n} inch`));
+};
 
 /**
  * An instruction rewritten for the tools. A step that is one job is written whole the way that
