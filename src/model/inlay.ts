@@ -52,7 +52,7 @@ export function inlayOf(raw: unknown): Inlay {
     });
   }
   const depth = num(r.depth, INLAY_DEPTH), stock = num(r.stock, INLAY_STOCK);
-  return { on: r.on === true, depth: depth > 0 ? depth : INLAY_DEPTH, stock: stock > 0 ? stock : INLAY_STOCK, art, ...(r.round === false ? { round: false } : {}) };
+  return { on: r.on === true, depth: depth > 0 ? depth : INLAY_DEPTH, stock: stock > 0 ? stock : INLAY_STOCK, art, ...(r.round === false ? { round: false } : {}), ...(r.turned === true ? { turned: true } : {}) };
 }
 
 /** A name for a wood as a file may write it ("Black Walnut", "walnut"), in a form to compare: lower case, letters and digits only. */

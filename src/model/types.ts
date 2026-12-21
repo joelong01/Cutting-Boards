@@ -169,7 +169,8 @@ export interface Stage {
   /**
    * Set on every finishing stage of a board that was measured (`Design.built`): its sizes are
    * the real board's, or worked out from it, and are written as exactly as they are, never
-   * brought onto the design's rounding. 18.9″ measured is 18.9″ in every step.
+   * brought onto the design's rounding. 18.9″ measured is 18.9″ in every step. Set also on the
+   * stages of an inlay, and on those alone, when the inlay's wood was measured (`built.inlay`).
    */
   exact?: true;
   /** Set on the stage of a finishing step: which touch it is. An inlay is several stages, all marked 'inlay'. The first, 'built', is measuring the glued board before anything is cut into it. */
@@ -515,6 +516,14 @@ export interface Inlay {
    * yes; `false` keeps the outlines as drawn, for corners to be squared by hand.
    */
   round?: boolean;
+  /**
+   * Whether the board is turned end for end at the Origin to have its pockets cut: edge A toward
+   * the person and end B on their left, in place of edge B and end A. The design is not changed
+   * and the inlay sits on the finished board where it was drawn; only the bench is. It is for an
+   * inlay drawn in the corner that would otherwise be farthest from the person and from the tape
+   * the Origin's camera looks at. Absent is no.
+   */
+  turned?: boolean;
 }
 
 export interface Allowance {

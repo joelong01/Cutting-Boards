@@ -47,19 +47,18 @@ describe('hints under the steps', () => {
     expect(said(glue, edge)).toContain('the only way to get it flat is to make the board thinner');
     // A hint is not an instruction: a step that needs none, such as a trim, has none.
     expect(hintsFor(edge.find((s) => s.title === 'Trim')!, edge)).toEqual([]);
-    // Long grain on top and no trim to follow: sacrificial strips along the edges take the planer's snipe.
+    // Long grain on top: runners along the edges take the planer's snipe. No trim is promised to: a trim takes less off than snipe reaches.
     const flats = (stages: Stage[]) => stages.filter((s) => s.title === 'Make flat');
     for (const f of flats(edge)) {
-      const trimmed = edge.slice(edge.indexOf(f) + 1).some((s) => s.title === 'Trim');
-      expect(said(f, edge)).toContain(trimmed ? 'the snipe is cut off with the ends' : 'glued along each long edge with wood glue');
+      expect(said(f, edge)).toContain('glued along each long edge with wood glue');
+      expect(said(f, edge)).not.toContain('cut off with the ends');
       expect(said(f, edge)).not.toContain('End grain is dangerous');
       expect(said(f, edge)).toContain('Pencil scribbled across the face shows what the machine has reached');
     }
-    // With no trim after it, as when a board is trimmed first and made flat last, the strips are the hint.
-    expect(said(flats(edge)[0], [flats(edge)[0]])).toContain('A runner held by anything weaker than glue can come off inside the planer');
-    // An end-grain board: its first panel is trimmed after it is made flat, so snipe is cut off; its last is end grain, which a planer can break.
+    expect(said(flats(edge)[0], edge)).toContain('A runner held by anything weaker than glue can come off inside the planer');
+    // An end-grain board: its first panel is long grain and is told of snipe; its last is end grain, which a planer can throw.
     const [first, last] = [flats(end)[0], flats(end).slice(-1)[0]];
-    expect(said(first, end)).toContain('the snipe is cut off with the ends');
+    expect(said(first, end)).toContain('Sacrificial runners take the snipe');
     // It is said as the danger it is, with the safe tools named first.
     expect(said(last, end)).toContain('End grain is dangerous in a planer');
     expect(said(last, end)).toContain('people have been hurt this way');

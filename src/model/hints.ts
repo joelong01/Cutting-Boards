@@ -12,8 +12,6 @@ import type { Stage } from './types';
  * are written as the step's are (`showStep`).
  */
 
-/** Whether the panel is trimmed after `stage`: what a planer does to its ends is then cut off. */
-const trimmedAfter = (stage: Stage, stages: Stage[]) => stages.slice(stages.indexOf(stage) + 1).some((s) => s.title === 'Trim');
 /** Whether the slices `stage` leaves are turned on end after it: their width is then the thickness of an end-grain board. */
 const turnedAfter = (stage: Stage, stages: Stage[]) => stages.slice(stages.indexOf(stage) + 1).some((s) => s.title === 'Turn to end grain');
 /** Whether anything after the first strips is cross cut into slices: the strips' thickness then shows in the pattern too. */
@@ -34,8 +32,7 @@ const GLUE_SCRAPE = 'Squeezed-out glue is easiest to take off when it has turned
 
 /** Making a panel flat. */
 const FLAT_PENCIL = 'Pencil scribbled across the face shows what the machine has reached: the low spots keep their pencil. When the last of it has gone the machine has reached the whole face, and every pass after that only costs you thickness.';
-const FLAT_SNIPE = 'A planer cuts a little deeper over the first and last couple of inches of a board (snipe). Here it does not matter: the panel is trimmed after this step, and the snipe is cut off with the ends.';
-const FLAT_RUNNERS = 'A planer cuts a little deeper over the first and last couple of inches of a board (snipe), and this panel is not trimmed again, so snipe would stay in the board. Sacrificial runners take the snipe in the panel\'s place: strips the same thickness as the panel, a few inches longer at both ends, glued along each long edge with wood glue and sawn off afterward. A runner held by anything weaker than glue can come off inside the planer.';
+const FLAT_RUNNERS = 'A planer cuts a little deeper over the first and last couple of inches of a board (snipe), and a trim rarely takes that much off the ends, so snipe tends to stay in the board. Sacrificial runners take the snipe in the panel\'s place: strips the same thickness as the panel, a few inches longer at both ends, glued along each long edge with wood glue and sawn off afterward. A runner held by anything weaker than glue can come off inside the planer.';
 const FLAT_END_GRAIN = 'End grain is dangerous in a planer: the knives can catch it, shatter the board and throw the pieces back at you, and people have been hurt this way. A drum sander, or a router on a sled, is the safe way. Some people do plane end grain, with sacrificial strips of long grain glued round the board and the lightest passes the planer will give, but getting away with it is not the same as it being safe.';
 
 /** Thin wood for an inlay. */
@@ -90,7 +87,7 @@ const SAND_PENCIL = 'It is easy to miss a patch at one grit and only see its scr
  * The hints for one stage of a board's stages (`run`), in the order they are worth reading, or
  * none. Which hints a stage has goes by what the stage is: its kind, its job, the finishing step
  * it belongs to and, for the steps of an inlay, its title. Some depend on the board: whether its
- * strips are cross cut, whether its slices are turned on end, whether a face being made flat is end grain, and whether a trim follows.
+ * strips are cross cut, whether its slices are turned on end, and whether a face being made flat is end grain.
  */
 export function hintsFor(stage: Stage, stages: Stage[]): string[] {
   if (stage.finish === 'inlay') {
@@ -120,8 +117,8 @@ export function hintsFor(stage: Stage, stages: Stage[]): string[] {
   if (stage.kind === 'strips' && stage.job === 'mill') return [crossCut(stages) ? STRIPS_END : STRIPS_EDGE, STRIPS_LONG];
   if (stage.title === 'Glue up') return [GLUE_CLAMPS, GLUE_TRIANGLE, GLUE_SCRAPE];
   if (stage.job === 'crosscut' && stage.kind === 'slices' && turnedAfter(stage, stages)) return [SLICES_EVEN];
-  // Across the grain is a face of end grain; along it, the planer's snipe matters only when no trim follows.
+  // Across the grain is a face of end grain; along it, the planer's snipe is the thing to know of.
   if (stage.job === 'flattenAcross') return [FLAT_PENCIL, FLAT_END_GRAIN];
-  if (stage.job === 'flatten') return [FLAT_PENCIL, trimmedAfter(stage, stages) ? FLAT_SNIPE : FLAT_RUNNERS];
+  if (stage.job === 'flatten') return [FLAT_PENCIL, FLAT_RUNNERS];
   return [];
 }

@@ -83,6 +83,25 @@ function savedViewFinished(): boolean {
     return false;
   }
 }
+/** Where the options of the instructions (Buy list, Step pictures, Piece tables, Hints) are kept between sessions. */
+const SHEET_KEY = 'cutting-boards.sheet.v1';
+/** The options of the instructions: what is shown in them, on screen and on paper. */
+interface SheetOptions { buy: boolean; pictures: boolean; tables: boolean; hints: boolean }
+/**
+ * The options of the instructions as they were left, in the browser's storage or the desktop
+ * app's: the buy list on and the rest off until they are changed. A page reloaded, or the app
+ * started again, shows the instructions as they were.
+ */
+function savedSheet(): SheetOptions {
+  const fresh: SheetOptions = { buy: true, pictures: false, tables: false, hints: false };
+  try {
+    const kept = JSON.parse(localStorage.getItem(SHEET_KEY) ?? 'null') as Partial<Record<keyof SheetOptions, unknown>> | null;
+    if (!kept || typeof kept !== 'object') return fresh;
+    return { buy: kept.buy !== false, pictures: kept.pictures === true, tables: kept.tables === true, hints: kept.hints === true };
+  } catch {
+    return fresh;
+  }
+}
 /** Below this window width (a phone) the side panel starts hidden unless it was shown last time. */
 const NARROW = 700;
 
@@ -213,13 +232,23 @@ export function App() {
     return () => window.removeEventListener('resize', again);
   }, [preview]);
   void resized;
-  const [withPictures, setWithPictures] = useState(params.get('pictures') !== null);
+  // The options of the instructions start as they were left; a word in the address (`?pictures`, `?nobuy`) still sets one for that visit.
+  const [kept] = useState(savedSheet);
+  const [withPictures, setWithPictures] = useState(params.get('pictures') !== null || kept.pictures);
   // In the instructions, the buy list: on unless turned off.
-  const [withBuy, setWithBuy] = useState(params.get('nobuy') === null);
+  const [withBuy, setWithBuy] = useState(params.get('nobuy') === null && kept.buy);
   // In the instructions, a table under each step of the pieces it cuts.
-  const [withTables, setWithTables] = useState(params.get('tables') !== null);
+  const [withTables, setWithTables] = useState(params.get('tables') !== null || kept.tables);
   /** Whether each step has its hints under it: what goes wrong at that step and which measurement matters. */
-  const [withHints, setWithHints] = useState(params.get('hints') !== null);
+  const [withHints, setWithHints] = useState(params.get('hints') !== null || kept.hints);
+  // Kept whenever one changes, so that a reload or the next start shows the instructions the same way.
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHEET_KEY, JSON.stringify({ buy: withBuy, pictures: withPictures, tables: withTables, hints: withHints }));
+    } catch {
+      // Private browsing may refuse storage: the options still hold for this session.
+    }
+  }, [withBuy, withPictures, withTables, withHints]);
   const [sideWidth, setSideWidth] = useState(savedSideWidth);
   const dragging = useRef(false);
   /** A side panel width kept between its minimum and what leaves the 3D view its minimum. */

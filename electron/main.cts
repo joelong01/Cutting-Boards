@@ -24,6 +24,34 @@ const designsDir = (): string => {
   return app.isPackaged ? path.join(app.getPath('documents'), 'Cutting Boards') : path.join(app.getAppPath(), 'designs');
 };
 
+/** Where the folder last saved to or opened from is kept, between one run of the app and the next. */
+const lastFolderFile = (): string => path.join(app.getPath('userData'), 'last-folder.json');
+
+/**
+ * The folder a Save, Open or Export box starts in: the one a design was last saved to or opened
+ * from, with Save as or Open, if it is still there; the designs folder until then, and whenever
+ * that folder has gone (a drive not plugged in, a folder renamed).
+ */
+async function startDir(): Promise<string> {
+  try {
+    const kept = (JSON.parse(await fs.readFile(lastFolderFile(), 'utf8')) as { dir?: unknown }).dir;
+    if (typeof kept === 'string' && path.isAbsolute(kept) && (await fs.stat(kept)).isDirectory()) return kept;
+  } catch {
+    // Nothing kept yet, or it cannot be read, or the folder is gone: the designs folder.
+  }
+  await fs.mkdir(designsDir(), { recursive: true });
+  return designsDir();
+}
+
+/** Remember the folder of a design just chosen in a Save or Open box, for `startDir`. A folder that cannot be noted is not worth stopping a save for. */
+async function rememberFolder(file: string): Promise<void> {
+  try {
+    await fs.writeFile(lastFolderFile(), JSON.stringify({ dir: path.dirname(file) }), 'utf8');
+  } catch {
+    // The next box starts where this one did.
+  }
+}
+
 /** What a design file's name ends in. */
 const SUFFIX = '.board';
 /** What it ended in before: such files are still listed and opened, and saving the design again replaces one with a `.board` file. */
@@ -81,7 +109,9 @@ const DESIGN_FILTERS = [{ name: 'Cutting board design', extensions: ['board'] }]
 const chosen = new Set<string>();
 
 /**
- * What a test run answers the next Save box with (a file name, put in the designs folder) and the
+ * What a test run answers the next Save box with (a file name, put in the folder the box starts
+ * in; or, to try another folder, a folder's name and a file name, which is put in that folder
+ * under the test run's own settings folder) and the
  * boxes it has been asked for. A test run shows no box, which would wait for a person: Save takes
  * the name the box would have offered, or `next`, and Open takes the newest design in the folder.
  */
@@ -95,17 +125,21 @@ async function writeWhole(full: string, text: string): Promise<void> {
 }
 
 /**
- * Ask where to save a design, with the system's Save box, starting in the designs folder at
- * `defaultName`. Resolves to the path chosen, ending in `.board`, or null when the box is
+ * Ask where to save a design, with the system's Save box, starting in the folder last used
+ * (`startDir`) at `defaultName`. The folder chosen is remembered. Resolves to the path chosen, ending in `.board`, or null when the box is
  * cancelled. The box itself asks before replacing a file.
  */
 async function pickSave(win: BrowserWindow, defaultName: string): Promise<string | null> {
-  await fs.mkdir(designsDir(), { recursive: true });
-  const defaultPath = path.join(designsDir(), `${path.basename(defaultName)}${SUFFIX}`);
+  const from = await startDir();
+  const defaultPath = path.join(from, `${path.basename(defaultName)}${SUFFIX}`);
   let file: string | undefined;
   if (TEST_RUN) {
     boxes.asked.push({ kind: 'save', defaultPath, extensions: DESIGN_FILTERS[0].extensions });
-    file = boxes.next ? path.join(designsDir(), path.basename(boxes.next)) : defaultPath;
+    // "folder/name" is a person browsing to another folder: one of the test run's own, never anywhere else.
+    const named = boxes.next && /[\\/]/.test(boxes.next) ? path.basename(path.dirname(boxes.next)) : '';
+    const other = /^[\w -]+$/.test(named) ? path.join(app.getPath('userData'), named) : null;
+    if (other) await fs.mkdir(other, { recursive: true });
+    file = boxes.next ? path.join(other ?? from, path.basename(boxes.next)) : defaultPath;
     boxes.next = null;
   } else {
     const pick = await dialog.showSaveDialog(win, { title: 'Save as', defaultPath, filters: DESIGN_FILTERS });
@@ -114,25 +148,27 @@ async function pickSave(win: BrowserWindow, defaultName: string): Promise<string
   if (!file) return null;
   if (!suffixOf(path.basename(file))) file += SUFFIX;
   chosen.add(file);
+  await rememberFolder(file);
   return file;
 }
 
-/** Ask which design to open, with the system's Open box, starting in the designs folder. Resolves to its path and text, or null when cancelled. */
+/** Ask which design to open, with the system's Open box, starting in the folder last used (`startDir`). The folder chosen is remembered. Resolves to its path and text, or null when cancelled. */
 async function pickOpen(win: BrowserWindow): Promise<{ path: string; text: string } | null> {
-  await fs.mkdir(designsDir(), { recursive: true });
+  const from = await startDir();
   // Files saved before the ending changed are `name.board.json`, which the box lists as JSON.
   const filters = [{ name: DESIGN_FILTERS[0].name, extensions: ['board', 'json'] }];
   let file: string | undefined;
   if (TEST_RUN) {
-    boxes.asked.push({ kind: 'open', defaultPath: designsDir(), extensions: filters[0].extensions });
+    boxes.asked.push({ kind: 'open', defaultPath: from, extensions: filters[0].extensions });
     const newest = (await listDesigns())[0];
     file = newest && path.join(designsDir(), newest.file);
   } else {
-    const pick = await dialog.showOpenDialog(win, { title: 'Open', defaultPath: designsDir(), filters, properties: ['openFile'] });
+    const pick = await dialog.showOpenDialog(win, { title: 'Open', defaultPath: from, filters, properties: ['openFile'] });
     file = pick.canceled ? undefined : pick.filePaths[0];
   }
   if (!file) return null;
   chosen.add(file);
+  await rememberFolder(file);
   return { path: file, text: await fs.readFile(file, 'utf8') };
 }
 
@@ -200,12 +236,11 @@ function registerIpc() {
     await fs.mkdir(designsDir(), { recursive: true });
     return shell.openPath(designsDir());
   });
-  // Several files saved from one Save box: the name chosen starts each of them, and `suffix` says what each is (" - pockets.svg").
+  // Several files saved from one Save box, which starts in the folder last used: the name chosen starts each of them, and `suffix` says what each is (" - pockets.svg").
   ipcMain.handle('files:saveSet', async (e, defaultName: string, files: { suffix: string; text: string }[]) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win || !Array.isArray(files)) return null;
-    await fs.mkdir(designsDir(), { recursive: true });
-    const defaultPath = path.join(designsDir(), `${path.basename(String(defaultName))}.svg`);
+    const defaultPath = path.join(await startDir(), `${path.basename(String(defaultName))}.svg`);
     let file: string | undefined;
     if (TEST_RUN) {
       // A test run shows no box: it takes the name the box would have offered.
@@ -238,11 +273,12 @@ function registerIpc() {
     }
     return { dir, files: written };
   });
+  // The PDF's Save box starts in the folder last used, as the others do.
   ipcMain.handle('pdf:save', async (e, defaultName: string) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win) return null;
     const pick = await dialog.showSaveDialog(win, {
-      defaultPath: path.join(designsDir(), `${defaultName}.pdf`),
+      defaultPath: path.join(await startDir(), `${defaultName}.pdf`),
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
     if (pick.canceled || !pick.filePath) return null;

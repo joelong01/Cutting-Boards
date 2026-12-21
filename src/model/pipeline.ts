@@ -540,9 +540,11 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
       add(perform(finishing[finishing.length - 1] ?? last, [rounded({ type: 'addFeet', diameter: finish.feet.diameter, height: finish.feet.height, inset: finish.feet.inset }, sizing.grid)], FEET_TITLE, names));
     }
     // Before the first of them, the feet alone included, the board is measured: every one of them is written for a size.
-    if (finishing.length) finishing.unshift(measureStage(glued, last, finish.inlay.on ? { designed: finish.inlay, cut: inlay } : undefined));
-    // A measured thickness is what it is too: the depths cut for it are written without rounding.
-    if (finish.inlay.on && inlay !== finish.inlay) for (const s of finishing) s.exact = true;
+    // The inlay's wood is asked about only when there is an inlay to cut: one that is ticked and has an outline the bit can cut.
+    const hasInlay = finishing.some((s) => s.finish === 'inlay');
+    // A measured thickness is what it is too: the inlay's own steps write the depths cut for it without rounding. The rest of the finishing keeps the design's.
+    if (hasInlay && inlay !== finish.inlay) for (const s of finishing) if (s.finish === 'inlay') s.exact = true;
+    if (finishing.length) finishing.unshift(measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay } : undefined));
   }
   // A measured board's sizes are what they are: its steps write them without rounding.
   if (last !== glued) for (const s of finishing) s.exact = true;

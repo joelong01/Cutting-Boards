@@ -14,7 +14,7 @@ import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
 import { InlayEditor } from './InlayEditor';
 import { inlayAsBuilt, withArt, withoutArt } from '../model/inlay';
 import { drawingFromFile } from './inlayFile';
-import { fileBase, fitNote, grooveFile, shaperFiles } from '../model/shaper';
+import { fileBase, fitNote, grooveFile, shaperFiles, turnAdvice } from '../model/shaper';
 import { download } from '../model/storage';
 import { BEST_SHAPER } from '../model/tools';
 import { UnitsContext, useShow } from './show';
@@ -235,6 +235,12 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                 Round corners to the bit
               </label>
             </div>
+            {panel && (inlay.turned || turnAdvice(inlay, [panel.size[0], panel.size[2]])) && (
+              <small className="hint turn-note">
+                {inlay.turned ? 'Cut with the board turned end for end at the Origin: edge B at the top, away from you. ' : ''}
+                {turnAdvice(inlay, [panel.size[0], panel.size[2]]) && 'The inlay is in the corner farthest from you at the Origin: "At the Origin", in the window that places it, can put the other edge at the top.'}
+              </small>
+            )}
             {fitted && <small className="hint fit-note">{write ? showStep(fitted, 'inlay', write) : text(fitted)}</small>}
             {inlay.art.map((a) => (
               <div key={a.id} className="row drawing">
