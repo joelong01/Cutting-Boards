@@ -4,7 +4,7 @@ import { inlayWoods, offBoard, placedShapes, rounds, type Placed } from './inlay
 import { movedPath } from './svg';
 import { leftOf, reachOf } from './bitfit';
 import { FLUTES, type Flute, type ShaperSetup } from './tools';
-import type { GroovePath, Inlay, Slice, Stage, StockLine } from './types';
+import type { GroovePath, Inlay, OriginScreen, Slice, Stage, StockLine } from './types';
 
 /**
  * An inlay at the bench, cut with a Shaper Origin: the steps, each written out one action at a
@@ -27,10 +27,31 @@ type Names = (speciesId: string) => string;
  */
 const typed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 1000) / 1000)} inch`;
 
+/**
+ * The diameter of a bit as it is typed into the Origin: in decimal inches, marked ⌀ so that
+ * `showStep` writes it exactly, 3.175 mm for a 1/8″ bit and never 3.2 mm. A bit is still called
+ * by its size, "the 1/8″ bit"; this is only the number the tool is given. It is kept to a
+ * millionth of an inch, so that a bit set in millimetres comes back as it was set: 6 mm, not 5.999.
+ */
+const across = (bit: number) => `⌀${Math.round(bit * 1e6) / 1e6} inch`;
+
+/**
+ * How far short of the wood's thickness the rough cuts round a piece stop. The skin of wood left
+ * holds the piece, and its thin parts, until the clean cut goes through.
+ */
+const SKIN = 1 / 64;
+
+/** How far above the board an inlay's pieces may stand before the card says so: more is a lot to take down, with the thin parts standing unsupported. */
+const PROUD_MOST = 1 / 16;
+
 /** How much deeper than the wood is thick a cut that frees a piece goes: Shaper's own example cuts 0.51″ through 0.5″. */
 const THROUGH = 0.01;
-/** The least wood left between two pieces on a sheet, and between a piece and the sheet's edge. */
-const SHEET_EDGE = 0.5;
+/**
+ * The wood left between a piece and the edge of the sheet it is cut from. The bit and the rough
+ * cut's offset take about 3/16″ of it, and what is left has to hold together as a frame until
+ * the last pass frees the piece: half an inch left a frame that thin wood could crack.
+ */
+const SHEET_EDGE = 1;
 
 /**
  * The depths to set, one for each pass, so that no pass takes more than `most` and the last is
@@ -65,9 +86,20 @@ const bitName = (bit: number, flute: Flute) => `${inches(bit)}${flute === 'strai
 /** Whether a bit lifts the wood's fibres at the top edge of a shallow cut: an up-spiral bit, and a compression bit, whose tip is one. */
 const lifts = (flute: Flute) => flute === 'up' || flute === 'compression';
 
-/** How much of an outline's pocket a bit can reach, from 0 to 1. */
+/**
+ * How far back from the line the Origin keeps a bit when it clears a pocket (cut type "Pocket"),
+ * as a part of the bit's diameter: it leaves that much wood at the wall for a cut round the wall
+ * to take. A quarter is the figure in Shaper's own pocketing procedure, for the Origin's software
+ * from the release it calls Napa on; before that it was a sixth. It has not been measured here.
+ * Taking it to be there when it is not costs one more clearing
+ * pass with the small bit. Taking it not to be there when it is leaves wood standing in every
+ * part of a pocket too narrow for the larger bit and its margin, and the piece will not go in.
+ */
+const POCKET_MARGIN = 0.25;
+
+/** How much of an outline's pocket a bit clears as the Origin pockets it, kept back from the wall (`POCKET_MARGIN`), from 0 to 1. */
 const reach = (shape: Placed, bit: number) => {
-  const r = reachOf(shape.d, bit);
+  const r = reachOf(shape.d, bit, POCKET_MARGIN * bit);
   return r.area > 0 ? r.reached / r.area : 0;
 };
 
@@ -101,6 +133,9 @@ export function pocketKind(shape: Placed, setup: ShaperSetup): PocketKind {
   if (narrow <= 2 * setup.detailBit + 0.005) return 'tiny';
   return clearingBit(shape, setup) > setup.detailBit ? 'large' : 'small';
 }
+
+/** Up to the next quarter of an inch: a size that can be cut. A thousandth over, which is only how finely an outline is written, does not count. */
+const up = (v: number) => Math.ceil(v * 4 - 4e-3) / 4;
 
 /** One wood's pieces laid out on the piece of wood they are cut from. */
 export interface Sheet {
@@ -137,8 +172,6 @@ export function sheetFor(wood: string, shapes: Placed[], setup: ShaperSetup): Sh
     row = Math.max(row, s.box.height);
     length = Math.max(length, x - gap);
   }
-  /** Up to the next quarter of an inch: a size that can be cut. A thousandth over, which is only how finely an outline is written, does not count. */
-  const up = (v: number) => Math.ceil(v * 4 - 4e-3) / 4;
   return { wood, length: up(length + 2 * SHEET_EDGE), width: up(y + row + 2 * SHEET_EDGE), pieces };
 }
 
@@ -163,14 +196,72 @@ function cutPath(d: string, shape: Placed, cut: 'inside' | 'outside', depth: num
  * a guide and does not cut, and every pocket as an inside cut (white with a black line) at the
  * pocket's depth. Placed with its bottom left corner on the board's, every pocket is where the
  * design has it. With the size of the bit that cuts them (`bit`) the pockets are fitted to it,
- * as the pieces are (see `placedShapes`), and one that bit cannot cut is left out.
+ * as the pieces are (see `placedShapes`), and one that bit cannot cut is left out. For a board
+ * turned end for end at the Origin (`Inlay.turned`) the whole drawing is turned the same half
+ * turn: end B is on the left and edge A at the bottom, as the board then lies.
  */
 export function pocketsSvg(inlay: Inlay, size: [number, number], bit = 0): string {
   const shapes = placedShapes(inlay, size, bit).filter((s) => !(bit > 0) || cuts(s, bit));
   return [
     svgOpen(size[0], size[1]),
     `<path d="M0 0H${mm(size[0])}V${mm(size[1])}H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="board" data-role="guide" />`,
-    ...shapes.map((s) => cutPath(s.d, s, 'inside', inlay.depth)),
+    ...shapes.map((s) => cutPath(inlay.turned ? movedPath(s.d, [-1, 0, 0, -1, size[0], size[1]]) : s.d, s, 'inside', inlay.depth)),
+    '</svg>', '',
+  ].join('\n');
+}
+
+/**
+ * Whether turning the board end for end at the Origin would bring the inlay nearer the person
+ * ('turn'), or it is turned now and would be nearer left as it is drawn ('back'). It goes by the
+ * middle of the box round every outline: in the quarter of the board farthest from the person
+ * and from the corner the grid is set from, the other way up is the better one. Nothing in between.
+ */
+export function turnAdvice(inlay: Inlay, size: [number, number]): 'turn' | 'back' | undefined {
+  const shapes = placedShapes(inlay, size);
+  if (!shapes.length) return undefined;
+  const cx = (Math.min(...shapes.map((s) => s.box.x)) + Math.max(...shapes.map((s) => s.box.x + s.box.width))) / 2;
+  const cy = (Math.min(...shapes.map((s) => s.box.y)) + Math.max(...shapes.map((s) => s.box.y + s.box.height))) / 2;
+  // As drawn, the person stands at edge B (the bottom of the drawing) with end A on the left.
+  const farAsDrawn = cx > size[0] / 2 && cy < size[1] / 2, farTurned = cx < size[0] / 2 && cy > size[1] / 2;
+  if (!inlay.turned && farAsDrawn) return 'turn';
+  if (inlay.turned && farTurned) return 'back';
+  return undefined;
+}
+
+/** The wood left round the pockets of a trial cut, between them and the edge of the scrap: room for the bit and for a clamp. */
+const TEST_EDGE = 1;
+
+/**
+ * The pockets alone, moved together into the corner of a piece of scrap: the size of that scrap,
+ * to the quarter of an inch above, and each outline on it in inches from its top left corner.
+ * They keep their places beside each other, so a drawing of several outlines is tried whole.
+ * Nothing when the bit can cut none of them.
+ */
+export function testPockets(inlay: Inlay, size: [number, number], bit = 0): { length: number; width: number; shapes: Placed[] } | undefined {
+  const shapes = placedShapes(inlay, size, bit).filter((s) => !(bit > 0) || cuts(s, bit));
+  if (!shapes.length) return undefined;
+  const x0 = Math.min(...shapes.map((s) => s.box.x)), y0 = Math.min(...shapes.map((s) => s.box.y));
+  const x1 = Math.max(...shapes.map((s) => s.box.x + s.box.width)), y1 = Math.max(...shapes.map((s) => s.box.y + s.box.height));
+  const dx = TEST_EDGE - x0, dy = TEST_EDGE - y0;
+  return {
+    length: up(x1 - x0 + 2 * TEST_EDGE), width: up(y1 - y0 + 2 * TEST_EDGE),
+    shapes: shapes.map((s) => ({ ...s, d: movedPath(s.d, [1, 0, 0, 1, dx, dy]), box: { ...s.box, x: s.box.x + dx, y: s.box.y + dy } })),
+  };
+}
+
+/**
+ * The file of a trial cut, for the Origin: the same pockets as the pockets file, at the same
+ * depth and fitted to the same bit, but on a piece of scrap just big enough for them and not on
+ * the whole board. Its outline is a guide in blue, as the board's is. Routed into scrap first,
+ * it shows whether the pieces fit before the board is cut. Empty when there is no pocket to cut.
+ */
+export function testPocketsSvg(inlay: Inlay, size: [number, number], bit = 0): string {
+  const test = testPockets(inlay, size, bit);
+  if (!test) return '';
+  return [
+    svgOpen(test.length, test.width),
+    `<path d="M0 0H${mm(test.length)}V${mm(test.width)}H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="scrap" data-role="guide" />`,
+    ...test.shapes.map((s) => cutPath(s.d, s, 'inside', inlay.depth)),
     '</svg>', '',
   ].join('\n');
 }
@@ -212,6 +303,8 @@ export const fileBase = (name: string) => name.trim().replace(/[^\w.-]+/g, '-').
 
 /** What the pockets file is called, after the board: the instructions name the same files the export writes. */
 export const pocketsName = (board: string) => `${board} - pockets.svg`;
+/** What the file of the trial cut is called, after the board. */
+export const testName = (board: string) => `${board} - test pockets.svg`;
 /** A wood's name as part of a file name: what no file name may hold becomes a dash. A wood can be named anything, a slash and all. */
 const fileWord = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[\s.-]+|[\s.-]+$/g, '') || 'wood';
 /** What a wood's pieces file is called, after the board and the wood (`wood` is its name as `woodWords` gives it). */
@@ -232,13 +325,15 @@ export function woodWords(woods: string[], names: Names): Names {
   return (wood) => words.get(wood) ?? fileWord(names(wood));
 }
 
-/** Every file an inlay needs at the Origin: the pockets, one of pieces for each wood that has a piece the bit can cut, and the list of pieces. `board` starts each name. */
+/** Every file an inlay needs at the Origin: the pockets, the same pockets alone for a trial cut in scrap, one of pieces for each wood that has a piece the bit can cut, and the list of pieces. `board` starts each name. */
 export function shaperFiles(inlay: Inlay, size: [number, number], setup: ShaperSetup, names: Names, board: string): ShaperFile[] {
   const shapes = placedShapes(inlay, size, setup.detailBit);
   if (!shapes.length) return [];
   const called = woodWords(inlayWoods(inlay).map((w) => w.wood), names);
+  const test = testPocketsSvg(inlay, size, setup.detailBit);
   return [
     { name: pocketsName(board), text: pocketsSvg(inlay, size, setup.detailBit), type: 'image/svg+xml' },
+    ...(test ? [{ name: testName(board), text: test, type: 'image/svg+xml' }] : []),
     ...inlayWoods(inlay).map(({ wood }) => sheetFor(wood, shapes, setup)).filter((sheet) => sheet.pieces.length)
       .map((sheet) => ({ name: piecesName(board, called(sheet.wood)), text: piecesSvg(sheet, inlay), type: 'image/svg+xml' })),
     { name: `${board} - inlay pieces.csv`, text: piecesCsv(inlay, size, setup), type: 'text/csv' },
@@ -258,6 +353,7 @@ export function inlayProblems(inlay: Inlay, size: [number, number, number], setu
   if (never.length) out.push(`${count(never.length, 'outline is', 'outlines are')} narrower than the ${inches(setup.detailBit)} bit and cannot be cut, and ${never.length === 1 ? 'is' : 'are'} left out of the files and the steps: make the drawing bigger, or set a smaller bit under Tools.`);
   const apart = shapes.filter((s) => s.apart);
   if (apart.length) out.push(`${count(apart.length, 'outline comes', 'outlines come')} apart into separate pieces where a neck is thinner than the ${inches(setup.detailBit)} bit: make the drawing bigger, or set a smaller bit under Tools.`);
+  if (inlay.stock - inlay.depth > PROUD_MOST + 1e-4) out.push(`The pieces would stand more than ${inches(PROUD_MOST)} above the board, which is a lot to take down, with their thin parts unsupported while it is done: a deeper pocket or thinner wood would leave less.`);
   if (inlay.stock <= inlay.depth) out.push(`The inlay wood, ${inches(inlay.stock)} thick, would sit below the top of a pocket ${inches(inlay.depth)} deep: make the pocket shallower than the wood is thick.`);
   if (inlay.depth > size[1] - 0.25) out.push(`A pocket ${inches(inlay.depth)} deep leaves less than 1/4″ of a board ${inches(size[1])} thick under it.`);
   return out.length ? out.join(' ') : undefined;
@@ -278,8 +374,19 @@ export function fitNote(inlay: Inlay, size: [number, number], setup: ShaperSetup
   return `${count(changed.length, 'outline is', 'outlines are')} changed to suit the ${inches(setup.detailBit)} bit: every corner is rounded to ${inches(setup.detailBit / 2)}, and anything thinner than the bit is left out. The most any outline moves is ${most < 1 / 64 ? 'less than 1/64″' : `about ${inches(Math.round(most * 64) / 64)}`}. The pockets and the pieces are cut from the same changed outlines.`;
 }
 
-/** A size measured with a rule to check a placing: to the nearest 1/32″. */
-const ruled = (v: number) => inches(Math.round(v * 32) / 32);
+/**
+ * A pocket that narrows may be more than one place the bit can be: the Origin keeps the bit back
+ * from the wall, so a neck narrower than that shuts off what lies beyond it (a tail, a leg). Each
+ * such place is plunged into on its own, or wood is left standing in it.
+ */
+const APART = 'Look for parts of a pocket shut off from the rest by a narrow neck, a tail or a leg: the Origin will not carry the bit through the neck. At every depth, lift the bit and plunge again in each such part.';
+
+/**
+ * A size measured with a rule to check a placing, marked ≈ so that `showStep` rounds it for the
+ * rule that will be used: to 1/32″, or to half a millimetre of the size itself. Rounded to 1/32″
+ * here and converted afterward, 44.2 mm would be written 44.45.
+ */
+const ruled = (v: number) => `≈${Math.round(v * 1e4) / 1e4} inch`;
 
 /** The actions that tape and scan a piece of work, whatever it is. `where` says what the tape goes on. */
 const tapeAndScan = (where: string): string[] => [
@@ -302,7 +409,7 @@ const levelAndScan = (what: string, spare: string): string[] => [
 /** The actions that put a bit in and tell the Origin about it. `kind` says what sort of bit when it is not a plain straight one: how its flutes are wound, or words of its own led by a space. */
 const fitBit = (bit: number, speed: number, kind: Flute | string = 'straight'): string[] => [
   `Switch the spindle off and unplug it, fit the ${FLUTES.some((f) => f.flute === kind) ? bitName(bit, kind as Flute) : `${inches(bit)}${kind}`} bit, and put the spindle back and plug it in.`,
-  `Tap "Cut". Tap the bit diameter and set it to ${inches(bit)}.`,
+  `Tap "Cut". Tap the bit diameter and set it to ${across(bit)}, exactly. If you have measured what this bit really cuts, set that.`,
   'With the Origin sitting flat on the work and your hands off the handles, tap "Z Touch" and wait for the green tick. This is done every time a bit is changed.',
   `Turn the speed dial on the spindle to ${speed}.`,
 ];
@@ -312,32 +419,40 @@ const CUT = 'Switch the spindle on, put the Origin over the outline, press the g
 
 /**
  * How the board is fixed down and shown to the Origin, on the bench with tape laid on it or on a
- * Workstation: a title, a sentence and the actions. `near` is the edge toward the person: edge B
- * with the top face up, and edge A with the board turned over on its length, bottom face up, so
- * that end A stays on the left either way.
+ * Workstation: a title, a sentence and the actions. `near` is the edge toward the person and
+ * `left` the end on their left. Top face up that is edge B and end A, or edge A and end B with
+ * the board turned end for end (`Inlay.turned`). Bottom face up, the board is turned over on its
+ * length: edge A is toward the person and end A stays on the left.
  */
-const scanBoard = (setup: ShaperSetup, size: [number, number], near: 'A' | 'B' = 'B'): { title: string; summary: string; actions: string[] } => (setup.workstation ? {
+const scanBoard = (setup: ShaperSetup, size: [number, number], near: 'A' | 'B' = 'B', left: 'A' | 'B' = 'A'): { title: string; summary: string; actions: string[] } => (setup.workstation ? {
   title: 'scan the board on the Workstation',
   summary: 'Fix the board to the Workstation and show it to the Origin. The Workstation has its own tape, so none is laid on the board.',
   actions: [
-    `Fix the board to the Shelf of the Workstation ${near === 'B' ? 'top' : 'bottom'} face up, with edge ${near === 'B' ? 'A' : 'B'} toward the Workstation's tape, edge ${near} toward you and end A on your left: thin double-sided tape under it, or clamps kept clear of where the Origin will run. Where the board, ${inches(size[0])} × ${inches(size[1])}, is bigger than the Shelf, prop up whatever hangs past the Shelf so that the board cannot tip or move.`,
+    `Fix the board to the Shelf of the Workstation ${near === 'B' || left === 'B' ? 'top' : 'bottom'} face up, with edge ${near === 'B' ? 'A' : 'B'} toward the Workstation's tape, edge ${near} toward you and end ${left} on your left: thin double-sided tape under it, or clamps kept clear of where the Origin will run. Where the board, ${inches(size[0])} × ${inches(size[1])}, is bigger than the Shelf, prop up whatever hangs past the Shelf so that the board cannot tip or move.`,
     ...levelAndScan('board', 'across the face of the board, clear of the cuts'),
   ],
 } : {
   title: 'tape and scan the board',
   summary: 'Fix the board down and show it to the Origin.',
   actions: [
-    `Lay the board on the bench ${near === 'B' ? 'top' : 'bottom'} face up, with edge ${near} toward you and end A on your left, and clamp or wedge it so that it cannot move. Keep the clamps clear of where the Origin will run.`,
+    `Lay the board on the bench ${near === 'B' || left === 'B' ? 'top' : 'bottom'} face up, with edge ${near} toward you and end ${left} on your left, and clamp or wedge it so that it cannot move. Keep the clamps clear of where the Origin will run.`,
     ...tapeAndScan(`across the face of the board, over where the cuts go as well, and on scraps of the same thickness set against edge ${near === 'B' ? 'A' : 'B'}, the edge away from you, for the tape to reach past the board`),
   ],
 });
 
-/** The actions that set the Origin's grid from the edge toward the person (`near`, see `scanBoard`) and end A of the board, so that a drawing of the whole face can be placed by numbers. */
-const gridFrom = (near: 'A' | 'B'): string[] => GRID_B.map((a) => (near === 'B' ? a : a.replace(/edge B/g, 'edge @').replace(/edge A/g, 'edge B').replace(/edge @/g, 'edge A')));
-/** Those actions with the top face up: edge B toward the person. */
+/**
+ * The actions that set the Origin's grid from the edge toward the person (`near`) and the end on
+ * their left (`left`, see `scanBoard`), so that a drawing of the whole face can be placed by
+ * numbers: the grid's zero is the corner where that end meets that edge.
+ */
+const gridFrom = (near: 'A' | 'B', left: 'A' | 'B' = 'A'): string[] => GRID_B
+  .map((a) => (near === 'B' ? a : a.replace(/edge B/g, 'edge @').replace(/edge A/g, 'edge B').replace(/edge @/g, 'edge A')))
+  .map((a) => (left === 'A' ? a : a.replace(/end B/g, 'end @').replace(/end A/g, 'end B').replace(/end @/g, 'end A')));
+/** Those actions with the top face up and the board as it is drawn: edge B toward the person and end A on their left. */
 const GRID_B = [
   'Switch the spindle off and unplug it. Fit the engraving bit upside down, its smooth shank pointing down: that is the probe. The spindle stays switched off for all of this step.',
-  'Tap "Design", then "Grid". Check the bit diameter on the screen reads 1/4″.',
+  `Tap "Design", then "Grid". Check the bit diameter on the screen reads ${across(0.25)}.`,
+  'Hold the Origin at each of the three places it is about to touch, the points below, and look at the tape indicator, the domino at the top right of the screen: the Origin must see tape at each as it must where it cuts. Where it does not, add tape and scan again.',
   'Hold the Origin with the probe just off edge B. Press the green button to lower the probe until it is beside the edge, then tap "Set Depth".',
   'Point 1: slide the Origin until the probe touches edge B gently, near end A, and press the green button.',
   'Point 2: touch edge B again, near end B, as far from point 1 as you can, and press the green button.',
@@ -457,6 +572,13 @@ export function grooveStages(before: Stage, cut: Stage, setup: ShaperSetup, file
     ...deep.map((d, i) => `Pass ${i + 1} of ${deep.length}: set "Depth" to ${depthOf(d)}. ${CUT} ${round}`),
     `Final pass: set "Depth" to ${last}, a tenth of a millimetre deeper. ${CUT} ${round}`,
   ];
+  /** What the screen reads for each of those cuts, given the cut type and offset of the line followed. */
+  const screens = (type: OriginScreen['type'], offset: string): OriginScreen[] => {
+    const set = { type, offset, bit: across(path.width) };
+    return setup.autoPass
+      ? [{ ...set, name: 'Every pass but the last', depth: inches(path.depth), auto: inches(setup.groovePass) }, { ...set, name: 'Final pass', depth: last }]
+      : [...deep.map((d, i) => ({ ...set, name: `Pass ${i + 1} of ${deep.length}`, depth: depthOf(d) })), { ...set, name: 'Final pass', depth: last }];
+  };
   const off = `Switch the spindle off. ${setup.workstation ? 'Take the board off the Workstation' : 'Peel off the ShaperTape and unclamp the board'}.`;
   if (file) {
     // The line in the file is the middle of the groove: from end A, and from the edge toward the person.
@@ -479,6 +601,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: ShaperSetup, file
           ...down,
           off,
         ],
+        screens: screens('On-line', '0'),
       },
     ];
   }
@@ -511,6 +634,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: ShaperSetup, file
         ...down,
         off,
       ],
+      screens: screens('Inside', box.offset ? inches(box.offset) : '0'),
     },
   ];
 }
@@ -537,8 +661,9 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: ShaperSetup, names
   const clears = new Map(large.map((s) => [s.key, clearingBit(s, setup)]));
   const clearBits = [...new Set(clears.values())].sort((a, b) => b - a);
   // What the small bit still has to empty: the pockets no larger bit cleared, and those where a
-  // larger bit left wood that the cut round the wall will not take either.
-  const small = cuttable.filter((s) => kinds.get(s.key) === 'small' || (kinds.get(s.key) === 'large' && leftOf(s.d, clears.get(s.key)!, setup.detailBit) > EMPTY));
+  // larger bit, kept back from the wall as the Origin keeps it, left wood that the cut round the
+  // wall will not take either: a leg wider than twice the small bit but too narrow for the large one.
+  const small = cuttable.filter((s) => kinds.get(s.key) === 'small' || (kinds.get(s.key) === 'large' && leftOf(s.d, clears.get(s.key)!, setup.detailBit, POCKET_MARGIN * clears.get(s.key)!) > EMPTY));
   const detail = bitName(setup.detailBit, setup.detailFlute);
   /** What to know about the dust of a down-spiral bit, which stays in the cut: a sentence for a step's summary. */
   const dust = (flute: Flute, where: string) => (flute === 'down' ? ` A down-spiral bit presses its dust down into ${where}: keep the dust extractor on, and vacuum ${where} out between passes.` : '');
@@ -563,9 +688,22 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: ShaperSetup, names
     // Milling is the planer's and the saw's work, not the Origin's: each size is written as its own tool is read.
     [], { stock, beside: beside(sheets), warning: inlayProblems(inlay, prev.size, setup), job: 'mill' }));
 
+  /**
+   * Holding a wood's piece to the scrap under it with painter's tape on both and CA glue between:
+   * it holds against the bit, and peels away afterward without the force that breaks a thin part.
+   * Carpet tape holds so hard that a thin part breaks before the tape lets go.
+   */
+  const stuckDown = (wood: string): string[] => [
+    `Cover the whole bottom face of the ${wood} piece with painter's tape, and a patch of the scrap as big, and rub both tapes down hard.`,
+    `Spread CA glue thinly over the tape on the scrap, press the ${wood} piece onto it tape to tape, and hold it for half a minute. This is all that holds each piece once it is cut free. Do not use carpet tape: it grips so hard that a thin part breaks when the piece is lifted.`,
+  ];
+
   // ---- the pieces, a wood at a time
   const through = inlay.stock + THROUGH;
-  const downs = passes(inlay.stock, setup.pass);
+  // The rough cuts stop a little short of the wood's thickness: only the clean cut goes through.
+  const downs = passes(Math.max(inlay.stock - SKIN, inlay.stock / 2), setup.pass);
+  // The depth that leaves the skin is typed out in decimals: written as a size it would be rounded to the design's step, 15/64″ to 1/4″, and the skin with it.
+  const short = typed(downs[downs.length - 1]).replace('+', '');
   for (const s of sheets) {
     const n = s.pieces.filter((p) => kinds.get(p.shape.key) !== 'never').length;
     out.push(stage(`Inlay: rout the ${names(s.wood)} pieces`,
@@ -573,31 +711,49 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: ShaperSetup, names
       + dust(setup.detailFlute, 'the cut') + (setup.detailFlute === 'up' ? ' An up-spiral bit pulls upward on a piece as it comes free: press the wood hard onto its tape before you start.' : ''),
       [
         ...(setup.workstation ? [
-          `Stick a thin flat piece of scrap to the Shelf Top of the Workstation with thin double-sided tape, and the ${names(s.wood)} piece on top of that scrap the same way, with tape under all of it. The tape is all that holds each piece once it is cut free, and the scrap keeps the bit out of the Shelf Top.`,
+          'Stick a thin flat piece of scrap to the Shelf Top of the Workstation with thin double-sided tape. The scrap keeps the bit out of the Shelf Top.',
+          ...stuckDown(names(s.wood)),
           ...levelAndScan(`${names(s.wood)} piece`, 'on scraps of the same thickness as the piece, set against it'),
         ] : [
-          `Stick the ${names(s.wood)} piece to a flat board of scrap with double-sided tape under all of it, and clamp the scrap to the bench. The tape is all that holds each piece once it is cut free.`,
+          'Clamp a flat board of scrap to the bench.',
+          ...stuckDown(names(s.wood)),
           'Set scraps of the same thickness as the piece against it, on the side away from you and at both ends, for the ShaperTape to lie on.',
           ...tapeAndScan('on those scraps'),
         ]),
         `Tap "Import", then "My Files", and choose "${piecesName(board, called(s.wood))}". Move the Origin until every outline on the screen lies on the wood, then press the green button to place it.`,
         ...fitBit(setup.detailBit, setup.speed, setup.detailFlute),
         'Tap each outline and check its cut type reads "Outside": the file marks them so.',
-        ...downs.map((d, i) => `Rough cut, pass ${i + 1} of ${downs.length}: set "Offset" to ${typed(setup.rough)} and "Depth" to ${i === downs.length - 1 ? `${typed(through).replace('+', '')}, a hundredth more than the wood is thick` : depthOf(d)}. ${CUT} Do every outline.`),
-        `Clean cut: set "Offset" to 0 and leave "Depth" at ${typed(through).replace('+', '')}. ${CUT} Do every outline. Holding the green button down lets the Origin steer itself round a tight curve.`,
-        'Switch the spindle off. Lift each piece off the tape with a thin blade under it, and keep the pieces of this wood together.',
-      ], { beside: beside([s]) }));
+        ...downs.map((d, i) => `Rough cut, pass ${i + 1} of ${downs.length}: set "Offset" to ${typed(setup.rough)} and "Depth" to ${i === downs.length - 1 ? short : depthOf(d)}${i === downs.length - 1 ? ', which stops just short of the bottom of the wood: the skin left holds every piece, and its thin parts, until the clean cut' : ''}. ${CUT} Do every outline.`),
+        `Clean cut: set "Offset" to 0 and "Depth" to ${typed(through).replace('+', '')}, which is ${typed(THROUGH).replace('+', '')} more than the wood is thick. This is the cut that frees the pieces. ${CUT} Do every outline. Holding the green button down lets the Origin steer itself round a tight curve.`,
+        'Switch the spindle off. Slide a thin blade flat under each piece, starting under its widest part and working out to the thin ones: a leg or a stem lifted by its end snaps across the grain.',
+        'Peel the tape off the bottom face of each piece, and keep the pieces of this wood together.',
+      ], {
+        beside: beside([s]),
+        screens: [
+          ...downs.map((d, i) => ({ name: `Rough cut, pass ${i + 1} of ${downs.length}`, type: 'Outside' as const, offset: typed(setup.rough), depth: i === downs.length - 1 ? short : depthOf(d), bit: across(setup.detailBit) })),
+          { name: 'Clean cut', type: 'Outside', offset: '0', depth: typed(through).replace('+', ''), bit: across(setup.detailBit) },
+        ],
+      }));
   }
 
   // ---- the board
-  const scan = scanBoard(setup, size);
-  out.push(stage(`Inlay: ${scan.title}`, `${scan.summary} From here until every piece fits, the board and ${setup.workstation ? 'the Shelf' : 'its tape'} must not move.`, scan.actions));
+  // Turned end for end, the board lies with edge A toward the person and end B on their left.
+  const near = inlay.turned ? 'A' : 'B', left = inlay.turned ? 'B' : 'A';
+  // From the scan to the fit the board stays where it lies at the Origin: each picture is drawn that way round, its edges named.
+  const lies: Partial<Stage> = { lies: inlay.turned ? 'turned' : 'drawn' };
+  const scan = scanBoard(setup, size, near, left);
+  const test = testPockets(inlay, size, setup.detailBit);
+  // The trial cut is offered, not ordered: it is the next steps done on scrap, with the file that has the pockets alone.
+  const trial = test ? ` The fit can be tried in scrap before this: "${testName(board)}" is the same pockets alone, on a piece of scrap at least ${inches(test.length)} long and ${inches(test.width)} wide. Its blue outline is that piece, not the board, and the pockets are 1″ in from its corner.` : '';
+  out.push(stage(`Inlay: ${scan.title}`, `${scan.summary}${inlay.turned ? ' The board is turned end for end for this. The inlay ends up where the design has it all the same.' : ''} From here until every piece fits, the board and ${setup.workstation ? 'the Shelf' : 'its tape'} must not move.${trial}`, scan.actions, lies));
   out.push(stage('Inlay: set the grid from the edges of the board',
-    'Tell the Origin where the board is by touching two of its edges, so that the file can be placed by numbers.', gridFrom('B')));
-  const first = [...cuttable].sort((a, b) => (a.box.x + (size[1] - a.box.y - a.box.height)) - (b.box.x + (size[1] - b.box.y - b.box.height)))[0];
+    'Tell the Origin where the board is by touching two of its edges, so that the file can be placed by numbers.', gridFrom(near, left), lies));
+  /** How far an outline is from the grid's zero, along the board and across it: from end A and edge B, or from end B and edge A with the board turned. */
+  const fromZero = (s: Placed): [number, number] => (inlay.turned ? [size[0] - s.box.x - s.box.width, s.box.y] : [s.box.x, size[1] - s.box.y - s.box.height]);
+  const first = [...cuttable].sort((a, b) => (fromZero(a)[0] + fromZero(a)[1]) - (fromZero(b)[0] + fromZero(b)[1]))[0];
   out.push(stage('Inlay: place the pockets file',
-    `Put "${pocketsName(board)}" on the grid. It is the whole top of the board, so with its corner on the grid's zero every pocket is where the design has it.`,
-    placeFile(pocketsName(board), first ? `, and the pocket nearest the grid's zero should start ${ruled(first.box.x)} from end A and ${ruled(size[1] - first.box.y - first.box.height)} from edge B: measure it on the board` : '')));
+    `Put "${pocketsName(board)}" on the grid. It is the whole top of the board${inlay.turned ? ', drawn turned end for end as the board lies' : ''}, so with its corner on the grid's zero every pocket is where the design has it.`,
+    placeFile(pocketsName(board), first ? `, and the pocket nearest the grid's zero should start ${ruled(fromZero(first)[0])} from end ${left} and ${ruled(fromZero(first)[1])} from edge ${near}: measure it on the board` : ''), lies));
   const deep = passes(inlay.depth, setup.pass);
   for (const bit of clearBits) {
     const mine = large.filter((s) => clears.get(s.key) === bit);
@@ -607,48 +763,65 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: ShaperSetup, names
     // The picture is this bit's pockets alone: the step says to tap the ones it shows.
     shown = drawn(mine, false);
     out.push(stage(clearBits.length > 1 ? `Inlay: clear the large pockets with the ${inches(bit)} bit` : 'Inlay: clear the large pockets',
-      `Empty the middle of ${mine.length === 1 ? 'the large pocket' : `the ${mine.length} large pockets`}${clearBits.length > 1 ? ' this bit suits' : ''} with the ${bitName(bit, flute)} bit, ${inches(inlay.depth)} deep. `
-      + (least < 99 ? `The bit can reach ${mine.length === 1 ? `about ${least}% of it` : `${least}% or more of each`}: where the pocket is narrower than the bit the Origin holds it back, and that wood is left for the ${inches(setup.detailBit)} bit. ` : '')
-      + 'The Origin leaves a little wood at the wall, for the small bit to cut.' + dust(flute, 'the pocket'),
+      `Empty the middle of ${mine.length === 1 ? 'the large pocket' : `the ${mine.length} large pockets`}${clearBits.length > 1 ? ' this bit suits' : ''} with the ${bitName(bit, flute)} bit, ${depthOf(inlay.depth)} deep. `
+      + (least < 99 ? `This clears ${mine.length === 1 ? `about ${least}% of it` : `${least}% or more of each`}: the Origin keeps the bit back from the wall all the way round, and out of any part narrower than the bit. ` : '')
+      + `What is left is for the ${inches(setup.detailBit)} bit, in the next step.` + dust(flute, 'the pocket'),
       [
         ...fitBit(bit, setup.speed, flute),
         `Tap ${mine.length === 1 ? 'the large outline' : `each of the ${mine.length} large outlines`} shown in this step's picture, and set its cut type to "Pocket". Set "Offset" to 0.`,
+        APART,
         ...deep.map((d, i) => `Pass ${i + 1} of ${deep.length}: set "Depth" to ${depthOf(d)}. Switch the spindle on, put the Origin over the pocket, press the green button to plunge, and move the bit back and forth until the whole pocket shows as cut. The Origin will not let the bit cross the line. Press the orange button on the left handle to lift the bit.`),
         'Switch the spindle off.',
-      ]));
+      ], { ...lies, screens: deep.map((d, i) => ({ name: `Pass ${i + 1} of ${deep.length}`, type: 'Pocket', offset: '0', depth: depthOf(d), bit: across(bit) })) }));
   }
   shown = drawn(cuttable, false);
+  // Which outlines the small bit clears, said so that each can be found: the ones a larger bit has been in, and the ones no larger bit suited.
+  const again = small.filter((s) => kinds.get(s.key) === 'large'), fresh = small.filter((s) => kinds.get(s.key) !== 'large');
+  const toClear = [
+    ...(again.length ? [again.length === 1
+      ? `the ${large.length === 1 ? 'large outline' : 'one large outline'} cleared ${clearBits.length > 1 ? 'with a larger bit' : 'in the last step'} that still has wood standing in its narrow parts`
+      : `each of the ${again.length} large outlines cleared ${clearBits.length > 1 ? 'with a larger bit' : 'in the last step'} that still have wood standing in their narrow parts`] : []),
+    ...(fresh.length ? [`${fresh.length === 1 ? 'the outline' : `each of the ${fresh.length} outlines`} ${large.length ? 'no larger bit has been in that is' : 'too wide for the bit to empty by going round the wall, those'} more than ${inches(2 * setup.detailBit)} across`] : []),
+  ].join(', and ');
   // A bit that lifts the fibres goes round the wall shallow first, unless the pocket is no deeper than that.
   const walls = lifts(setup.detailFlute) && deep[0] > SCORE + 1e-9 ? [SCORE, ...deep] : deep;
   out.push(stage(large.length ? 'Inlay: rout the small pockets and every wall' : 'Inlay: rout the pockets',
-    `Cut ${large.length ? (small.length ? 'the rest of the pockets, and the wall of every one,' : 'the wall of every pocket, and with it what a larger bit could not reach,') : cuttable.length === 1 ? 'the pocket' : `the ${cuttable.length} pockets`} with the ${detail} bit, ${inches(inlay.depth)} deep.`
+    `Cut ${large.length ? (small.length ? 'the rest of the pockets, and the wall of every one,' : 'the wall of every pocket, and with it what a larger bit could not reach,') : cuttable.length === 1 ? 'the pocket' : `the ${cuttable.length} pockets`} with the ${detail} bit, ${depthOf(inlay.depth)} deep.`
     + (lifts(setup.detailFlute) ? ` ${setup.detailFlute === 'up' ? 'An up-spiral bit lifts' : 'The tip of a compression bit is up-spiral, and lifts'} the wood's fibres at the top edge of a cut, which is the edge that shows: the first cut round each wall is a shallow one, which lifts them least.` : '')
     + dust(setup.detailFlute, 'the pocket'),
     [
       ...fitBit(setup.detailBit, setup.speed, setup.detailFlute),
       ...(small.length ? [
-        `Tap ${small.length === 1 ? 'the outline' : `each of the ${small.length} outlines`} ${large.length ? `that still has wood standing inside it and is more than ${inches(2 * setup.detailBit)} across` : `too wide for the bit to empty by going round the wall, those more than ${inches(2 * setup.detailBit)} across`}, and set its cut type to "Pocket". Set "Offset" to 0.`,
+        `Tap ${toClear}, and set its cut type to "Pocket". Set "Offset" to 0.`,
+        APART,
         ...deep.map((d, i) => `Clearing, pass ${i + 1} of ${deep.length}: set "Depth" to ${depthOf(d)}. Switch the spindle on and, in each of those pockets, press the green button to plunge and move the bit back and forth until the whole pocket shows as cut. Press the orange button on the left handle to lift the bit.`),
       ] : []),
       `Tap every outline and set its cut type to "Inside". Set "Offset" to 0.`,
       ...walls.map((d, i) => `Wall, pass ${i + 1} of ${walls.length}: set "Depth" to ${depthOf(d)}${i === 0 && walls.length > deep.length ? ', a shallow cut that leaves the top edge clean' : ''}. ${CUT} Do every pocket.`),
       `Switch the spindle off. Leave the board${setup.workstation ? ' and the Shelf' : ', its clamps and its tape'} exactly as they are.`,
-    ]));
+    ], {
+      ...lies,
+      screens: [
+        ...(small.length ? deep.map((d, i): OriginScreen => ({ name: `Clearing, pass ${i + 1} of ${deep.length}`, type: 'Pocket', offset: '0', depth: depthOf(d), bit: across(setup.detailBit) })) : []),
+        ...walls.map((d, i): OriginScreen => ({ name: `Wall, pass ${i + 1} of ${walls.length}`, type: 'Inside', offset: '0', depth: depthOf(d), bit: across(setup.detailBit) })),
+      ],
+    }));
   out.push(stage('Inlay: fit the pieces',
-    'Try every piece in its pocket, dry, and cut wider any pocket that is too tight. A piece should start with a firm push of the thumb, and is not pushed home until there is glue under it.',
+    'Try every piece in its pocket, dry, and cut wider any pocket that is too tight. A piece should start all the way round under light pressure from a finger, binding nowhere, and is not pushed home until there is glue under it. A piece that has to be forced breaks at its thin parts.',
     [
-      'Clean the dust out of the pockets. Try each piece in its own pocket, turned the way its grain runs along the board, pushing it in only far enough to see that it starts.',
-      `For a piece that will not start: tap its outline, leave the cut type at "Inside" and the "Depth" at ${inches(inlay.depth)}, set "Offset" to ${typed(-setup.fitStep)}, and cut round the wall again. Try the piece. If it is still tight, go to ${typed(-2 * setup.fitStep)}, and so on, ${typed(setup.fitStep).replace('+', '')} at a time. The screen shows the cut line moving outward from the outline: if it moves inward instead, use the other sign.`,
+      `Clean the dust out of the pockets. Try each piece in its own pocket, turned the way its grain runs along the board${inlay.turned ? ', which is half a turn from the way it lay when it was cut, as the board is turned' : ''}, pushing it in only far enough to see that it starts.`,
+      `If you cut a test pocket and found the offset that fits, set that "Offset" now, with the cut type at "Inside" and the "Depth" at ${depthOf(inlay.depth)}, and cut round every wall once more. If a piece is still tight after that, go on from that figure by the same small step as below, not from zero.`,
+      `For a piece that will not start: tap its outline, leave the cut type at "Inside" and the "Depth" at ${depthOf(inlay.depth)}, set "Offset" to ${typed(-setup.fitStep)}, and cut round the wall again. Try the piece. If it is still tight, go to ${typed(-2 * setup.fitStep)}, then ${typed(-3 * setup.fitStep)}, and so on by the same small step. The screen shows the cut line moving outward from the outline: if it moves inward instead, use the other sign.`,
       // Outlines fitted to the bit have no corner the bit could not cut: only ones cut as drawn need a file or a chisel.
       ...(rounds(inlay) ? [] : [`Where an outline has a sharp corner, the bit has left the pocket's corner rounded to its own ${inches(setup.detailBit / 2)} radius, or left that much on the piece: ease the corner of the piece with a file, or pare the pocket square with a chisel.`]),
       `When every piece starts in its pocket, ${setup.workstation ? 'take the board off the Workstation' : 'peel off the ShaperTape and unclamp the board'}.`,
-    ]));
+    ], lies));
   shown = drawn(cuttable, true);
   out.push(stage('Inlay: glue the pieces in',
     'Glue every piece into its pocket and leave it to set.',
     [
       'Brush a thin coat of wood glue over the bottom and the wall of a pocket.',
-      'Set its piece in, its grain running along the board, and tap it home with a block of scrap until it sits on the bottom of the pocket.',
+      'Set its piece in, its grain running along the board, and press it home with your fingers, working from its widest part out to the thin ones, until it sits on the bottom of the pocket. Do not hammer it: a thin part that is tight breaks before it goes in.',
       'Do the rest the same way, wiping off the glue that squeezes out as you go.',
       'Lay waxed paper and a flat board over the pieces, clamp it down, and leave it until the glue has set.',
     ]));

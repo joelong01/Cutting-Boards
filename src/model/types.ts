@@ -69,6 +69,26 @@ export interface GroovePath { x0: number; x1: number; z0: number; z1: number; rc
 /** The face of the board a juice groove is cut in. Absent is the top; the bottom makes a board with a plain face to turn up, or keeps the groove clear of an inlay. */
 export type GrooveSide = 'top' | 'bottom';
 
+/**
+ * What a Shaper Origin's screen should read for one cut: the settings down its left side. The
+ * lengths are text written as a step's words are, so they are shown through the same rewriting
+ * into the tool's own units (`showStep`).
+ */
+export interface OriginScreen {
+  /** Which cut this is, as the step calls it: "Rough cut, pass 1 of 2". */
+  name: string;
+  /** The cut type, as the Origin names it. */
+  type: 'Outside' | 'Inside' | 'On-line' | 'Pocket';
+  /** The offset, signed as it is typed, or "0". */
+  offset: string;
+  /** The depth of this cut. */
+  depth: string;
+  /** The bit's diameter. */
+  bit: string;
+  /** Set when AutoPass is on for this cut: the depth of each of its passes. */
+  auto?: string;
+}
+
 export interface Stage {
   /**
    * A panel is one glued-up slab (a single slice). Slices are loose pieces in order along X, as a
@@ -106,6 +126,12 @@ export interface Stage {
    */
   beside?: Slice[];
   /**
+   * How the board lies in front of the person for this step, when the step depends on it: as it
+   * is drawn everywhere else, with end A on the left and edge B toward them, or turned end for
+   * end. The picture of such a step is drawn that way round, with its edges and ends named.
+   */
+  lies?: 'drawn' | 'turned';
+  /**
    * Carried from milling a border to gluing it on: the pieces for the two ends and the two
    * sides, placed where they go round the panel as it now lies, and the sentence for each
    * glue-up. Gluing the ends on uses up `ends`; gluing the sides on uses up the rest.
@@ -142,9 +168,15 @@ export interface Stage {
    */
   step?: number;
   /**
+   * Set on a step cut with a Shaper Origin: what its screen should read for each cut the step
+   * makes, in the order they are made, for a picture of the screen beside the step.
+   */
+  screens?: OriginScreen[];
+  /**
    * Set on every finishing stage of a board that was measured (`Design.built`): its sizes are
    * the real board's, or worked out from it, and are written as exactly as they are, never
-   * brought onto the design's rounding. 18.9″ measured is 18.9″ in every step.
+   * brought onto the design's rounding. 18.9″ measured is 18.9″ in every step. Set also on the
+   * stages of an inlay, and on those alone, when the inlay's wood was measured (`built.inlay`).
    */
   exact?: true;
   /** Set on the stage of a finishing step: which touch it is. An inlay is several stages, all marked 'inlay'. The first, 'built', is measuring the glued board before anything is cut into it. */
@@ -490,6 +522,14 @@ export interface Inlay {
    * yes; `false` keeps the outlines as drawn, for corners to be squared by hand.
    */
   round?: boolean;
+  /**
+   * Whether the board is turned end for end at the Origin to have its pockets cut: edge A toward
+   * the person and end B on their left, in place of edge B and end A. The design is not changed
+   * and the inlay sits on the finished board where it was drawn; only the bench is. It is for an
+   * inlay drawn in the corner that would otherwise be farthest from the person and from the tape
+   * the Origin's camera looks at. Absent is no.
+   */
+  turned?: boolean;
 }
 
 export interface Allowance {
@@ -619,8 +659,12 @@ export interface Design {
    * changed; the finished size the cut list gives is the measured board's. A side that was not
    * measured is absent, and is whatever the recipe makes it, so it follows the recipe when that
    * changes. Absent altogether means the board is taken to be as designed.
+   *
+   * `inlay` is the thickness the inlay's wood really came out at. The pieces are then cut through
+   * that thickness, and the pockets are deeper or shallower by the difference, so the pieces
+   * stand as far above the board as the design has them (`inlayAsBuilt`).
    */
-  built?: { length?: number; width?: number };
+  built?: { length?: number; width?: number; inlay?: number };
   /** Juice groove, chamfer, rounded corners and rounded top edge. Absent means the defaults in finish.ts: all on. */
   finish?: Finish;
   /** Everything done to the wood, in order, starting with ripping the strips. */

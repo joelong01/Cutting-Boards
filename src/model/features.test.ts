@@ -827,8 +827,8 @@ describe('basket weave board', () => {
       'Start another panel', 'Make flat', 'Trim', 'Cross cut', 'Turn to end grain',
       'Interleave the slices', 'Offset', 'Glue up', 'Make flat', 'Trim',
     ]);
-    // No instruction is a wall of text: the longest is the second panel's milling list.
-    expect(Math.max(...stages.map((st) => st.summary.length))).toBeLessThan(520);
+    // No instruction is a wall of text: the longest is the second panel's milling list, with the order its strips are glued in.
+    expect(Math.max(...stages.map((st) => st.summary.length))).toBeLessThan(600);
     // The five square-row slices wait, untouched, through every step of the second panel.
     expect(stages.map((st) => st.aside?.length ?? 0)).toEqual([0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0]);
     expect(stages[9].aside!.map((sl) => sl.pieces.length)).toEqual(stages[4].slices.map((sl) => sl.pieces.length));

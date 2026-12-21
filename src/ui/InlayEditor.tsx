@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { createPortal } from 'react-dom';
 import { boardFrame, grooveFrame, inlayWoods, offBoard, outlinesBox, placedShapes, snappedMove, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood, type Placed } from '../model/inlay';
 import { speciesById } from '../model/species';
+import { turnAdvice } from '../model/shaper';
 import { fieldLength, fieldMark } from '../model/units';
 import type { GroovePath, Inlay, Species, Stage } from '../model/types';
 import { drawingFromFile } from './inlayFile';
@@ -283,8 +284,8 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
             {top.map((f, i) => <polygon key={i} points={f.points} fill={speciesById(species, f.wood).color} stroke="rgba(40,30,20,0.25)" strokeWidth={hair / 2} />)}
             {groove && <rect className={`plan-groove${groove.bottom ? ' under' : ''}`} x={groove.x0} y={groove.z0} width={groove.x1 - groove.x0} height={groove.z1 - groove.z0} rx={groove.rc} strokeWidth={groove.width} strokeDasharray={groove.bottom ? `${hair * 6} ${hair * 5}` : undefined}><title>{groove.bottom ? 'The juice groove, in the bottom face' : 'The juice groove'}</title></rect>}
             <g className="plan-names" fontSize={margin * 0.42} textAnchor="middle">
-              <text x={size[0] / 2} y={-margin * 0.3}>Edge A</text>
-              <text x={size[0] / 2} y={size[1] + margin * 0.7}>Edge B</text>
+              <text x={size[0] / 2} y={-margin * 0.3}>Edge A{inlay.turned ? ' · you stand here at the Origin' : ''}</text>
+              <text x={size[0] / 2} y={size[1] + margin * 0.7}>Edge B{inlay.turned ? '' : ' · you stand here at the Origin'}</text>
               <text x={-margin * 0.45} y={size[1] / 2} transform={`rotate(-90 ${-margin * 0.45} ${size[1] / 2})`}>End A</text>
               <text x={size[0] + margin * 0.55} y={size[1] / 2} transform={`rotate(90 ${size[0] + margin * 0.55} ${size[1] / 2})`}>End B</text>
             </g>
@@ -388,6 +389,26 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
                   </div>
                 </section>
               </>
+            )}
+
+            {shapes.length > 0 && (
+              <section className="side-card at-origin">
+                <h3>At the Origin</h3>
+                <label className="field" title="How the board lies on the bench when its pockets are cut: which edge is away from you, at the top as you look at it. The design does not change and the inlay ends up where it is drawn here. The steps, the corner the grid is set from, the distances checked before placing and the pockets file all follow.">
+                  <span>Edge at the top, away from you</span>
+                  <select
+                    aria-label="Edge at the top at the Origin" value={inlay.turned ? 'B' : 'A'}
+                    onChange={(e) => { const { turned: _, ...rest } = inlay; onChange(e.target.value === 'B' ? { ...rest, turned: true } : rest); }}
+                  >
+                    <option value="A">Edge A: end A on your left</option>
+                    <option value="B">Edge B: end B on your left</option>
+                  </select>
+                </label>
+                <small className="hint turn-note">
+                  {inlay.turned ? 'The board is turned end for end to be cut. You stand at edge A, and the grid is set from the corner where end B meets edge A.' : 'You stand at edge B, and the grid is set from the corner where end A meets edge B.'}
+                  {turnAdvice(inlay, size) && ' The inlay is in the corner farthest from you: with the other edge at the top it would be in the nearest one.'}
+                </small>
+              </section>
             )}
 
             {shapes.length > 0 && (

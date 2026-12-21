@@ -12,9 +12,9 @@ import { fieldLength, fieldMark, type Units } from '../model/units';
 import type { AccentStrip, Design, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Inlay, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
 import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
 import { InlayEditor } from './InlayEditor';
-import { withArt, withoutArt } from '../model/inlay';
+import { inlayAsBuilt, withArt, withoutArt } from '../model/inlay';
 import { drawingFromFile } from './inlayFile';
-import { fileBase, fitNote, grooveFile, shaperFiles } from '../model/shaper';
+import { fileBase, fitNote, grooveFile, shaperFiles, turnAdvice } from '../model/shaper';
 import { download } from '../model/storage';
 import { BEST_SHAPER } from '../model/tools';
 import { UnitsContext, useShow } from './show';
@@ -156,6 +156,8 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     const next = {
       ...(typed.length !== undefined && Math.abs(typed.length - glued.size[0]) > 1e-4 ? { length: Math.min(typed.length, 120) } : {}),
       ...(typed.width !== undefined && Math.abs(typed.width - glued.size[2]) > 1e-4 ? { width: Math.min(typed.width, 120) } : {}),
+      // The inlay's wood: kept when it is not the thickness the design gives, up to the 2 inches a saved design keeps.
+      ...(typed.inlay !== undefined && Math.abs(typed.inlay - inlay.stock) > 1e-4 ? { inlay: Math.min(typed.inlay, 2) } : {}),
     };
     const { built: _was, ...rest } = design;
     onChange(Object.keys(next).length ? { ...rest, built: next } : rest);
@@ -179,7 +181,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     }
   };
   // The files the Origin is given: made when asked for, from the inlay as it is.
-  const originFiles = panel && inlay.on ? shaperFiles(inlay, [panel.size[0], panel.size[2]], tools?.shaper ?? BEST_SHAPER, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
+  const originFiles = panel && inlay.on ? shaperFiles(inlayAsBuilt(inlay, design.built?.inlay), [panel.size[0], panel.size[2]], tools?.shaper ?? BEST_SHAPER, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
   // What fitting the outlines to the Origin's small bit changes, said on the card.
   const fitted = panel && inlay.on ? fitNote(inlay, [panel.size[0], panel.size[2]], tools?.shaper ?? BEST_SHAPER) : undefined;
   /** Hand one of those files to the browser or the desktop shell to save. */
@@ -233,6 +235,12 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                 Round corners to the bit
               </label>
             </div>
+            {panel && (inlay.turned || turnAdvice(inlay, [panel.size[0], panel.size[2]])) && (
+              <small className="hint turn-note">
+                {inlay.turned ? 'Cut with the board turned end for end at the Origin: edge B at the top, away from you. ' : ''}
+                {turnAdvice(inlay, [panel.size[0], panel.size[2]]) && 'The inlay is in the corner farthest from you at the Origin: "At the Origin", in the window that places it, can put the other edge at the top.'}
+              </small>
+            )}
             {fitted && <small className="hint fit-note">{write ? showStep(fitted, 'inlay', write) : text(fitted)}</small>}
             {inlay.art.map((a) => (
               <div key={a.id} className="row drawing">
@@ -679,17 +687,22 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
       })}
       <h3 className="finishing">Finishing</h3>
       {glued && finishAt('built') >= 0 && (() => {
-        const at = finishAt('built'), differs = builtDiffers(glued.size, design.built);
+        const at = finishAt('built');
+        // The inlay as it is cut for the wood as measured, when the board has an inlay and its wood is not as designed.
+        const cut = inlay.on ? inlayAsBuilt(inlay, design.built?.inlay) : inlay;
+        const differs = builtDiffers(glued.size, design.built) || cut !== inlay;
         return (
           <div className={`step touch built${selected === at ? ' selected' : ''}`} onClick={() => onSelect(at)}>
             <header><em>{numberOf(at)}</em><strong>{BUILT_TITLE}</strong></header>
             <div className="row" onClick={(e) => e.stopPropagation()}>
               <Len label="Length as built" value={design.built?.length ?? glued.size[0]} min={1} title="The length of the glued board as you measured it, from end A to end B." onChange={(length) => setBuilt({ length })} />
               <Len label="Width as built" value={design.built?.width ?? glued.size[2]} min={1} title="The width of the glued board as you measured it, from edge A to edge B." onChange={(width) => setBuilt({ width })} />
-              <button className="as-designed" disabled={!differs} onClick={() => setBuilt({ length: glued.size[0], width: glued.size[2] })} title="Take the board to be the size the recipe makes">As designed</button>
+              {inlay.on && <Len label="Inlay wood as built" value={cut.stock} min={1 / 16} max={Math.min(2, glued.size[1])} title={`The thickness of the wood milled for the inlay's pieces, as you measured it, in ${fieldMark(board) === 'mm' ? 'millimetres' : 'inches: for millimetres type mm after the number, as 6.7mm'}. It cannot be thicker than the board. The pieces are cut through it, and the pockets are made deeper or shallower by the difference from the design.`} onChange={(stock) => setBuilt({ inlay: stock })} />}
+              <button className="as-designed" disabled={!differs} onClick={() => setBuilt({ length: glued.size[0], width: glued.size[2], inlay: inlay.stock })} title="Take the board, and the inlay's wood, to be the size the design makes them">As designed</button>
             </div>
             <small className="hint built-note">
-              {differs
+              {cut !== inlay && `The inlay's wood is ${fieldLength(cut.stock, board)}${fieldMark(board)} thick as measured, not ${fieldLength(inlay.stock, board)}${fieldMark(board)}: its pieces are cut through that, and the pockets ${fieldLength(cut.depth, board)}${fieldMark(board)} deep. `}
+              {builtDiffers(glued.size, design.built)
                 ? `The finishing steps, the juice groove and the inlay are worked out for the board as measured. The recipe makes it ${fieldLength(glued.size[0], board)}${fieldMark(board)} × ${fieldLength(glued.size[2], board)}${fieldMark(board)}, and is not changed. Print the steps from here and export the Origin's files again.`
                 : 'Measure the board once it is glued and flat. If it is not this size, type what you measured: the finishing steps, the juice groove and the inlay are then worked out for the real board. The recipe is not changed.'}
             </small>

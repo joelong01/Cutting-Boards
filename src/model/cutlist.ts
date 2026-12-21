@@ -1,6 +1,7 @@
 import { Defaults } from './defaults';
 import { bbox, boxSize, volume } from './geometry';
-import type { Allowance, Design, Stage, StockLine } from './types';
+import { hintsFor } from './hints';
+import type { Allowance, Design, OriginScreen, Stage, StockLine } from './types';
 
 /** What to leave on rough stock when the design does not say: enough to joint and plane clean. */
 export const DEFAULT_ALLOWANCE: Allowance = { thickness: 0.125, width: 0.125, length: 1 };
@@ -32,6 +33,10 @@ export function piecesOf(stage: Stage, before?: Stage): StockLine[] {
 export const operationPieces = (stages: Stage[]): StockLine[][] =>
   stages.flatMap((s, i) => (s.summary || s.error || s.warning ? [piecesOf(s, stages[i - 1])] : []));
 
+/** The hints for each of a cut list's `operations` (`hintsFor`), in the same order: one list, which may be empty, for each stage that has something to say. */
+export const operationHints = (stages: Stage[]): string[][] =>
+  stages.flatMap((s) => (s.summary || s.error || s.warning ? [hintsFor(s, stages)] : []));
+
 export interface CutLine extends StockLine {
   /**
    * Size to cut from rough lumber: the glue-up size plus the milling allowance. A dimension under
@@ -52,7 +57,7 @@ export interface CutList {
   /** Finished volume over rough stock volume. */
   yield: number;
   /** One for each stage that has something to say. `actions` is what the stage does one action at a time, where it says (`Stage.actions`). `warning` is the stage's warning or error, if it has one; `job` is the stage's (`Stage.job`), which says whose units its sizes are written in. */
-  operations: { title: string; text: string; warning?: string; job?: Stage['job']; actions?: string[]; exact?: true }[];
+  operations: { title: string; text: string; warning?: string; job?: Stage['job']; actions?: string[]; exact?: true; screens?: OriginScreen[] }[];
   allowance: Allowance;
 }
 
@@ -101,7 +106,7 @@ export function buildCutList(stages: Stage[], design?: Pick<Design, 'allowance'>
     finished: last.size,
     yield: stockVolume > 0 ? finishedVolume / stockVolume : 0,
     operations: stages.filter((s) => s.summary || s.error || s.warning)
-      .map((s) => ({ title: s.title, text: s.summary, warning: s.error ?? s.warning, ...(s.job ? { job: s.job } : {}), ...(s.exact ? { exact: s.exact } : {}), ...(s.actions?.length ? { actions: s.actions } : {}) })),
+      .map((s) => ({ title: s.title, text: s.summary, warning: s.error ?? s.warning, ...(s.job ? { job: s.job } : {}), ...(s.exact ? { exact: s.exact } : {}), ...(s.actions?.length ? { actions: s.actions } : {}), ...(s.screens?.length ? { screens: s.screens } : {}) })),
     allowance,
   };
 }

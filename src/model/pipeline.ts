@@ -5,8 +5,9 @@ import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
 import { newId } from './ids';
 import { fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages } from './shaper';
+import { inlayAsBuilt } from './inlay';
 import { BEST_SHAPER, type OriginUse } from './tools';
-import type { AccentStrip, Design, Finish, FinishPart, PatternStrip, Stage, Step, StripSpec } from './types';
+import type { AccentStrip, Design, Finish, FinishPart, Inlay, PatternStrip, Stage, Step, StripSpec } from './types';
 
 export { describeSelector, expandStrips, matches } from './actions';
 
@@ -495,6 +496,8 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
   const last = glued.kind === 'panel' && !glued.error ? asBuilt(glued, design.built) : glued;
   if (last.kind === 'panel' && !last.error) {
     const finish = finishOf(design);
+    // The inlay as it is cut: for the wood as it was measured, when that has been typed in.
+    const inlay = inlayAsBuilt(finish.inlay, design.built?.inlay);
     // The template is for the groove: without a groove there is nothing to make one for.
     // In the design's order, the template just before its groove.
     const inOrder = finish.order.flatMap((p) => (p === 'groove' ? ['template' as const, p] : [p]));
@@ -511,7 +514,7 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
       const before = finishing[finishing.length - 1] ?? last;
       if (p === 'inlay') {
         // An inlay is many stages, written for the Shaper Origin as the shop has it set up.
-        const made = inlayStages(before, finish.inlay, shaper, names, fileBase(design.name));
+        const made = inlayStages(before, inlay, shaper, names, fileBase(design.name));
         finishing.push(...made.map((s) => (grooved ? { ...s, groovePath: grooved } : s)));
         inlaid = made[made.length - 1]?.inlay ?? inlaid;
         continue;
@@ -537,7 +540,11 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
       add(perform(finishing[finishing.length - 1] ?? last, [rounded({ type: 'addFeet', diameter: finish.feet.diameter, height: finish.feet.height, inset: finish.feet.inset }, sizing.grid)], FEET_TITLE, names));
     }
     // Before the first of them, the feet alone included, the board is measured: every one of them is written for a size.
-    if (finishing.length) finishing.unshift(measureStage(glued, last));
+    // The inlay's wood is asked about only when there is an inlay to cut: one that is ticked and has an outline the bit can cut.
+    const hasInlay = finishing.some((s) => s.finish === 'inlay');
+    // A measured thickness is what it is too: the inlay's own steps write the depths cut for it without rounding. The rest of the finishing keeps the design's.
+    if (hasInlay && inlay !== finish.inlay) for (const s of finishing) if (s.finish === 'inlay') s.exact = true;
+    if (finishing.length) finishing.unshift(measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay } : undefined));
   }
   // A measured board's sizes are what they are: its steps write them without rounding.
   if (last !== glued) for (const s of finishing) s.exact = true;
@@ -572,9 +579,11 @@ function asBuilt(glued: Stage, built: Design['built']): Stage {
 /**
  * The stage that measures the glued board, first of the finishing steps: the board as it will be
  * finished (`board`), with what to measure and what to do when it is not the size the recipe
- * gives (`glued`). Its sizes are a rule's, so they are written the preferred way.
+ * gives (`glued`). Its sizes are a rule's, so they are written the preferred way. A board with
+ * an inlay (`inlay`: as designed, and as it is cut) has its wood measured too, since the depth
+ * of every cut in it and in the pockets follows from that thickness.
  */
-function measureStage(glued: Stage, board: Stage): Stage {
+function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay }): Stage {
   const [L, , W] = board.size;
   const changed = board !== glued;
   return {
@@ -588,6 +597,12 @@ function measureStage(glued: Stage, board: Stage): Stage {
       `If it is ${inches(L)} long and ${inches(W)} wide, to within 1/32″, go on to the next step.`,
       `If it is not, open the design in the app and type the length and the width you measured into "${BUILT_TITLE}", under Finishing. Save the design, which updates its .board file.`,
       'Then print the instructions again from this step on, and export again any file for the Shaper Origin: they are made afresh for the measured board.',
+      ...(inlay ? [
+        `Measure the thickness of the wood milled for the inlay's pieces. ${inlay.cut === inlay.designed
+          ? `If it is not ${inches(inlay.designed.stock)}, type what you measured into "Inlay wood as built" on the same card, save, and print and export again`
+          : `The steps are written for wood ${inches(inlay.cut.stock)} thick, as it was measured, not the ${inches(inlay.designed.stock)} of the design: check that it still measures that`}. `
+        + `The pieces are cut through that thickness, and the pockets ${inches(inlay.cut.depth)} deep, so the pieces stand ${inches(inlay.cut.stock - inlay.cut.depth)} above the board until they are made flush.`,
+      ] : []),
     ],
   };
 }

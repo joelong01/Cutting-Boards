@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { boardFrom, lumberFor, lumberSizes, squareFrom } from './model/buylist';
-import { DEFAULT_ALLOWANCE, buildCutList, operationPieces, piecesOf } from './model/cutlist';
+import { DEFAULT_ALLOWANCE, buildCutList, operationHints, operationPieces, piecesOf } from './model/cutlist';
 import { breakdownOf, withPrep } from './model/stock';
 import { fitToTarget, squareOf, withAutoFit, withCounts, withSquare } from './model/fit';
 import { convertGrain, grainOf, withGrain, type Grain } from './model/grain';
 import { withAutoName } from './model/naming';
 import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, sizingOf, withAlong, withLayup, woodSetsThickness } from './model/design';
-import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, canBatch, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, pieceCount, run, stepFits, stepNeeds, wholeSteps } from './model/pipeline';
+import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, builtDiffers, canBatch, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, pieceCount, run, stepFits, stepNeeds, wholeSteps } from './model/pipeline';
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
 import { finishOf } from './model/finish';
 import { fileBase, shaperFiles } from './model/shaper';
+import { hintsFor } from './model/hints';
+import { inlayAsBuilt } from './model/inlay';
 import {
   desktop, download, exportDesign, exportFiles, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadTools, saveCurrent, saveTools, validateDesign, type LibraryEntry,
 } from './model/storage';
@@ -21,6 +23,7 @@ import { ToolsDialog } from './ui/ToolsDialog';
 import { BoardWizard } from './ui/BoardWizard';
 import { CutListPanel } from './ui/CutListPanel';
 import { PieceTable } from './ui/PieceTable';
+import { OriginScreens } from './ui/OriginScreens';
 import { pageTop, paginate, sheetHeight, unpaginate } from './ui/paginate';
 import { ROUNDINGS, showLength, showSize, unitsOf, usualRounding } from './model/units';
 import { UnitsContext } from './ui/show';
@@ -78,6 +81,25 @@ function savedViewFinished(): boolean {
     return localStorage.getItem(VIEW_KEY) === '1';
   } catch {
     return false;
+  }
+}
+/** Where the options of the instructions (Buy list, Step pictures, Piece tables, Hints) are kept between sessions. */
+const SHEET_KEY = 'cutting-boards.sheet.v1';
+/** The options of the instructions: what is shown in them, on screen and on paper. */
+interface SheetOptions { buy: boolean; pictures: boolean; tables: boolean; hints: boolean }
+/**
+ * The options of the instructions as they were left, in the browser's storage or the desktop
+ * app's: the buy list on and the rest off until they are changed. A page reloaded, or the app
+ * started again, shows the instructions as they were.
+ */
+function savedSheet(): SheetOptions {
+  const fresh: SheetOptions = { buy: true, pictures: false, tables: false, hints: false };
+  try {
+    const kept = JSON.parse(localStorage.getItem(SHEET_KEY) ?? 'null') as Partial<Record<keyof SheetOptions, unknown>> | null;
+    if (!kept || typeof kept !== 'object') return fresh;
+    return { buy: kept.buy !== false, pictures: kept.pictures === true, tables: kept.tables === true, hints: kept.hints === true };
+  } catch {
+    return fresh;
   }
 }
 /** Below this window width (a phone) the side panel starts hidden unless it was shown last time. */
@@ -210,11 +232,23 @@ export function App() {
     return () => window.removeEventListener('resize', again);
   }, [preview]);
   void resized;
-  const [withPictures, setWithPictures] = useState(params.get('pictures') !== null);
+  // The options of the instructions start as they were left; a word in the address (`?pictures`, `?nobuy`) still sets one for that visit.
+  const [kept] = useState(savedSheet);
+  const [withPictures, setWithPictures] = useState(params.get('pictures') !== null || kept.pictures);
   // In the instructions, the buy list: on unless turned off.
-  const [withBuy, setWithBuy] = useState(params.get('nobuy') === null);
+  const [withBuy, setWithBuy] = useState(params.get('nobuy') === null && kept.buy);
   // In the instructions, a table under each step of the pieces it cuts.
-  const [withTables, setWithTables] = useState(params.get('tables') !== null);
+  const [withTables, setWithTables] = useState(params.get('tables') !== null || kept.tables);
+  /** Whether each step has its hints under it: what goes wrong at that step and which measurement matters. */
+  const [withHints, setWithHints] = useState(params.get('hints') !== null || kept.hints);
+  // Kept whenever one changes, so that a reload or the next start shows the instructions the same way.
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHEET_KEY, JSON.stringify({ buy: withBuy, pictures: withPictures, tables: withTables, hints: withHints }));
+    } catch {
+      // Private browsing may refuse storage: the options still hold for this session.
+    }
+  }, [withBuy, withPictures, withTables, withHints]);
   const [sideWidth, setSideWidth] = useState(savedSideWidth);
   const dragging = useRef(false);
   /** A side panel width kept between its minimum and what leaves the 3D view its minimum. */
@@ -521,7 +555,7 @@ export function App() {
   const final = finishedBoard(stages);
   // The files an inlay gives the Origin, offered under Export only when the board has an inlay that is cut.
   const inlayAt = stages.find((s) => s.finish === 'inlay');
-  const originFiles = inlayAt ? shaperFiles(finishOf(design).inlay, [inlayAt.size[0], inlayAt.size[2]], tools.shaper, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
+  const originFiles = inlayAt ? shaperFiles(inlayAsBuilt(finishOf(design).inlay, design.built?.inlay), [inlayAt.size[0], inlayAt.size[2]], tools.shaper, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
   const errors = stages.filter((s) => s.error).length;
   // Every length in the window is written the way the design's Dimensions say.
   const units = unitsOf(design);
@@ -573,9 +607,12 @@ export function App() {
    * and the print sheet both show exactly this, so what is seen is what is printed or exported.
    * `onChange` is given on screen, where the rough extra can be edited.
    */
+  // The size the recipe makes, when the board was measured at another: the stage before the one that measures it.
+  const gluedStage = stages[stages.findIndex((s) => s.finish === 'built') - 1];
+  const recipeSize: [number, number] | undefined = gluedStage && builtDiffers(gluedStage.size, design.built) ? [gluedStage.size[0], gluedStage.size[2]] : undefined;
   const sheetBody = (onChange?: (d: Design) => void) => (
     <>
-    <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={onChange} steps={!withPictures} buy={withBuy} tables={withTables ? operationPieces(stages) : undefined} write={write} />
+    <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={onChange} steps={!withPictures} buy={withBuy} tables={withTables ? operationPieces(stages) : undefined} hints={withHints ? operationHints(stages) : undefined} recipe={recipeSize} write={write} />
     {withPictures && (
       <div className="print-steps">
         <h3>Order of operations</h3>
@@ -588,7 +625,9 @@ export function App() {
               <p>{showStep(s.summary, s.job, write, s.exact)}</p>
               {s.actions && s.actions.length > 0 && <ol className="actions">{s.actions.map((a, n) => <li key={n}>{showStep(a, s.job, write, s.exact)}</li>)}</ol>}
               {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write, s.exact)}</p>}
+              {withHints && hintsFor(s, stages).map((h, n) => <p key={n} className="tip"><b>Hint:</b> {showStep(h, s.job, write, s.exact)}</p>)}
               {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} write={write} />}
+              {withTables && s.screens && <OriginScreens screens={s.screens} show={(text) => showStep(text, s.job, write, s.exact)} />}
             </figcaption>
           </figure>
         ))}
@@ -726,7 +765,7 @@ export function App() {
                         (e) => setMessage(`Could not save the Shaper Origin files: ${String(e)}`),
                       );
                     }}
-                  ><strong>SVG files for the Shaper Origin…</strong><small>The inlay's {originFiles.length} files: the pockets, the pieces of each wood, and a list of the pieces. {desktop ? 'You are asked for one name, and each file is that name and what it is: "name - pockets.svg".' : 'They come as one zip.'} Keep the name offered and they are called what the instructions call them.</small></button>
+                  ><strong>SVG files for the Shaper Origin…</strong><small>The inlay's {originFiles.length} files: the pockets, the same pockets alone for a trial cut in scrap, the pieces of each wood, and a list of the pieces. {desktop ? 'You are asked for one name, and each file is that name and what it is: "name - pockets.svg".' : 'They come as one zip.'} Keep the name offered and they are called what the instructions call them.</small></button>
                 </>
               )}
               <hr />
@@ -797,6 +836,11 @@ export function App() {
           onClick={() => showWith(() => setWithTables(!withTables))}
           title={withTables ? 'Take the table of pieces out from under each step' : 'Under each step, show a table of the pieces it cuts: how many, of which wood, and the width, length and height of each. Print and Export give the instructions as they are shown.'}
         ><Icon name="tables" /><span>Piece tables</span></button>
+        <button
+          className="rb toggle" aria-pressed={withHints}
+          onClick={() => showWith(() => setWithHints(!withHints))}
+          title={withHints ? 'Take the hints out from under each step' : 'Under each step, show its hints: which measurement matters, what goes wrong, and how to hold the work. Print and Export give the instructions as they are shown.'}
+        ><Icon name="hints" /><span>Hints</span></button>
         <button
           className="rb side-toggle"
           onClick={toggleSide}

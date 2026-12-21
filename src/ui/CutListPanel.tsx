@@ -4,11 +4,12 @@ import { Defaults } from '../model/defaults';
 import { breakdownSteps, leftoverText, shortText, type Breakdown } from '../model/stock';
 import { Len } from './inputs';
 import { PieceTable } from './PieceTable';
+import { OriginScreens } from './OriginScreens';
 import { speciesById } from '../model/species';
 import { Fragment } from 'react';
 import type { Design, Species, StockLine } from '../model/types';
 import { batchOf, spareStrips } from '../model/pipeline';
-import { showMilled, showStep, type Write } from '../model/tools';
+import { exactly, showMilled, showStep, type Write } from '../model/tools';
 import { cubicMetres, sensible, showBoardFeet, showLength, showText } from '../model/units';
 
 interface Props {
@@ -25,6 +26,13 @@ interface Props {
   buy?: boolean;
   /** Given, puts under each instruction a table of the pieces that step cuts, one list for each of the cut list's operations (`operationPieces`): an option of the instructions, on screen and on paper. */
   tables?: StockLine[][];
+  /**
+   * The length and width the recipe makes, when the board was measured at another size
+   * (`Design.built`): the sheet then says which size is which. Absent when they are the same.
+   */
+  recipe?: [number, number];
+  /** Each step's hints, to show under it (`operationHints`): absent when hints are off. */
+  hints?: string[][];
   /**
    * How every length is written: by the tool that makes it, as the Tools dialog says each is read
    * (`writeWith` in tools.ts). A size no tool makes, the buy list and the finished board among
@@ -46,7 +54,7 @@ interface Props {
  * instead: a plan that makes only part of the board is not one to take to the saw. Used on
  * screen and in the print sheet.
  */
-export function CutListPanel({ design, cutList, breakdown, species, onChange, steps = true, buy = true, tables, write }: Props) {
+export function CutListPanel({ design, cutList, breakdown, species, onChange, steps = true, buy = true, tables, hints, recipe, write }: Props) {
   // What no tool makes is written the preferred way.
   const u = sensible(write());
   /** A length in the chosen units. */
@@ -69,11 +77,18 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
       <h3>Finished board</h3>
       <table>
         <tbody>
-          <tr><th>Length</th><td>{len(long)}</td><td className="dim">{delta(long, tLong)}</td></tr>
-          <tr><th>Width</th><td>{len(short)}</td><td className="dim">{delta(short, tShort)}</td></tr>
+          <tr><th>Length</th><td>{recipe ? showLength(long, exactly(u)) : len(long)}</td><td className="dim">{delta(long, tLong)}</td></tr>
+          <tr><th>Width</th><td>{recipe ? showLength(short, exactly(u)) : len(short)}</td><td className="dim">{delta(short, tShort)}</td></tr>
           <tr><th>Thickness</th><td>{len(fy)}</td><td className="dim">{delta(fy, design.target.thickness)}</td></tr>
         </tbody>
       </table>
+      {recipe && (
+        <p className="note as-built">
+          This is the board as it was measured, {showLength(Math.max(fx, fz), exactly(u))} × {showLength(Math.min(fx, fz), exactly(u))}. The recipe makes one{' '}
+          {len(Math.max(...recipe))} × {len(Math.min(...recipe))}: the cut list and the steps up to "Design meets reality" are for that board and are not changed.
+          The steps after it, and the files for the Shaper Origin, are worked out for the board as measured.
+        </p>
+      )}
 
       {buy && !design.stock && cutList.lines.length > 0 && (
         <div className="buy-list">
@@ -192,7 +207,9 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
             <strong>{o.title}.</strong> {showStep(o.text, o.job, write, o.exact)}
             {o.actions && <ol className="actions">{o.actions.map((a, n) => <li key={n}>{showStep(a, o.job, write, o.exact)}</li>)}</ol>}
             {o.warning && <span className="warning"> Check: {showStep(o.warning, o.job, write, o.exact)}</span>}
+            {hints?.[i]?.map((h, n) => <p key={n} className="tip"><b>Hint:</b> {showStep(h, o.job, write, o.exact)}</p>)}
             {tables?.[i] && <PieceTable pieces={tables[i]} species={species} write={write} />}
+            {tables && o.screens && <OriginScreens screens={o.screens} show={(text) => showStep(text, o.job, write, o.exact)} />}
           </li>
         ))}
       </ol>

@@ -139,7 +139,7 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
         </div>
         <p className="note">
           {best ? 'This is best practice: ' : 'Best practice is '}the 1/4″ bit to clear and the 1/8″ bit for detail, both up-spiral as the Origin's own are, the speed dial at 4, a roughing pass 0.020″
-          outside the line and then one on it, and a tight fit eased 0.003″ at a time. Those are from Shaper's own guides. Passes
+          outside the line and then one on it. Those are from Shaper's own guides. A tight fit is eased 0.001″ at a time: a coarser step is soon past the fit. Passes
           1/8″ deep are gentler than the guides allow. Shaper publishes no written method for inlays, so the depth of the pockets and the
           gluing and making flush in the instructions are ordinary practice. A larger bit clears only the pockets it can reach
           most of, and the steps say how much that is. If you have a down-spiral bit of the detail size, choose it: it leaves the

@@ -7,6 +7,11 @@ interface LenProps {
   value: number;
   onChange: (v: number) => void;
   min?: number;
+  /**
+   * The most the size can be. A larger one is refused and the field marked, as text that is no
+   * length is: it is never quietly made smaller, which would hide a number typed in the wrong unit.
+   */
+  max?: number;
   label?: string;
   /** What the field is, said to a screen reader, where it has no label of its own: a cell of a table, under its column's heading. */
   name?: string;
@@ -31,9 +36,9 @@ const TYPING_PAUSE = 600;
  * after a short pause in typing: clicking or dragging the 3D view does not take the cursor out
  * of the field, so waiting to leave it could leave the board showing the old value. With
  * `onLeave` there is no pause: a press anywhere outside the field, the 3D view included, counts
- * as leaving it.
+ * as leaving it. A size under `min` or over `max` is not taken up, and the field is marked.
  */
-export function Len({ value, onChange, min = 0, label, name, title, disabled, onLeave }: LenProps) {
+export function Len({ value, onChange, min = 0, max = Infinity, label, name, title, disabled, onLeave }: LenProps) {
   const units = useContext(UnitsContext);
   // One word for how the field writes its number, so the effects below run when that changes
   // and not on every new units object.
@@ -71,17 +76,17 @@ export function Len({ value, onChange, min = 0, label, name, title, disabled, on
       const now = live.current;
       if (!typing.current || now.text === fieldLength(now.value, now.units)) return;
       const v = typedLength(now.text, now.units);
-      if (v !== null && v >= min && Math.abs(v - now.value) > 1e-9) now.onChange(v);
-      // Text that is not a length is marked, so it is plain why the board did not change.
-      else if ((v === null || v < min) && now.text.trim()) setBad(true);
+      if (v !== null && v >= min && v <= max && Math.abs(v - now.value) > 1e-9) now.onChange(v);
+      // Text that is not a length, or is one out of range, is marked, so it is plain why the board did not change.
+      else if ((v === null || v < min || v > max) && now.text.trim()) setBad(true);
     }, TYPING_PAUSE);
     return () => clearTimeout(timer);
-  }, [text, min, onLeave]);
+  }, [text, min, max, onLeave]);
   /** Read the typed text and pass it up, rewritten in the design's units; mark the field bad and keep the old value when it is not a valid length. */
   const commit = () => {
     if (!typing.current || text === fieldLength(value, units)) return;
     const v = typedLength(text, units);
-    if (v === null || v < min) {
+    if (v === null || v < min || v > max) {
       setBad(true);
       return;
     }
@@ -124,7 +129,7 @@ export function Len({ value, onChange, min = 0, label, name, title, disabled, on
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
             const base = typedLength(text, units) ?? value;
-            onChange(Math.max(min, nudged(base, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey, units)));
+            onChange(Math.min(max, Math.max(min, nudged(base, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey, units))));
           }
         }}
       />

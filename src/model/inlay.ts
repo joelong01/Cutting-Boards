@@ -52,7 +52,7 @@ export function inlayOf(raw: unknown): Inlay {
     });
   }
   const depth = num(r.depth, INLAY_DEPTH), stock = num(r.stock, INLAY_STOCK);
-  return { on: r.on === true, depth: depth > 0 ? depth : INLAY_DEPTH, stock: stock > 0 ? stock : INLAY_STOCK, art, ...(r.round === false ? { round: false } : {}) };
+  return { on: r.on === true, depth: depth > 0 ? depth : INLAY_DEPTH, stock: stock > 0 ? stock : INLAY_STOCK, art, ...(r.round === false ? { round: false } : {}), ...(r.turned === true ? { turned: true } : {}) };
 }
 
 /** A name for a wood as a file may write it ("Black Walnut", "walnut"), in a form to compare: lower case, letters and digits only. */
@@ -291,4 +291,15 @@ export function newArtId(inlay: Inlay): string {
 /** The outlines that are not wholly on the board, or closer than `margin` to its edge. */
 export function offBoard(shapes: Placed[], size: [number, number], margin = 0): Placed[] {
   return shapes.filter((s) => s.box.x < margin - 1e-9 || s.box.y < margin - 1e-9 || s.box.x + s.box.width > size[0] - margin + 1e-9 || s.box.y + s.box.height > size[1] - margin + 1e-9);
+}
+
+/**
+ * The inlay as it is cut when its wood was measured (`Design.built.inlay`, here `stock`): the
+ * wood is the thickness measured, and the pocket is deeper or shallower by the difference, so
+ * the pieces stand as far above the board as the design has them. A pocket is never made
+ * shallower than 1/16″. With nothing measured, or the design's own thickness, it is the design's inlay.
+ */
+export function inlayAsBuilt(inlay: Inlay, stock: number | undefined): Inlay {
+  if (stock === undefined || Math.abs(stock - inlay.stock) < 1e-4) return inlay;
+  return { ...inlay, stock, depth: Math.max(1 / 16, inlay.depth + stock - inlay.stock) };
 }
