@@ -7,7 +7,7 @@ import { run } from './pipeline';
 import { PRESETS } from './presets';
 import { BUILTIN_SPECIES } from './species';
 import { readSvg } from './svg';
-import { DEFAULT_TOOLS, originFor } from './tools';
+import { DEFAULT_TOOLS, originFor, withPilot } from './tools';
 import type { Design, Stage } from './types';
 
 /** A preset's design, by its key. */
@@ -109,6 +109,19 @@ describe('hints under the steps', () => {
     expect(mine.some((s) => said(s, cut).includes('Burn marks'))).toBe(false);
     expect(said(mine.find((s) => /tape and scan the board/.test(s.title))!, cut)).toContain('A board held from its sides or from below');
     expect(said(mine.find((s) => s.screens)!, cut)).toContain('A trial in scrap with the same set-up');
+  });
+  it('say of a juice groove cut by BenchPilot what to change when the trial in scrap comes out scorched, and say it of no groove cut by hand', () => {
+    const design = preset('single-edge-grain');
+    const hand = { ...DEFAULT_TOOLS, tools: { ...DEFAULT_TOOLS.tools, shaperOrigin: { have: true, measure: 'metric' as const } }, jobs: { ...DEFAULT_TOOLS.jobs, groove: 'shaperOrigin' as const } };
+    const shop = withPilot(hand, true, true);
+    const piloted = run(design, undefined, originFor(shop)), byHand = run(design, undefined, originFor(hand));
+    const cut = piloted.find((s) => s.title === 'Juice groove: cut the groove with BenchPilot')!;
+    expect(said(cut, piloted)).toContain('If the trial comes out scorched, turn the spindle speed down a step');
+    expect(said(cut, piloted)).toContain('turn the feed up at the knob on the side of BenchPilot');
+    expect(said(cut, piloted)).toContain('A trial in scrap with the same set-up');
+    // No other step of the groove says it, and a groove the Origin cuts by hand has no knob to turn.
+    expect(piloted.filter((s) => said(s, piloted).includes('scorched')).map((s) => s.title)).toEqual([cut.title]);
+    expect(byHand.some((s) => said(s, byHand).includes('scorched'))).toBe(false);
   });
 
   it('are written for a bench, one for every operation of the cut list, and change nothing in the steps themselves', () => {

@@ -19,6 +19,8 @@ interface LenProps {
   /** What the field is, said to a screen reader, where it has no label of its own: a cell of a table, under its column's heading. */
   name?: string;
   title?: string;
+  /** What an empty field shows in grey: what is used when nothing is typed. */
+  placeholder?: string;
   disabled?: boolean;
   /**
    * Take up what is typed only on Enter, on leaving the field or on a click anywhere else, and
@@ -32,8 +34,9 @@ interface LenProps {
 const TYPING_PAUSE = 600;
 
 /**
- * Length field, in the units the open design is written in: fractions or decimals of an inch, or
- * millimetres. A number typed with the other unit's mark (`43mm` in an imperial design, `3/4"`
+ * Length field, in the units of the `UnitsContext` it is under, which are the open design's unless
+ * a part of the window provides others (the Origin's fields under Tools): fractions or decimals of
+ * an inch, or millimetres. A number typed with the other unit's mark (`43mm` in an imperial design, `3/4"`
  * in a metric one) is converted to the design's units. Up/Down nudge by 1/16 inch or 1 mm; with
  * Shift, by 1/4 inch or 10 mm. What is typed takes effect on Enter, on leaving the field, or
  * after a short pause in typing: clicking or dragging the 3D view does not take the cursor out
@@ -41,9 +44,11 @@ const TYPING_PAUSE = 600;
  * `onLeave` there is no pause: a press anywhere outside the field, the 3D view included, counts
  * as leaving it. A size under `min` or over `max` is not taken up, and the field is marked.
  * A field with no size yet (`value` null) is empty, and one that may be left unsaid (`onClear`)
- * goes back to having none when it is emptied: a 0 has to be typed to be a 0.
+ * goes back to having none when it is emptied: a 0 has to be typed to be a 0. Such a field, while
+ * it is empty, is not nudged by Up or Down: empty means something there (`placeholder` says what),
+ * and a slip of a key must not turn it into the smallest size the field takes.
  */
-export function Len({ value, onChange, onClear, min = 0, max = Infinity, label, name, title, disabled, onLeave }: LenProps) {
+export function Len({ value, onChange, onClear, min = 0, max = Infinity, label, name, title, placeholder, disabled, onLeave }: LenProps) {
   const units = useContext(UnitsContext);
   // One word for how the field writes its number, so the effects below run when that changes
   // and not on every new units object.
@@ -135,6 +140,7 @@ export function Len({ value, onChange, onClear, min = 0, max = Infinity, label, 
       <input
         value={text}
         aria-label={name}
+        placeholder={placeholder}
         disabled={disabled}
         onChange={(e) => {
           typing.current = true;
@@ -146,6 +152,8 @@ export function Len({ value, onChange, onClear, min = 0, max = Infinity, label, 
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
+            // An empty field that may be left unsaid stays empty: there is no size to nudge.
+            if (onClear && value === null && !text.trim()) return;
             const base = typedLength(text, units) ?? value ?? 0;
             onChange(Math.min(max, Math.max(min, nudged(base, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey, units))));
           }

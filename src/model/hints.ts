@@ -1,3 +1,4 @@
+import { TEST_INLAY } from './shaper';
 import type { Stage } from './types';
 
 /**
@@ -53,12 +54,17 @@ const TAPE_CLEAN = 'ShaperTape does not stick well to dusty wood, and a strip th
 /**
  * The trial cut before an inlay's board is cut. The step that scans the board names the file of
  * test pockets in its summary (`inlayStages`), and the hint names the same file: none is named
- * when the bit can cut no pocket, and then there is no such hint.
+ * when the bit can cut no pocket, nor when the trial is already among the steps ("Cut Test
+ * Pocket", `Inlay.test`), and then there is no such hint.
  */
 const testFirst = (stage: Stage): string[] => {
   const file = /"([^"]* - test pockets(?: for BenchPilot)?\.svg)"/.exec(stage.summary)?.[1];
   return file ? [`Unless you are very comfortable with the Origin, cut a test pocket in scrap before you touch the board. Use "${file}" on the Origin: it is the same pockets alone. With a new inlay the test pocket is also how you zero in on the right pocket offset, which changes with the bit, the wood and the shape. A pocket that comes out wrong in scrap costs an offcut. The same pocket in the board has to be repaired.`] : [];
 };
+
+/** The scrap a trial of the pockets is cut in (`Inlay.test`), and what its small size does to the Origin sitting on it. */
+const TEST_WOOD = 'The offset that fits changes with the wood: a pocket in soft scrap gives a little where a harder board will not. An offcut of the board itself, with its grain running the way the board\'s runs under the inlay, is the scrap that tells the truth.';
+const TEST_LEVEL = 'The pockets are only 1″ in from the corner of the scrap, so the Origin\'s base hangs past its edges there, and a base that tips cuts too deep on one side. Offcuts of the same thickness set against those edges give the base something to ride on.';
 
 /**
  * A cut BenchPilot makes. Its steps are written from Shaper's guides and nothing else: this says
@@ -84,7 +90,8 @@ const POCKET_FLOOR = 'A small ridge left on the floor of a pocket holds the piec
  * stage's own instruction, the first offset it names. Nothing at a thousandth.
  */
 const fitCoarse = (stage: Stage): string[] => {
-  const step = Number(/set "Offset" to −(\d*\.?\d+) inch/.exec((stage.actions ?? []).join(' '))?.[1] ?? 0);
+  // On an Origin read in millimetres the step is written as it is entered there, 0.03 mm for a thousandth of an inch: it is the thousandths that are counted.
+  const step = Math.round(Number(/set "Offset" to −(\d*\.?\d+) inch/.exec((stage.actions ?? []).join(' '))?.[1] ?? 0) * 1e3) / 1e3;
   if (!(step > 0.001 + 1e-9)) return [];
   const wider = Math.round(6 * step * 1000) / 1000;
   return [`A pocket cut wider ${step} inch at a time is easy to take past the fit: by the third cut it is ${wider} inch wider across than its piece, a gap that shows as a glue line. At 0.001 inch a cut the fit is found and not passed. The size of the step is the shop's setting, not this board's: in Tools, under the Shaper Origin, "Fit step" set to 1 makes these steps count by 0.001 inch.`];
@@ -101,6 +108,13 @@ const EDGE_ORDER = 'The bit tears a little wood out of the corner as it leaves t
 /** A juice groove. */
 const GROOVE_SCRAP = 'A groove is the one cut on the board that cannot be planed or sanded away if it goes wrong. A trial in scrap with the same set-up costs a few minutes and an offcut.';
 const GROOVE_BURN = 'Burn marks in a groove come from the bit standing still, even for a moment, and it happens mostly at the corners. They are hard to sand out of the bottom of a groove. A last pass that takes off almost nothing cleans them up better than sandpaper does.';
+/**
+ * A groove cut by BenchPilot: what to change when the trial in scrap comes out scorched. Shaper gives no figures for a wide round-nosed
+ * bit. Its table of materials says of hardwood that a lower spindle speed chars less, and its page of questions on BenchPilot that the
+ * feed rate is set on the Origin's display or with the feedrate knob on the side of BenchPilot. That a faster feed scorches less is
+ * ordinary practice with a router, not Shaper's word.
+ */
+const GROOVE_SCORCH = 'Wood scorches where the bit rubs more than it cuts. If the trial comes out scorched, turn the spindle speed down a step, which is what Shaper advises for hardwood, or turn the feed up at the knob on the side of BenchPilot, and cut the trial again. If the Origin labours, tap the blue pill and add a pass with "+": each pass is then shallower.';
 
 /** Sanding. */
 const SAND_PENCIL = 'It is easy to miss a patch at one grit and only see its scratches when the oil goes on. Light pencil over the face before each grit shows when that grit has been everywhere.';
@@ -113,6 +127,17 @@ const SAND_PENCIL = 'It is easy to miss a patch at one grit and only see its scr
  */
 export function hintsFor(stage: Stage, stages: Stage[]): string[] {
   if (stage.finish === 'inlay') {
+    // A trial in scrap (`Inlay.test`) has steps of its own: what is said of holding and finding a board is not for a piece of scrap.
+    if (stage.title.startsWith(`${TEST_INLAY}: `)) {
+      const trial = stage.title.slice(TEST_INLAY.length + 2);
+      if (trial === 'fix and scan the scrap') return [TEST_WOOD, TEST_LEVEL];
+      if (trial === 'place the test pockets file') return [PLACE_TRIAL];
+      if (/^cut the pockets? with BenchPilot$/.test(trial)) return [PILOT_FIRST, POWER];
+      if (/^rout the pockets?$/.test(trial)) return [POCKET_FLOOR];
+      if (/^measure the pockets?$/.test(trial)) return [BIT_SIZE];
+      if (trial === 'find the offset that fits') return [...fitCoarse(stage), FIT_BETWEEN, FIT_EDGE];
+      return [];
+    }
     const what = stage.title.replace(/^Inlay: /, '');
     if (/^mill the wood/.test(what)) return [INLAY_THIN];
     if (/^rout the .* pieces$/.test(what)) return [BIT_SIZE, PIECES_TAPE, PIECES_SKIN, POWER];
@@ -132,7 +157,7 @@ export function hintsFor(stage: Stage, stages: Stage[]): string[] {
   if (stage.finish === 'groove') {
     // Cut with the Origin the groove is several stages, and only the one that cuts has screens; cut with a router it is one.
     if (!stages.some((s) => s.finish === 'groove' && s.screens)) return [GROOVE_SCRAP, GROOVE_BURN];
-    if (stage.screens) return stage.screens.some((s) => s.pilot) ? [PILOT_FIRST, GROOVE_SCRAP, POWER] : [GROOVE_SCRAP, POWER];
+    if (stage.screens) return stage.screens.some((s) => s.pilot) ? [PILOT_FIRST, GROOVE_SCRAP, GROOVE_SCORCH, POWER] : [GROOVE_SCRAP, POWER];
     if (stage.title === 'Juice groove: tape and scan the board') return [BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN];
     if (stage.title === 'Juice groove: scan the board on the Workstation') return [BENCH_PUSH];
     if (stage.title === 'Juice groove: set the grid from the edges of the board') return gridShaped(stage) ? [GRID_SQUARE] : [];

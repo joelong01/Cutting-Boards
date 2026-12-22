@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-21**.
+Last true on **2026-12-22**.
 
 ## What it is
 
@@ -14,14 +14,17 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 - `main` is at **0.22.0**. The working branch `ui/benchpilot` (epic #36) is pull request 37, not
   merged: its merge would release 0.23.0 (a `model:` or `ui:` change is a minor one; the workflow works the
   number out from the last tag). On
-  Electron 45. 828 tests (`npm test`) and 95 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 839 tests (`npm test`) and 102 checks of the real window (`npm run smoke`) pass.
 - The About box (`src/ui/About.tsx`, its words in `src/model/safety.ts`) holds shop safety and
   the terms of use under the credits: Norm Abram's words, quoted and not to be reworded, a line
   on hearing and dust protection after the quotation, and the terms the app is used on
   (`SAFETY_TERMS`: as it is with no warranty, at the person's own risk, the author not liable,
   no tool maker or person quoted speaking through it). The first time the app is opened the
   same box lies over it (`first`) until "Acknowledged" is ticked and OK pressed. That is
-  remembered in storage: change `SAFETY_KEY` when the terms change, to put it up again. The
+  remembered in storage: change `SAFETY_KEY` when the terms change, to put it up again. Opened
+  from the toolbar the box also lists its sources (`SOURCES` in `src/model/sources.ts`): add a
+  page there when a step or setting is taken from one. Its words scroll in `.about-body`; the
+  title and the buttons do not. The
   code is under the MIT License (`LICENSE`, and `license` in `package.json`), chosen by the owner on 2026-12-21. A window the checks open has none (`boards.testRun`, set by `electron/main.cts` for a
   test run only) unless the check asks with `safety=ask`.
 - A BenchPilot (epic #36) carries the Origin: it is kept with the Origin's setup
@@ -49,7 +52,7 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   board fits only when all six are; `validPilot` keeps each saved figure that is a length from 0
   to 100 and drops the rest; the reach of the pockets counts the first fit run in (`fitOut`,
   `PilotReach.widen`); a place given for the board fits when typed back in either unit
-  (`settable`); "Pass Depth" is a setting (`setting`), kept to the bit's width (`pilotPass`),
+  (`settable`); "Pass Depth" is a setting (`setting`), the bit's width unless a shallower pass is typed (`pilotPass`, `passFor`),
   and passes are counted from figures as entered (`filePasses`, `screenPasses`, with
   `OriginUse.metric` from `originFor(tools, board)`); every run is preceded by `PILOT_SECURE`
   and followed in its step by `pilotStopped`; an inlay with nothing cuttable has one step and no
@@ -62,7 +65,23 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   (`fitToBit` in `src/model/bitfit.ts`, which uses `clipper-lib`, the app's one new dependency):
   `placedShapes(inlay, size, bit)` gives them as cut, and the files, the steps and the view take them from it.
 - The first finishing stage measures the glued board (`finish: 'built'`, `measureStage` in
-  `pipeline.ts`). `Design.built` is the length and width it was measured at: the finishing stages are
+  `pipeline.ts`). With an inlay, the stage that mills the inlay's wood is hoisted ahead of it,
+  written for the wood as designed, so that the wood can be measured in the same step. The stage
+  carries `Stage.entered`: what was typed into the app and what follows, drawn under its actions.
+  `Inlay.test` ("Cut Test Pocket" on the card) adds the stages of a trial in scrap, titled
+  "Test Inlay: …", before the stage that scans the board: `inlayStages` writes the cut of the
+  pockets once, for the board or the scrap. The trial states no tolerance: it finds the offset that
+  fits, from 0 outward by the fit step, and `fitAt` writes every fit offset as so many of the step
+  as the Origin takes it (`fitOut`), so a metric Origin gets 0.03, 0.06, 0.09 mm. The Tools dialog
+  writes the Origin's and BenchPilot's fields in the Origin's units (`unitsFor`), not the board's.
+  `Tools.lumber` is how the buy list's boards are written (`write('lumber')`): the preferred way unless set.
+  `ShaperSetup.pass` and `PilotSetup.pass` are null until one is typed: a pass is then as deep as its bit is wide
+  (`passFor`), by hand and in Pilot Mode. BenchPilot's groove goes by `pilotPass` with the groove's own bit and no
+  longer by `groovePass`, which is for a hand or AutoPass; `GROOVE_SCORCH` in `hints.ts` says what to change if a
+  trial scorches. `unsaidPasses` in `tools.ts` takes the two old default depths (1/8″ and 0.1″) as
+  unsaid in tools saved before this release. `OriginScreen.kind` names the bit of a cut, and
+  `PassSettings` in `ui/OriginScreens.tsx` draws what is set for a cut's passes. `Design.built`
+  is the length and width it was measured at: the finishing stages are
   then made from the board stretched to that size (`asBuilt`), and the recipe is left alone.
 - A Shaper Origin inlay is a finishing step (`Finish.inlay`, in `finish.order`): SVG files are read
   as outlines in inches (`readSvg` in `src/model/svg.ts`, no browser needed), copied into the design

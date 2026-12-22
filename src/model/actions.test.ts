@@ -260,8 +260,23 @@ describe('primitive actions', () => {
     expect(measure.title).toBe(BUILT_TITLE);
     expect(measure.finish).toBe('built');
     expect(measure.size).toEqual(glued.size);
-    expect(measure.summary).toContain(`written for a board ${inches(glued.size[0])} long and ${inches(glued.size[2])} wide`);
-    expect(measure.actions!.join(' ')).toContain('type the length and the width you measured into "Design meets reality"');
+    // The step itself is the instruction and nothing else: measure, and come back to the app if the board is off by more than 1/32″.
+    expect(measure.summary).toBe('Measure the board as it has come out, and come back to the app if it is off by more than 1/32″.');
+    expect(measure.actions).toEqual([
+      `Measure the length of the board, from end A to end B, along edge A and along edge B. It should be ${inches(glued.size[0])}, to within 1/32″.`,
+      `Measure the width of the board, from edge A to edge B, at end A and at end B. It should be ${inches(glued.size[2])}, to within 1/32″.`,
+      'If every measurement is within that, go on to the next step.',
+      'If one is not, come back to the app: open the design and type what you measured into "Design meets reality", under Finishing. Save the design, which updates its .board file.',
+      'Then print the instructions again from this step on, and export again any file for the Shaper Origin: they are made afresh for what you measured.',
+    ]);
+    // Apart from it, what the app was told, which is nothing yet, and what that means for the steps after.
+    expect(measure.entered).toEqual({
+      said: `You entered nothing for the board, so it is taken to be as the recipe makes it: ${inches(glued.size[0])} long and ${inches(glued.size[2])} wide.`,
+      means: 'The steps from here on are written for that board: a juice groove, an inlay and every distance from an edge are worked out from it.',
+    });
+    expect(measure.exact).toBeUndefined();
+    // The instructions carry both under the step.
+    expect(buildCutList(plain, design).operations.find((o) => o.title === BUILT_TITLE)!.entered).toEqual(measure.entered);
     expect(measure.actions!.join(' ')).toContain('which updates its .board file');
     expect(builtDiffers(glued.size, undefined)).toBe(false);
     expect(builtDiffers(glued.size, { length: glued.size[0], width: glued.size[2] })).toBe(false);
@@ -279,7 +294,12 @@ describe('primitive actions', () => {
     expect(real.slice(0, at)).toEqual(plain.slice(0, at));
     expect(real).toHaveLength(plain.length);
     for (const s of real.slice(at)) expect([s.size[0], s.size[2]], s.title).toEqual([built.length, built.width]);
-    expect(real[at].summary).toContain(`written for the board as it was measured, ${inches(built.length)} long and ${inches(built.width)} wide`);
+    // The instruction is as it was, with the sizes to measure against; what was typed is said back, and what it means.
+    expect(real[at].summary).toBe(measure.summary);
+    expect(real[at].actions![0]).toContain(`It should be ${inches(built.length)}, to within 1/32″.`);
+    expect(real[at].actions![1]).toContain(`It should be ${inches(built.width)}, to within 1/32″.`);
+    expect(real[at].entered!.said).toBe(`You entered a board ${inches(built.length)} long and ${inches(built.width)} wide.`);
+    expect(real[at].entered!.means).toBe(`The steps from here on are written for the board as you measured it, not for the ${inches(glued.size[0])} × ${inches(glued.size[2])} the recipe makes: a juice groove, an inlay and every distance from an edge are worked out from it. The steps before this one are the recipe's, and are not changed.`);
     // It is the same wood, drawn to the measured size: every piece, stretched evenly, and as thick as it was.
     expect(vol(real[at])).toBeCloseTo(vol(glued) * (built.length / glued.size[0]) * (built.width / glued.size[2]), 6);
     const box = bbox(real[at].slices.flatMap((s) => s.pieces));
@@ -297,10 +317,10 @@ describe('primitive actions', () => {
     expect(odd.every((s) => s.exact)).toBe(true);
     expect(plain.some((s) => s.exact)).toBe(false);
     const eighths: Write = () => ({ imperial: true, metric: false, decimal: false, step: 0.125 });
-    expect(showStep(odd[0].summary, odd[0].job, eighths, odd[0].exact)).toContain('as it was measured, 18.9″ long and 12.4″ wide');
-    expect(showStep(odd[0].actions![2], odd[0].job, eighths, odd[0].exact)).toContain('If it is 18.9″ long and 12.4″ wide');
+    expect(showStep(odd[0].entered!.said, odd[0].job, eighths, odd[0].exact)).toBe('You entered a board 18.9″ long and 12.4″ wide.');
+    expect(showStep(odd[0].actions![0], odd[0].job, eighths, odd[0].exact)).toContain('It should be 18.9″, to within 1/32″.');
     // Without that it would be written 18 7/8″, which is not what the rule said.
-    expect(showStep(odd[0].summary, odd[0].job, eighths)).toContain('18 7/8″ long and 12 3/8″ wide');
+    expect(showStep(odd[0].entered!.said, odd[0].job, eighths)).toContain('18 7/8″ long and 12 3/8″ wide');
     expect(buildCutList(runStages({ ...design, built: { length: 18.9, width: 12.4 } }, names), design).operations.find((o) => o.title === BUILT_TITLE)!.exact).toBe(true);
     // In millimetres it is written to the tenth, not to the whole millimetre a size with no rounding step gets from 100 mm up.
     const tenths: Write = () => ({ imperial: false, metric: true, decimal: false, step: 0.1 / 25.4 });
@@ -309,6 +329,10 @@ describe('primitive actions', () => {
     // Only the side that was measured is kept: the other goes on being what the recipe makes.
     const wide = run({ ...design, built: { width: glued.size[2] + 0.5 } }, names).slice(at);
     expect([wide[0].size[0], wide[0].size[2]]).toEqual([glued.size[0], glued.size[2] + 0.5]);
+    // With one side measured, only that side is said to have been entered: the other is said to be the recipe's.
+    expect(wide[0].entered!.said).toBe(`You entered a width of ${inches(glued.size[2] + 0.5)} for the board. Its length is taken to be as the recipe makes it: ${inches(glued.size[0])}.`);
+    const long = run({ ...design, built: { length: glued.size[0] + 0.25 } }, names).slice(at);
+    expect(long[0].entered!.said).toBe(`You entered a length of ${inches(glued.size[0] + 0.25)} for the board. Its width is taken to be as the recipe makes it: ${inches(glued.size[2])}.`);
     expect(builtDiffers(glued.size, { width: glued.size[2] + 0.5 })).toBe(true);
     expect(builtDiffers(glued.size, {})).toBe(false);
     expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { width: 12.4 } }))).built).toEqual({ width: 12.4 });

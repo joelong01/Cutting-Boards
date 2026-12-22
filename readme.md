@@ -139,6 +139,9 @@ planer reads in millimetres. **Tools** in the toolbar is where you say so.
   a piece in the cut list reads 34.9 mm × 2″ × 23 1/4″.
 - **Which tool does each job** matters when you have two that could do it: a mitre saw and a
   table saw for cross cuts, a planer and a drum sander for flattening.
+- **Lumber, on the buy list** says how the boards to buy are written, apart from the preferred
+  measurement, which it follows until it is set. Set to inches, the buy list is in inches while the
+  finished board and the glue-ups are in millimetres. The volume of lumber is in board feet either way.
 - **Preferred measurement** is for sizes no tool makes: the buy list, the finished board, the
   width of a glue-up.
 - The board is still built on the one rounding chosen above, so a size shown for another tool is
@@ -248,7 +251,14 @@ a numbered step with its own picture and instruction:
 
 - **Design meets reality** is the first of them whenever there is a finishing step, and has no
   tick. A board rarely comes out of the clamps at exactly the size on paper, so its step says to
-  measure it. If it is the size the recipe makes, nothing changes. If not, type the **Length as
+  measure it, and to come back to the app if it is off by more than 1/32″. Under its actions the
+  step says what was typed into the app ("You entered…"), and then, in colour, what that means for
+  the steps after it. With an inlay, the wood for its pieces is milled in the step before, so that
+  the same step measures it too: to within 0.005 in, since the cut that frees a piece goes only
+  0.01 in past the wood. The inlay's card then writes its number with that step apart: "6, 8–17".
+  When only one of the two sizes was typed, the step says which, and that the other is taken to
+  be as the recipe makes it.
+  If the board is the size the recipe makes, nothing changes. If not, type the **Length as
   built** and **Width as built** and save the design: every finishing step after it, the juice
   groove, an inlay's place and the files for the Shaper Origin are then worked out for the board
   as measured, to be printed and exported again. A measured size is written as it was typed in
@@ -285,7 +295,8 @@ a numbered step with its own picture and instruction:
   not lined up needs no file. Its steps are scan the board, set the grid from edge B and end A,
   draw a rectangle on the Origin the size of the board with its corner on the grid's zero, and
   rout inside it with the distance from the edge as the offset: a pass at a time (the **Groove
-  pass** under Tools, 2 mm to begin with), then once more 0.1 mm deeper. With **AutoPass**
+  pass, by hand** under Tools, 2 mm to begin with and never more than the bit is wide), then once
+  more 0.1 mm deeper. With **AutoPass**
   ticked under Tools the passes are left to it. A groove that is not the same distance from
   every edge, or turns its corners at a radius, is cut inside a rectangle that is its outer edge.
   Where the edges are already rounded over or chamfered when the grid is set, the step lowers the
@@ -832,7 +843,9 @@ such as a 16 mm bottom-cleaning bit. A larger bit is used in a pocket only when 
 of it, 80% or more, going by the outline and not the box round it: a figure with thin legs is
 left to a smaller bit, and the step says how much of the pocket the bit reaches. **Best practice**
 fills in what Shaper's guides say to start from in hardwood with the two bits every Origin comes
-with: 1/4″ and 1/8″ up-spiral, speed 4, 0.020″ and 0.003″. An inlay's
+with: 1/4″ and 1/8″ up-spiral, speed 4, 0.020″ and 0.001″, and **Deepest pass** left empty. Empty,
+every bit goes as deep in a pass as it is wide, the 1/4″ bit 1/4″ and the 1/8″ bit 1/8″; a figure
+typed there is used wherever it is less than the bit's width. An inlay's
 instructions name every one of them. **On a Shaper Workstation** is for a shop that holds the work
 on one: it has ShaperTape of its own, so the steps fix the work to its Shelf, bring it level with
 that tape and scan it there, and lay no tape on the work. Best practice leaves that tick alone.
@@ -909,9 +922,23 @@ board's edges are square to set the Origin's grid from.
   depth, an inch in from the corner of a piece of scrap just big enough for them. Routed into scrap
   first, it shows whether the pieces fit before the board is cut. The step that scans the board says
   how big a piece of scrap it needs.
+- **Cut Test Pocket**, on the inlay's card, makes that trial part of the instructions. Ticked, five
+  steps called **Test Inlay** come just before the board is scanned: fix and scan the scrap, place
+  the test pockets file, cut the pockets with the small bit as the board's are cut (by hand or with
+  BenchPilot), measure what was really cut, and find the offset that fits. The trial states no
+  tolerance to pass: the pockets are cut at offset 0, the size of the pieces, and then wider a fit
+  step at a time until a piece just starts, and that offset is written down for the board. What
+  its measuring step has you read off calipers is in decimals and never fractions, and the depth
+  it names is the one the step that cut the pockets set. Outlines cut as drawn have their sharp
+  corners eased before any wall is cut wider, as in the board. With BenchPilot the scrap is put
+  within reach before it is fixed down. Unticked,
+  as it is to begin with, the steps are as they were. The tick is saved with the design.
+- On an Origin read in millimetres the fit steps are even: a thousandth of an inch is entered as
+  0.03 mm, and the cuts after it are at 0.06 mm and 0.09 mm, in the trial and in the board.
 - At the bench the inlay is a run of steps, each written one numbered action at a time, with
-  every setting the Origin needs: mill the wood, rout each wood's pieces, tape and scan the
-  board, set the grid from edge B and end A, place the pockets file, clear the large pockets,
+  every setting the Origin needs: mill the wood, measure it with the board, rout each wood's
+  pieces, tape and scan the board, set the grid from edge B and end A, place the pockets file,
+  clear the large pockets,
   rout the small ones and every wall, fit, glue, and make flush. The pieces are cut first so
   each can be tried in its pocket while the board is still scanned. Tape laid by hand goes past
   the cuts on the side away from you, where the Origin's forward camera looks.
@@ -939,6 +966,10 @@ board's edges are square to set the Origin's grid from.
   the size the recipe makes, and that the steps up to **Design meets reality** are for the recipe's board.
 - From the scan to the fit, each step's picture shows the board as it lies at the Origin, turned end for
   end if it is, with its two edges and two ends named, on screen and on the printed sheet.
+- Under Tools, the Shaper Origin's and BenchPilot's own figures are written the way the Origin is read:
+  with the Origin set to millimetres, a bit is 3.175 mm, a pass 2.54 mm and BenchPilot's limits are in
+  millimetres, whatever the board is written in. The rough offset and the fit step are still typed
+  in thousandths of an inch.
 - A bit is called by its name on an Origin read in millimetres too: the 1/8″ bit, not the 3.2 mm bit. Only
   the diameter typed into the tool is in millimetres, exactly. A bit sized in millimetres is written so.
 - The distances checked with a rule before a file is placed are rounded from the size itself: to 1/32″, or
@@ -969,7 +1000,11 @@ board's edges are square to set the Origin's grid from.
 - With **Piece tables** on, each step cut with the Origin has a table of its cuts under it: on the
   left a drawing of the Origin's screen set for that cut (depth, cut type, offset, bit diameter and
   AutoPass), on the right the same settings in words. The inlay's cuts and the juice groove's have it.
+  The words begin with the bit itself, "Bit: 1/8″ up-spiral", ahead of the diameter typed for it.
   A cut BenchPilot makes shows the count of passes and the Pilot button instead of AutoPass.
+  Where a cut's passes are set on the Origin, in Pilot Mode or with AutoPass, a second drawing under
+  the screen lists what to set there: each setting by its name, its switch on or off, and its value.
+  It is a list drawn from Shaper's names for the settings, not a copy of the Origin's own panel.
   The band the bit cuts is drawn where the cut type and the sign of the offset put it: a fit run,
   "Inside" at a negative offset, reaches outside the line, which is the pocket cut wider.
   A cut on the line takes no offset on the Origin: its table says so, and its drawing has a dash.
@@ -1014,10 +1049,19 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
   the bit travels. With the kit's Shelf the steps level the work as its manual has it: the Shelf
   pushed up to the Support Bar and locked, the Adjustable Support Leg stood on the floor, and its
   Fine Adjustment Dial turned until no gap shows under the bar. **Pilot pass depth** is the most
-  the bit goes down in one pass of an inlay's
-  cuts, 0.1″ to begin with; a groove keeps the **Groove pass**. Neither is ever more than the
-  bit is wide, which is where the Origin itself starts "Pass Depth": with a narrower bit the step
-  sets the bit's width and says why. A pass depth is a setting of the Origin, so it is written in
+  the bit goes down in one pass in Pilot Mode, for an inlay's cuts and a juice groove's alike. It
+  is empty to begin with, and a pass is then as deep as its bit is wide: that is where the Origin
+  itself starts "Pass Depth", and Shaper's page for its 1/4″ ball-nose bit says never to cut
+  deeper than the bit's diameter in one pass. Shaper gives no figure for a 1/2″ round-nosed bit.
+  Tools saved by an earlier version held 0.1″ here and 1/8″ under **Deepest pass** whether or not
+  anyone had typed them: those two are taken as empty the first time such tools are read, and any
+  other figure is kept. A figure typed there is used wherever it is less
+  than the bit is wide, and never where it is more: with a narrower bit the step sets the bit's
+  width and says why. The groove no longer goes by the **Groove pass, by hand**, which is shallow
+  so that a hand can feed the wide bit steadily: with a 1/2″ bit a groove 1/4″ deep is one pass.
+  Its hints say what to change if a trial in scrap comes out scorched: the spindle speed down a
+  step, which is Shaper's advice for hardwood, or the feed up at the knob on BenchPilot, and a
+  pass added with "+" if the Origin labours. A pass depth is a setting of the Origin, so it is written in
   the Origin's units as it is typed, 0.0938 inch or 2.38 mm, and never rounded as a size of the
   board is. The passes a step counts are counted from those figures as they are entered.
   **Adaptive Speed on** is what the steps say to set.
@@ -1096,7 +1140,7 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
 ### About, shop safety and the version
 
 **About**, at the end of the toolbar, says who designed the app, that its code was written by
-Claude, and its version. Under them it has two more parts:
+Claude, and its version. Under them it has three more parts:
 
 - **Shop safety** quotes Norm Abram at the head of *The New Yankee Workshop*, on reading the
   safety rules of your power tools and wearing safety glasses. After the quotation, in the app's
@@ -1105,9 +1149,18 @@ Claude, and its version. Under them it has two more parts:
   it is, with no warranty. Its sizes and steps are to be checked, and a tool's manual followed
   where the two differ. You work at your own risk, and its author is not liable. It speaks for
   no tool maker and for nobody it quotes.
+- **Sources** lists the published pages the app draws on, each a link that opens in your
+  browser: Shaper's own pages for the Origin, the Workstation and BenchPilot, which the steps for
+  those tools follow, and where Norm Abram's words are printed. The pages were read while the app was
+  written and may have changed since; where the app and a page differ, follow the page.
 
 The same box is what a first launch puts up to be acknowledged. Then it also says why it is
-there, and it has a tick for **Acknowledged** and an **OK** button in place of **Close**.
+there, it has a tick for **Acknowledged** and an **OK** button in place of **Close**, and it
+leaves the sources out: they are for reading at leisure.
+
+In a window too small for the whole box, only its words scroll. The title and the buttons stay
+in view: **Close**, and at a first launch the tick and **OK**. Page Up, Page Down, the arrows,
+Home and End scroll the words wherever in the box the keyboard is.
 
 The version is the one in `package.json`, put into the page when it is
 built. A release moves it on by how big the change is: a patch for a fix, minor for something
@@ -1272,8 +1325,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 828 tests: shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 95 checks of the real window: the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 839 tests: shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 102 checks of the real window: the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```
