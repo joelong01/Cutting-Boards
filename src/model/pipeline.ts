@@ -4,7 +4,7 @@ import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, typ
 import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
 import { newId } from './ids';
-import { fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages, pocketDepthWords } from './shaper';
+import { INLAY_MILL_TITLE, INLAY_THROUGH, fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages, pocketDepthWords } from './shaper';
 import { inlayAsBuilt } from './inlay';
 import { BEST_SHAPER, pilots, type OriginUse } from './tools';
 import type { AccentStrip, Design, Finish, FinishPart, Inlay, PatternStrip, Stage, Step, StripSpec } from './types';
@@ -436,7 +436,7 @@ function ripSpares(design: Design, stage: Stage, names: Names) {
  * Run a design from a clear bench. `parts[i]` are the stages of steps[i], one for each
  * operation, and `steps[i]` is that step whole. When the recipe ends in a sound panel,
  * `finishing` has a stage for each finishing touch the design has turned on, in the order
- * the design gives (`Finish.order`), first of all one that measures the board (`measureStage`; with `Design.built`
+ * the design gives (`Finish.order`), first of all one that measures the board, after the milling of an inlay's wood if there is an inlay (`measureStage`; with `Design.built`
  * the rest are made from the board as measured, `asBuilt`, and marked `exact`), the stages of an inlay among them if it has one
  * (`inlayStages`, written for the Shaper Origin as `shaper` sets it up; a juice groove is too when `shaper.groove` says the Origin cuts it, see `grooveStages`), and one for sanding and oiling. Warnings are added to both views of a step, and
  * the instructions say where a size is set for good (`sayLastChances`).
@@ -540,14 +540,30 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
       add(perform(finishing[finishing.length - 1] ?? last, [rounded({ type: 'addFeet', diameter: finish.feet.diameter, height: finish.feet.height, inset: finish.feet.inset }, sizing.grid)], FEET_TITLE, names));
     }
     // Before the first of them, the feet alone included, the board is measured: every one of them is written for a size.
-    // The inlay's wood is asked about only when there is an inlay to cut: one that is ticked and has an outline the bit can cut.
-    const hasInlay = finishing.some((s) => s.finish === 'inlay');
+    // The inlay's wood is asked about only when there is an inlay to cut: one that is ticked and has an outline the bit can cut,
+    // so that there is wood milled for its pieces.
+    const milled = finishing.findIndex((s) => s.finish === 'inlay' && s.title === INLAY_MILL_TITLE);
+    const hasInlay = milled >= 0;
     // A measured thickness is what it is too: the inlay's own steps write the depths cut for it without rounding. The rest of the finishing keeps the design's.
     if (hasInlay && inlay !== finish.inlay) for (const s of finishing) if (s.finish === 'inlay') s.exact = true;
-    if (finishing.length) finishing.unshift(measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper) } : undefined));
+    // A measured board's sizes are what they are: its steps write them without rounding.
+    if (last !== glued) for (const s of finishing) s.exact = true;
+    if (finishing.length) {
+      const first: Stage[] = [];
+      if (hasInlay) {
+        // The wood for an inlay's pieces is milled before anything is measured, wherever the inlay comes in the finishing: it cannot be
+        // measured until it is milled, and the board and that wood are then measured, and typed into the app, in one go. That step is
+        // the recipe's, like every step before the measuring: it is written for the wood as designed. The board in it is the one every
+        // finishing step starts from, with nothing cut into it yet, at the size the app has for it, so that whatever reads the size of the
+        // board from an inlay's step reads the board the inlay is cut into. What it says is wrong with the inlay is kept as it was
+        // found for the wood as measured: the inlay's card shows it.
+        const [mill] = finishing.splice(milled, 1);
+        const { inlay: _inlaid, groovePath: _grooved, exact: _exact, warning: _warning, ...asDesigned } = inlay === finish.inlay ? mill : inlayStages(last, finish.inlay, shaper, names, fileBase(design.name))[0];
+        first.push({ ...asDesigned, slices: last.slices, size: last.size, finishing: last.finishing, ...(mill.warning ? { warning: mill.warning } : {}) });
+      }
+      finishing.unshift(...first, measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper) } : undefined));
+    }
   }
-  // A measured board's sizes are what they are: its steps write them without rounding.
-  if (last !== glued) for (const s of finishing) s.exact = true;
   return { parts, steps, finishing };
 }
 
@@ -577,34 +593,57 @@ function asBuilt(glued: Stage, built: Design['built']): Stage {
 }
 
 /**
- * The stage that measures the glued board, first of the finishing steps: the board as it will be
- * finished (`board`), with what to measure and what to do when it is not the size the recipe
- * gives (`glued`). Its sizes are a rule's, so they are written the preferred way. A board with
- * an inlay (`inlay`: as designed, as it is cut, and how deep its pockets are in the words of the
- * steps that cut them) has its wood measured too, since the depth of every cut in it and in the
- * pockets follows from that thickness.
+ * The stage that measures the glued board, before anything is cut into it: the board as it will
+ * be finished (`board`), which is the one the recipe makes (`glued`) unless another size was
+ * typed in. Its sizes are a rule's, so they are written the preferred way. A board with an inlay
+ * (`inlay`: as designed, as it is cut, and how deep its pockets are in the words of the steps
+ * that cut them) has the wood milled for its pieces measured too, since the depth of every cut
+ * in it and in the pockets follows from that thickness.
+ *
+ * The step is three things, kept apart. Its summary and actions are the instruction: measure,
+ * and come back to the app if a measurement is off. `entered.said` is what the app was told,
+ * and `entered.means` what follows from that for the steps after it.
+ *
+ * A board may be off by 1/32″. The inlay's wood may be off by half of what the cut that frees
+ * the pieces goes past it (`INLAY_THROUGH`): thicker than that and the pieces are not cut free.
  */
 function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay; deep: string }): Stage {
   const [L, , W] = board.size;
   const changed = board !== glued;
+  // Which of the two sides differs from the recipe's: only a side that does was typed, or it was typed as the recipe has it, which comes to the same.
+  const longer = Math.abs(L - glued.size[0]) > 1e-9, wider = Math.abs(W - glued.size[2]) > 1e-9;
+  // The inlay's wood, when a thickness other than the design's was typed for it.
+  const wood = !!inlay && inlay.cut !== inlay.designed;
+  const said = [
+    changed
+      ? (longer && wider
+        ? `You entered a board ${inches(L)} long and ${inches(W)} wide.`
+        : `You entered a ${longer ? 'length' : 'width'} of ${inches(longer ? L : W)} for the board. Its ${longer ? 'width' : 'length'} is taken to be as the recipe makes it: ${inches(longer ? W : L)}.`)
+      : `You entered nothing for the board, so it is taken to be as the recipe makes it: ${inches(L)} long and ${inches(W)} wide.`,
+    ...(inlay ? [wood
+      ? `You entered inlay wood ${inches(inlay.cut.stock)} thick.`
+      : `You entered nothing for the inlay's wood, so it is taken to be as designed: ${inches(inlay.cut.stock)} thick.`] : []),
+  ];
+  const means = [
+    changed
+      ? `The steps from here on are written for the board as you measured it, not for the ${inches(glued.size[0])} × ${inches(glued.size[2])} the recipe makes: a juice groove, an inlay and every distance from an edge are worked out from it. The steps before this one are the recipe's, and are not changed.`
+      : 'The steps from here on are written for that board: a juice groove, an inlay and every distance from an edge are worked out from it.',
+    ...(inlay ? [`The inlay's pieces are cut through ${inches(inlay.cut.stock)}${wood ? `, not the ${inches(inlay.designed.stock)} of the design` : ''}, and the pockets ${inlay.deep} deep, so the pieces stand ${inches(inlay.cut.stock - inlay.cut.depth)} above the board until they are made flush.`] : []),
+  ];
   return {
     kind: 'panel', slices: board.slices, size: board.size, title: BUILT_TITLE, finish: 'built',
-    summary: changed
-      ? `Measure the board as it has come out. The steps from here on are written for the board as it was measured, ${inches(L)} long and ${inches(W)} wide, not for the ${inches(glued.size[0])} × ${inches(glued.size[2])} the recipe makes: check that it still measures that.`
-      : `Measure the board as it has come out. The steps from here on are written for a board ${inches(L)} long and ${inches(W)} wide: a juice groove, an inlay and every distance from an edge are worked out from that. If yours is another size, say so in the app before going on.`,
+    // A size that was measured is written as it was measured, the inlay's wood as much as the board.
+    ...(changed || wood ? { exact: true as const } : {}),
+    summary: `Measure the board as it has come out${inlay ? ' and the wood milled for the inlay\'s pieces' : ''}, and come back to the app if ${inlay ? `the board is off by more than 1/32″ or the wood by more than ${INLAY_THROUGH / 2} inch` : 'it is off by more than 1/32″'}.`,
     actions: [
-      'Measure the length of the board, from end A to end B, along edge A and along edge B.',
-      'Measure the width of the board, from edge A to edge B, at end A and at end B.',
-      `If it is ${inches(L)} long and ${inches(W)} wide, to within 1/32″, go on to the next step.`,
-      `If it is not, open the design in the app and type the length and the width you measured into "${BUILT_TITLE}", under Finishing. Save the design, which updates its .board file.`,
-      'Then print the instructions again from this step on, and export again any file for the Shaper Origin: they are made afresh for the measured board.',
-      ...(inlay ? [
-        `Measure the thickness of the wood milled for the inlay's pieces. ${inlay.cut === inlay.designed
-          ? `If it is not ${inches(inlay.designed.stock)}, type what you measured into "Inlay wood as built" on the same card, save, and print and export again`
-          : `The steps are written for wood ${inches(inlay.cut.stock)} thick, as it was measured, not the ${inches(inlay.designed.stock)} of the design: check that it still measures that`}. `
-        + `The pieces are cut through that thickness, and the pockets ${inlay.deep} deep, so the pieces stand ${inches(inlay.cut.stock - inlay.cut.depth)} above the board until they are made flush.`,
-      ] : []),
+      `Measure the length of the board, from end A to end B, along edge A and along edge B. It should be ${inches(L)}, to within 1/32″.`,
+      `Measure the width of the board, from edge A to edge B, at end A and at end B. It should be ${inches(W)}, to within 1/32″.`,
+      ...(inlay ? [`Measure the thickness of the wood milled for the inlay's pieces, with calipers. It should be ${inches(inlay.cut.stock)}, to within ${INLAY_THROUGH / 2} inch: the cut that frees the pieces goes only ${INLAY_THROUGH} inch past that thickness.`] : []),
+      'If every measurement is within that, go on to the next step.',
+      `If one is not, come back to the app: open the design and type what you measured into "${BUILT_TITLE}", under Finishing. Save the design, which updates its .board file.`,
+      'Then print the instructions again from this step on, and export again any file for the Shaper Origin: they are made afresh for what you measured.',
     ],
+    entered: { said: said.join(' '), means: means.join(' ') },
   };
 }
 

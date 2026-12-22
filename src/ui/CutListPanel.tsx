@@ -7,7 +7,7 @@ import { PieceTable } from './PieceTable';
 import { OriginScreens } from './OriginScreens';
 import { speciesById } from '../model/species';
 import { Fragment } from 'react';
-import type { Design, Species, StockLine } from '../model/types';
+import type { Design, Species, Stage, StockLine } from '../model/types';
 import { batchOf, spareStrips } from '../model/pipeline';
 import { exactly, showMilled, showStep, type Write } from '../model/tools';
 import { sensible, showBoardFeet, showLength, showText } from '../model/units';
@@ -35,11 +35,25 @@ interface Props {
   hints?: string[][];
   /**
    * How every length is written: by the tool that makes it, as the Tools dialog says each is read
-   * (`writeWith` in tools.ts). A size no tool makes, the buy list and the finished board among
-   * them, is written the preferred way, which unless it is changed is the design's own notation
-   * and rounding, chosen in the Dimensions tile.
+   * (`writeWith` in tools.ts). A size no tool makes, the finished board among them, is written
+   * the preferred way, which unless it is changed is the design's own notation and rounding,
+   * chosen in the Dimensions tile. The buy list and the note under it are written the way lumber
+   * is (`write('lumber')`), which is the preferred way unless Tools sets it apart.
    */
   write: Write;
+}
+
+/**
+ * Under the step that measures the board: what was typed into the app for it, and in colour what
+ * that means for the steps after it. They are kept apart from the step's instruction, which is to measure.
+ */
+export function Entered({ entered, show }: { entered: NonNullable<Stage['entered']>; show: (text: string) => string }) {
+  return (
+    <>
+      <p className="entered">{show(entered.said)}</p>
+      <p className="entered-means">{show(entered.means)}</p>
+    </>
+  );
 }
 
 /**
@@ -47,7 +61,8 @@ interface Props {
  * thickness of lumber a row that says the board to ask for, and under it a line for each size
  * of piece cut from it (for a board not started from wood on hand: buying comes before milling, so it comes
  * first), the stock to mill, and (unless `steps` is false) the numbered
- * order of operations (with `tables`, each instruction followed by a table of the pieces it cuts), every length written the way its tool is read (`write`). A board started
+ * order of operations (with `tables`, each instruction followed by a table of the pieces it cuts), every length written the way its tool is read (`write`) and the
+ * buy list the way lumber is (`write('lumber')`). Under the step that measures the board is what was entered for it (`Entered`). A board started
  * from the wood on hand has a section before the stock: for each rough board, the cuts that break
  * it down into that stock, one operation a line, then what is left over. When the board as it
  * now stands needs more wood than was listed, a warning that says what is short is there
@@ -59,6 +74,8 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
   const u = sensible(write());
   /** A length in the chosen units. */
   const len = (v: number) => showLength(v, u);
+  // Lumber is written the way it is bought, which Tools can set apart from the preferred way: a yard measures in inches whatever the shop does.
+  const yard = sensible(write('lumber'));
   /** A wood's name. */
   const named = (id: string) => speciesById(species, id).name;
   const copies = design.stock?.copies ?? 1;
@@ -106,14 +123,14 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
                     <tr className="buy">
                       <td><b className="swatch" style={{ background: speciesById(species, row.species).color }} />{named(row.species)}</td>
                       <td>{words.lumber}</td>
-                      <td>{len(row.width)}</td>
-                      <td>{len(row.length)}</td>
+                      <td>{showLength(row.width, yard)}</td>
+                      <td>{showLength(row.length, yard)}</td>
                       <td>{showBoardFeet(row.boardFeet)}</td>
                     </tr>
                     {words.parts.map((part, k) => (
-                      <tr key={k} className="cut"><td colSpan={5}>For "{part.use}": {showText(part.text, u)}</td></tr>
+                      <tr key={k} className="cut"><td colSpan={5}>For "{part.use}": {showText(part.text, yard)}</td></tr>
                     ))}
-                    {words.more && <tr className="cut more"><td colSpan={5} className="dim">{showText(words.more, u)}</td></tr>}
+                    {words.more && <tr className="cut more"><td colSpan={5} className="dim">{showText(words.more, yard)}</td></tr>}
                   </Fragment>
                 );
               })}
@@ -122,9 +139,9 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
           <p className="note">
             What to ask for at the lumber yard: one board for each wood at each thickness of lumber, with every size of piece in "Stock to mill" below
             that comes from it cut one after another along it. The width is a whole number of strips side by side, with a saw kerf between each
-            and {len(cutList.allowance.width)} to straighten the first edge; a wider board helps only when it takes a row fewer.
-            A board that thin lines are ripped from has {len(HOLD)} more to hold while the last is ripped.
-            Lumber is named by its rough thickness in quarters of an inch: 8/4 is {len(2)} before milling.
+            and {showLength(cutList.allowance.width, yard)} to straighten the first edge; a wider board helps only when it takes a row fewer.
+            A board that thin lines are ripped from has {showLength(HOLD, yard)} more to hold while the last is ripped.
+            Lumber is named by its rough thickness in quarters of an inch: 8/4 is {showLength(2, yard)} before milling.
             It allows nothing for knots, sapwood or checked ends, and spacer strips, which any scrap makes, are not on it.
           </p>
         </div>
@@ -206,6 +223,7 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
           <li key={i}>
             <strong>{o.title}.</strong> {showStep(o.text, o.job, write, o.exact)}
             {o.actions && <ol className="actions">{o.actions.map((a, n) => <li key={n}>{showStep(a, o.job, write, o.exact)}</li>)}</ol>}
+            {o.entered && <Entered entered={o.entered} show={(text) => showStep(text, o.job, write, o.exact)} />}
             {o.warning && <span className="warning"> Check: {showStep(o.warning, o.job, write, o.exact)}</span>}
             {hints?.[i]?.map((h, n) => <p key={n} className="tip"><b>Hint:</b> {showStep(h, o.job, write, o.exact)}</p>)}
             {tables?.[i] && <PieceTable pieces={tables[i]} species={species} write={write} />}

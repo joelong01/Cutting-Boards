@@ -56,8 +56,8 @@ export interface CutList {
   finished: [number, number, number];
   /** Finished volume over rough stock volume. */
   yield: number;
-  /** One for each stage that has something to say. `actions` is what the stage does one action at a time, where it says (`Stage.actions`). `warning` is the stage's warning or error, if it has one; `job` is the stage's (`Stage.job`), which says whose units its sizes are written in. */
-  operations: { title: string; text: string; warning?: string; job?: Stage['job']; actions?: string[]; exact?: true; screens?: OriginScreen[] }[];
+  /** One for each stage that has something to say. `actions` is what the stage does one action at a time, where it says (`Stage.actions`). `warning` is the stage's warning or error, if it has one; `job` is the stage's (`Stage.job`), which says whose units its sizes are written in. `entered` is what the step that measures the board says was typed into the app, and what that means (`Stage.entered`). */
+  operations: { title: string; text: string; warning?: string; job?: Stage['job']; actions?: string[]; exact?: true; screens?: OriginScreen[]; entered?: Stage['entered'] }[];
   allowance: Allowance;
 }
 
@@ -106,7 +106,7 @@ export function buildCutList(stages: Stage[], design?: Pick<Design, 'allowance'>
     finished: last.size,
     yield: stockVolume > 0 ? finishedVolume / stockVolume : 0,
     operations: stages.filter((s) => s.summary || s.error || s.warning)
-      .map((s) => ({ title: s.title, text: s.summary, warning: s.error ?? s.warning, ...(s.job ? { job: s.job } : {}), ...(s.exact ? { exact: s.exact } : {}), ...(s.actions?.length ? { actions: s.actions } : {}), ...(s.screens?.length ? { screens: s.screens } : {}) })),
+      .map((s) => ({ title: s.title, text: s.summary, warning: s.error ?? s.warning, ...(s.job ? { job: s.job } : {}), ...(s.exact ? { exact: s.exact } : {}), ...(s.actions?.length ? { actions: s.actions } : {}), ...(s.screens?.length ? { screens: s.screens } : {}), ...(s.entered ? { entered: s.entered } : {}) })),
     allowance,
   };
 }
