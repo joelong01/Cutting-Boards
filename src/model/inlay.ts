@@ -1,4 +1,4 @@
-import { fitToBit } from './bitfit';
+import { fitToBit, type FitMark } from './bitfit';
 import { after, boxOf, movedPath, type Matrix, type SvgDrawing } from './svg';
 import type { GroovePath, Inlay, InlayArt, InlayShape } from './types';
 
@@ -127,10 +127,16 @@ export interface Placed {
   box: Box;
   /** How far fitting it to the bit moved the outline at most, in inches: absent when it is as drawn. */
   moved?: number;
-  /** Set when fitting to the bit left nothing of it: the bit cannot cut it at all. */
+  /** Set when the bit cannot get into it anywhere, so fitting it to the bit leaves nothing: it cannot be cut at all, fitted or as drawn. */
   lost?: true;
   /** Set when fitting left it in more pieces than it was drawn in: a neck thinner than the bit has gone. */
   apart?: true;
+  /**
+   * Each place on the board where the bit cannot follow this outline as it was drawn (`FitMark`),
+   * whether or not the outline is fitted: fitted, it is changed there; cut as drawn, its piece
+   * binds there. Absent when there is none, or no bit was given.
+   */
+  marks?: FitMark[];
 }
 
 /**
@@ -190,9 +196,11 @@ export const rounds = (inlay: Inlay) => inlay.round !== false;
  * Every outline of an inlay where it is on the top of a board `size` (length, width), in the
  * order drawn. Given the size of the bit that cuts them (`bit`), and unless the inlay says not
  * (`Inlay.round`), each is the outline as it will be cut: fitted to that bit, with how far that
- * moved it. One the bit cannot cut at all stays as drawn, marked as lost. The fitting is done at
+ * moved it. One the bit cannot get into at all stays as drawn, marked as lost, and that is so
+ * when the outlines are cut as drawn too. The fitting is done at
  * the drawing's size before it is turned and moved to its place, which change nothing in it, so
- * moving a drawing about does not fit it afresh.
+ * moving a drawing about does not fit it afresh. The places the bit cannot follow are found the
+ * same way, and are given even when the outlines are cut as drawn: that is where they will bind.
  */
 export function placedShapes(inlay: Inlay, size: [number, number], bit = 0): Placed[] {
   const fit = bit > 0 && rounds(inlay);
@@ -201,12 +209,17 @@ export function placedShapes(inlay: Inlay, size: [number, number], bit = 0): Pla
     const sized: Matrix = [a.scale, 0, 0, a.scale, 0, 0];
     const m = placing({ ...a, scale: 1, width: a.width * a.scale, height: a.height * a.scale }, size);
     return a.shapes.map((s) => {
-      const fitted = fit ? fitToBit(movedPath(s.d, sized), bit) : null;
+      // Tried against the bit even when it is cut as drawn, for the places the bit cannot follow.
+      const tried = bit > 0 ? fitToBit(movedPath(s.d, sized), bit) : null;
+      const fitted = fit ? tried : null;
       const d = fitted ? movedPath(fitted.d, m) : movedPath(s.d, placing(a, size));
+      const marks = (tried?.marks ?? []).map((k): FitMark => ({ ...k, x: m[0] * k.x + m[2] * k.y + m[4], y: m[1] * k.x + m[3] * k.y + m[5] }));
       return {
         key: shapeKey(a.id, s.id), art: a.id, id: s.id, wood: s.wood, ...(s.role ? { role: s.role } : {}), d, box: boxOf(d),
         ...(fitted && fitted.moved > 0 ? { moved: fitted.moved } : {}),
-        ...(fitted && fitted.parts === 0 ? { lost: true as const } : {}), ...(fitted && fitted.parts > fitted.drawn ? { apart: true as const } : {}),
+        // An outline the bit cannot get into at all cannot be cut, whether or not the outlines are fitted: a pocket has to have the bit in it.
+        ...(tried && tried.parts === 0 ? { lost: true as const } : {}), ...(fitted && fitted.parts > fitted.drawn ? { apart: true as const } : {}),
+        ...(marks.length ? { marks } : {}),
       };
     });
   });

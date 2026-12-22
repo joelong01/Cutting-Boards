@@ -56,9 +56,20 @@ const TAPE_CLEAN = 'ShaperTape does not stick well to dusty wood, and a strip th
  * when the bit can cut no pocket, and then there is no such hint.
  */
 const testFirst = (stage: Stage): string[] => {
-  const file = /"([^"]* - test pockets\.svg)"/.exec(stage.summary)?.[1];
+  const file = /"([^"]* - test pockets(?: for BenchPilot)?\.svg)"/.exec(stage.summary)?.[1];
   return file ? [`Unless you are very comfortable with the Origin, cut a test pocket in scrap before you touch the board. Use "${file}" on the Origin: it is the same pockets alone. With a new inlay the test pocket is also how you zero in on the right pocket offset, which changes with the bit, the wood and the shape. A pocket that comes out wrong in scrap costs an offcut. The same pocket in the board has to be repaired.`] : [];
 };
+
+/**
+ * A cut BenchPilot makes. Its steps are written from Shaper's guides and nothing else: this says
+ * so, and what a first run in scrap is for. It is the one hint here that is not experience.
+ */
+const PILOT_FIRST = 'The steps for BenchPilot are written from Shaper\'s guides and have not been tried at a bench. A first run in scrap, with the same file and the same settings, shows what the tool really does where the guides say nothing: how a run under way is stopped, what it does with a part narrower than the bit, and what the screen shows when a run ends.';
+
+/** Setting the grid from edges that are already shaped: the order of the finishing steps is the design's, and its cards move it. */
+const GRID_SQUARE = 'A probe finds a square edge more surely than a shaped one, and the grid is only as true as its touches. The ↑ on this cut\'s card, "Do this earlier", moves the cut ahead of the edge details, and the grid is then set from edges that are still square.';
+/** Whether a stage that sets the grid has the probe lowered past an edge detail (`gridFrom` in shaper.ts). */
+const gridShaped = (stage: Stage) => (stage.actions ?? []).some((a) => a.includes('The edges of the board are already shaped'));
 
 /** Placing a file. */
 const PLACE_TRIAL = 'The last moment a wrong placing costs nothing is before the first cut. The Origin run right round the drawing with the spindle off and the bit up shows where it will really cut, and whether it can see enough tape all the way.';
@@ -105,8 +116,12 @@ export function hintsFor(stage: Stage, stages: Stage[]): string[] {
     const what = stage.title.replace(/^Inlay: /, '');
     if (/^mill the wood/.test(what)) return [INLAY_THIN];
     if (/^rout the .* pieces$/.test(what)) return [BIT_SIZE, PIECES_TAPE, PIECES_SKIN, POWER];
+    // BenchPilot feeds the cut itself: what is said of taking the clean cut slowly is not for it.
+    if (/^rout the .* pieces with BenchPilot$/.test(what)) return [PILOT_FIRST, BIT_SIZE, PIECES_TAPE, POWER];
+    if (what === 'cut the pockets with BenchPilot') return [PILOT_FIRST, POWER];
     if (what === 'tape and scan the board') return [...testFirst(stage), BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN];
     if (what === 'scan the board on the Workstation') return [...testFirst(stage), BENCH_PUSH];
+    if (what === 'set the grid from the edges of the board') return gridShaped(stage) ? [GRID_SQUARE] : [];
     if (what === 'place the pockets file') return [PLACE_TRIAL, POWER];
     if (/^clear the large pockets/.test(what) || /^rout the (small )?pockets/.test(what)) return [POCKET_FLOOR];
     if (what === 'fit the pieces') return [...fitCoarse(stage), FIT_BETWEEN, FIT_EDGE, POCKET_PATCH];
@@ -117,9 +132,10 @@ export function hintsFor(stage: Stage, stages: Stage[]): string[] {
   if (stage.finish === 'groove') {
     // Cut with the Origin the groove is several stages, and only the one that cuts has screens; cut with a router it is one.
     if (!stages.some((s) => s.finish === 'groove' && s.screens)) return [GROOVE_SCRAP, GROOVE_BURN];
-    if (stage.screens) return [GROOVE_SCRAP, POWER];
+    if (stage.screens) return stage.screens.some((s) => s.pilot) ? [PILOT_FIRST, GROOVE_SCRAP, POWER] : [GROOVE_SCRAP, POWER];
     if (stage.title === 'Juice groove: tape and scan the board') return [BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN];
     if (stage.title === 'Juice groove: scan the board on the Workstation') return [BENCH_PUSH];
+    if (stage.title === 'Juice groove: set the grid from the edges of the board') return gridShaped(stage) ? [GRID_SQUARE] : [];
     return [];
   }
   if (stage.finish === 'chamfer' || stage.finish === 'roundover') return [EDGE_ORDER];

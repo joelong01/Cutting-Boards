@@ -39,7 +39,34 @@ export interface Fitted {
   parts: number;
   /** How many separate pieces it was as drawn: a path may hold several. */
   drawn: number;
+  /** Each place where a round bit cannot follow the outline as drawn: see `FitMark`. None when the outline suits the bit. */
+  marks: FitMark[];
 }
+
+/**
+ * One place where a bit cannot follow an outline as it is drawn: a corner too sharp, or a part
+ * thinner than the bit. Fitting the outline to the bit changes it there. Cut as drawn, the piece
+ * keeps wood there that its pocket does not have room for, and binds.
+ */
+export interface FitMark {
+  /** Where: the point of the drawn outline, or of the fitted one, that is farthest from the other. */
+  x: number;
+  y: number;
+  /** How far apart the two outlines are there, in inches. */
+  by: number;
+  /** Whether fitting takes the shape away here (a point, a tab, a corner that sticks out) or fills it in (a notch, a corner that points inward). */
+  kind: 'off' | 'in';
+}
+
+/**
+ * A difference between an outline and itself fitted that is smaller than this is not marked.
+ * Three thousandths is enough to stop a piece going into its pocket, and is what an octagon's
+ * corner loses to a 1/16″ bit; under two, a curve drawn as short lines begins to show as
+ * differences that are not there (and `SAME` calls the outline unchanged).
+ */
+const MARK = 0.003;
+/** A place stands clear of the other outline, and so belongs to a mark, from this far off: under `MARK`, so that a run of corners is not broken where it dips. */
+const CLEAR = 0.002;
 
 /** Each closed run of an outline as a ring of points, its curves stepped along in short lines. */
 export function ringsOf(d: string): Pt[][] {
@@ -175,6 +202,92 @@ export function leftOf(d: string, bit: number, wall: number, margin = 0): number
   return out;
 }
 
+/** Rings as Clipper takes them: whole numbers, `SCALE` to the inch. */
+const scaled = (rings: Pt[][]): clipperModule.Paths => rings.map((ring) => ring.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) })));
+
+/**
+ * Where an outline and itself fitted to a bit differ by more than `MARK`: each place that only
+ * one of them covers, marked at its point farthest from the other outline, with how far that is
+ * (or the size of the place itself, when it is smaller than that). `start` is the
+ * outline as Clipper holds it, `rings` the same as drawn, `fitted` the fitted rings. The widest
+ * difference comes first.
+ *
+ * A patch that only one outline covers is often several places joined by a hairline: along a
+ * straight edge the two outlines all but touch, so the slivers at the two corners of that edge
+ * come back as one patch. So a patch is read corner by corner: each run of its corners that
+ * stand clear of the other outline, joined by edges that stand clear of it too, is one place.
+ */
+function marksOf(start: clipperModule.Paths, rings: Pt[][], fitted: Pt[][]): FitMark[] {
+  const fit = Clipper.Clipper.SimplifyPolygons(scaled(fitted), Clipper.PolyFillType.pftEvenOdd);
+  /** The patches of one that the other does not cover, each with its farthest point from `other`. */
+  const only = (a: clipperModule.Paths, b: clipperModule.Paths, other: Pt[][], kind: FitMark['kind']): FitMark[] => {
+    const clip = new Clipper.Clipper();
+    clip.AddPaths(a, Clipper.PolyType.ptSubject, true);
+    clip.AddPaths(b, Clipper.PolyType.ptClip, true);
+    const patches: clipperModule.Paths = [];
+    clip.Execute(Clipper.ClipType.ctDifference, patches, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
+    return patches.flatMap((patch) => {
+      const far = patch.map((q) => {
+        const pt: Pt = [q.X / SCALE, q.Y / SCALE];
+        return { pt, by: farFrom(pt, other) };
+      });
+      const n = far.length, clear = CLEAR;
+      /** Whether the patch's edge from corner `i` to the next stays clear of the other outline: at both ends and in its middle. */
+      const joined = (i: number) => {
+        const a = far[i], b = far[(i + 1) % n];
+        return a.by >= clear && b.by >= clear && farFrom([(a.pt[0] + b.pt[0]) / 2, (a.pt[1] + b.pt[1]) / 2], other) >= clear;
+      };
+      // Read from just after a break, so that no run is cut in two by where the ring happens to begin.
+      const from = (far.findIndex((_v, i) => !joined(i)) + 1) % n;
+      // Each run, as the places of its corners in the patch.
+      const runs: number[][] = [];
+      let run: number[] = [];
+      for (let k = 0; k < n; k++) {
+        const i = (from + k) % n;
+        if (far[i].by >= clear) run.push(i);
+        if (run.length && !joined(i)) {
+          runs.push(run);
+          run = [];
+        }
+      }
+      if (run.length) runs.push(run);
+      return runs.flatMap((at) => {
+        const best = at.map((i) => far[i]).reduce((a, b) => (b.by > a.by ? b : a));
+        if (best.by < MARK) return [];
+        // A place is no bigger than itself: a sliver that fitting takes away whole is far from everything that is left,
+        // and that distance is not how much of it there is. So the size is held to the longer side of the box round the place:
+        // its own corners and the one on either side of them, where it meets the other outline (a sharp corner is one corner standing clear).
+        const r = (at.length >= n ? at : [(at[0] - 1 + n) % n, ...at, (at[at.length - 1] + 1) % n]).map((i) => far[i]);
+        const xs = r.map((v) => v.pt[0]), ys = r.map((v) => v.pt[1]);
+        const across = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+        return [{ x: best.pt[0], y: best.pt[1], by: Math.max(MARK, Math.min(best.by, across)), kind }];
+      });
+    });
+  };
+  return [...only(start, fit, fitted, 'off'), ...only(fit, start, rings, 'in')].sort((p, q) => q.by - p.by);
+}
+
+// What growing an outline gave, by distance and outline: a card that draws where the bit goes asks for the same ones every time it is drawn.
+const offsets = new Map<string, string>();
+
+/**
+ * An outline grown by `by` inches all round (shrunk, when it is negative), as path data: where
+ * the middle of a bit runs when it cuts outside the outline, or inside it. Empty when shrinking
+ * leaves nothing. What it gave is kept, so asking again costs nothing.
+ */
+export function offsetPath(d: string, by: number): string {
+  const key = `${by}|${d}`;
+  const seen = offsets.get(key);
+  if (seen !== undefined) return seen;
+  const start = Clipper.Clipper.SimplifyPolygons(scaled(ringsOf(d)), Clipper.PolyFillType.pftEvenOdd);
+  /** A number of the path, to a hundred-thousandth of an inch. */
+  const n = (v: number) => String(Math.round((v / SCALE) * 1e5) / 1e5);
+  const out = (Math.abs(by) < 1e-9 ? start : grown(start, by)).filter((p) => p.length > 2).map((p) => `M${p.map((q) => `${n(q.X)} ${n(q.Y)}`).join('L')}Z`).join('');
+  if (offsets.size > 2000) offsets.clear();
+  offsets.set(key, out);
+  return out;
+}
+
 // What fitting gave, by bit and outline: the same outlines are asked for again every time the board is drawn.
 const known = new Map<string, Fitted>();
 
@@ -192,7 +305,8 @@ export function fitToBit(d: string, bit: number): Fitted {
   const rings = ringsOf(d);
   /** The outline as it was given. */
   const drawn = pieces(rings);
-  const whole = (parts: number): Fitted => ({ d, moved: 0, parts, drawn });
+  /** The outline left exactly as drawn, in `parts` pieces: nothing moved, and nowhere marked. */
+  const whole = (parts: number): Fitted => ({ d, moved: 0, parts, drawn, marks: [] });
   let out: Fitted;
   if (!(bit > 0) || !rings.length) out = whole(drawn);
   else {
@@ -210,7 +324,7 @@ export function fitToBit(d: string, bit: number): Fitted {
       const n = (v: number) => String(Math.round(v * 1e5) / 1e5);
       out = moved < SAME
         ? whole(parts)
-        : { d: fitted.map((ring) => `M${ring.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`).join(''), moved, parts, drawn };
+        : { d: fitted.map((ring) => `M${ring.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`).join(''), moved, parts, drawn, marks: marksOf(start, rings, fitted) };
     }
   }
   if (known.size > 2000) known.clear();

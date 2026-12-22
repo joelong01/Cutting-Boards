@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitToBit, ringsOf } from './bitfit';
+import { fitToBit, offsetPath, ringsOf } from './bitfit';
 import { boxOf } from './svg';
 
 /** The area inside an outline's rings, holes taken off: by the shoelace rule on the biggest ring less the rest. */
@@ -39,7 +39,7 @@ describe('fitting an outline to a bit', () => {
 
   it('leaves an outline that already suits the bit exactly as it was given, curves and all', () => {
     const dot = circle(1, 1, 0.125);
-    expect(fitToBit(dot, BIT)).toEqual({ d: dot, moved: 0, parts: 1, drawn: 1 });
+    expect(fitToBit(dot, BIT)).toEqual({ d: dot, moved: 0, parts: 1, drawn: 1, marks: [] });
   });
 
   it('gives the same outline when what it made is fitted again', () => {
@@ -84,5 +84,58 @@ describe('fitting an outline to a bit', () => {
 
   it('changes nothing for a bit of no size', () => {
     expect(fitToBit('M0 0L1 0L1 1L0 1Z', 0).moved).toBe(0);
+  });
+
+  it('marks every place the bit cannot follow, one for each: the slivers at two corners of one edge are two places, not one', () => {
+    const { marks } = fitToBit('M0 0L8 0L8 8L0 8Z', BIT);
+    // Each corner of the square, by what rounding it to the bit's radius takes off its point: r(√2 − 1).
+    expect(marks).toHaveLength(4);
+    expect(marks.map((k) => `${Math.round(k.x)},${Math.round(k.y)}`).sort()).toEqual(['0,0', '0,8', '8,0', '8,8']);
+    for (const k of marks) {
+      expect(k.kind).toBe('off');
+      expect(k.by).toBeCloseTo(R * (Math.SQRT2 - 1), 3);
+    }
+    // A corner that points inward is filled in, not taken away: an L has five corners that stick out and one that does not.
+    const el = fitToBit('M0 0L4 0L4 2L2 2L2 4L0 4Z', BIT).marks;
+    expect(el.filter((k) => k.kind === 'off')).toHaveLength(5);
+    expect(el.filter((k) => k.kind === 'in')).toHaveLength(1);
+    expect(el.find((k) => k.kind === 'in')!.x).toBeCloseTo(2, 1);
+    // The widest difference is first, and an outline that already suits the bit has none.
+    const spike = fitToBit('M0 0L3 0.4L0 0.8Z', BIT).marks;
+    expect(spike[0].by).toBeGreaterThan(spike[1].by);
+    expect(spike[0].x).toBeCloseTo(3, 3);
+    expect(fitToBit(circle(1, 1, 0.5), BIT).marks).toEqual([]);
+  });
+
+  it('marks a corner that is only a little too sharp for the bit, and sizes a place by itself, not by how far it is from what is left', () => {
+    // A six-sided and an eight-sided outline, 2″ a side: rounding a corner to the bit's radius takes r(1/cos(half its turn) − 1) off its point.
+    // That is about a hundredth of an inch for six sides and half of that for eight, and it is still where a piece cut as drawn binds in its pocket.
+    const k = Math.SQRT2, h = Math.sqrt(3);
+    const hexagon = `M1 0L3 0L4 ${h}L3 ${2 * h}L1 ${2 * h}L0 ${h}Z`;
+    const octagon = `M${k} 0L${k + 2} 0L${2 * k + 2} ${k}L${2 * k + 2} ${k + 2}L${k + 2} ${2 * k + 2}L${k} ${2 * k + 2}L0 ${k + 2}L0 ${k}Z`;
+    const six = fitToBit(hexagon, BIT).marks, eight = fitToBit(octagon, BIT).marks;
+    expect(six).toHaveLength(6);
+    expect(eight).toHaveLength(8);
+    for (const m of six) expect(m.by).toBeCloseTo(R * (1 / Math.cos(Math.PI / 6) - 1), 3);
+    for (const m of eight) expect(m.by).toBeCloseTo(R * (1 / Math.cos(Math.PI / 8) - 1), 3);
+    expect(Math.max(...eight.map((m) => m.by))).toBeLessThan(0.01);
+    // A corner turned at a radius the bit can follow is no place at all, however many short lines it is drawn as.
+    expect(fitToBit(circle(1, 1, 0.5), BIT).marks).toEqual([]);
+    // A sliver 0.05″ wide and 1″ long, drawn 2″ away from a square: fitting takes it away whole. It is 2″ from everything
+    // that is left, and that is not its size: the place is as big as the sliver is long.
+    const [gone, ...corners] = fitToBit('M0 0L2 0L2 2L0 2ZM4 0L4.05 0L4.05 1L4 1Z', BIT).marks;
+    expect(gone.kind).toBe('off');
+    expect(gone.x).toBeGreaterThanOrEqual(4);
+    expect(gone.by).toBeCloseTo(1, 6);
+    expect(corners).toHaveLength(4);
+  });
+
+  it('gives where the middle of a bit runs: an outline grown by the bit\'s radius, or shrunk by it', () => {
+    const out = boxOf(offsetPath('M0 0L2 0L2 1L0 1Z', R)), inn = boxOf(offsetPath('M0 0L2 0L2 1L0 1Z', -R));
+    expect([out.x, out.y, out.width, out.height].map((v) => Math.round(v * 1e4) / 1e4)).toEqual([-R, -R, 2 + BIT, 1 + BIT]);
+    expect([inn.x, inn.y, inn.width, inn.height].map((v) => Math.round(v * 1e4) / 1e4)).toEqual([R, R, 2 - BIT, 1 - BIT]);
+    // Shrunk by more than half its width there is nothing left; by nothing, it is the outline.
+    expect(offsetPath('M0 0L2 0L2 1L0 1Z', -0.6)).toBe('');
+    expect(boxOf(offsetPath('M0 0L2 0L2 1L0 1Z', 0))).toEqual({ x: 0, y: 0, width: 2, height: 1 });
   });
 });

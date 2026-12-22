@@ -6,12 +6,12 @@ import { volume as pieceVolume } from './geometry';
 import { artBox, artFrom, grooveFrame, inlayAsBuilt, inlayOf, inlayWoods, NO_INLAY, offBoard, outlinesBox, placedShapes, snappedMove, shapeKey, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood } from './inlay';
 import { run } from './pipeline';
 import { defaultDesign } from './presets';
-import { clearingBit, fitNote, grooveSvg, inlayProblems, passes, piecesCsv, piecesSvg, pocketKind, pocketsSvg, shaperFiles, sheetFor, testPockets, testPocketsSvg, turnAdvice } from './shaper';
+import { clearingBit, filesForOrigin, filesForOriginNote, fitNote, grooveSvg, inlayPilot, inlayProblems, passes, piecesCsv, piecesSvg, pocketKind, pocketsSvg, shaperFiles, sheetFor, testPockets, testPocketsSvg, turnAdvice } from './shaper';
 import { leftOf, reachOf } from './bitfit';
 import { BUILTIN_SPECIES } from './species';
 import { validateDesign, zipName } from './storage';
 import { boxOf, pathRuns, readSvg, svgLength, svgTransform } from './svg';
-import { BEST_SHAPER, DEFAULT_TOOLS, TOOL_LIST, originFor, showStep, toolFor, validShaper, validTools, withGrooveBy, writeWith } from './tools';
+import { BEST_SHAPER, DEFAULT_TOOLS, NO_PILOT, TOOL_LIST, originFor, showStep, toolFor, validShaper, validTools, withGrooveBy, withPilot, writeWith } from './tools';
 import type { Design, Inlay, Stage } from './types';
 
 /** A drawing like the ones this was written for: a long shape and three 1/4″ dots, in millimetres, with no woods named. */
@@ -931,7 +931,9 @@ describe('the Shaper setup under Tools', () => {
     expect(place).toContain('Tap "X" and type 0, then tap "Y" and type 0.');
     expect(showStep(place, 'groove', writeWith(DEFAULT_TOOLS, { imperial: true, metric: false, decimal: false }))).toContain(`the groove's line should be ${inches(Math.round(path.x0 * 32) / 32)} in from end A and ${inches(Math.round((Z - path.z1) * 32) / 32)} in from edge B`);
     const rout = lined[3].actions!.join(' ');
-    expect(rout).toContain('check its cut type reads "On-line": the file marks it so. Set "Offset" to 0.');
+    // A cut on the line takes no offset on the Origin: none is set, and the screen is drawn with none.
+    expect(rout).toContain('check its cut type reads "On-line": the file marks it so. An "On-line" cut takes no offset.');
+    expect(rout).not.toContain('Set "Offset"');
     expect(rout).not.toMatch(/"Inside"|rectangle/);
     expect(rout).toMatch(/Pass 1 of \d: set "Depth" to/);
     expect(rout).toContain('Final pass');
@@ -939,7 +941,7 @@ describe('the Shaper setup under Tools', () => {
     expect(steps(at({ align: true }), { ...origin, autoPass: true })[3].actions!.join(' ')).toContain('Tap the AutoPass button');
     // The screen for each cut: on the line with no offset, a pass at a time and then the last one deeper.
     const screens = lined[3].screens!;
-    expect(screens.every((s) => s.type === 'On-line' && s.offset === '0' && !s.auto)).toBe(true);
+    expect(screens.every((s) => s.type === 'On-line' && s.offset === 'none' && !s.auto)).toBe(true);
     expect(screens.map((s) => s.name)).toEqual([...screens.slice(0, -1).map((_s, i) => `Pass ${i + 1} of ${screens.length - 1}`), 'Final pass']);
     expect(new Set(screens.map((s) => s.depth)).size).toBe(screens.length);
     // With AutoPass the passes are one screen, with the depth of a pass on it, and the last pass has it off.
@@ -1030,7 +1032,7 @@ describe('the Shaper setup under Tools', () => {
     expect(DEFAULT_TOOLS.shaper).toEqual(BEST_SHAPER);
     expect(validTools({ tools: {} }).shaper).toEqual(BEST_SHAPER);
     expect(validShaper({ clearBit: 0.5, detailBit: 'small', speed: 9, pass: 0.0625, rough: -1, fitStep: 0.002 }))
-      .toEqual({ clearBit: 0.5, detailBit: 0.125, speed: 4, pass: 0.0625, rough: 0.02, fitStep: 0.002, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up' });
+      .toEqual({ clearBit: 0.5, detailBit: 0.125, speed: 4, pass: 0.0625, rough: 0.02, fitStep: 0.002, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up', pilot: NO_PILOT });
     // A wider bit and the flutes are kept when they are ones there can be, and are none and up-spiral when not.
     expect(validShaper({ wideBit: 16 / 25.4, clearFlute: 'down', detailFlute: 'compression' })).toMatchObject({ wideBit: 16 / 25.4, clearFlute: 'down', detailFlute: 'compression' });
     expect(validShaper({ wideBit: 3, clearFlute: 'sideways', detailFlute: 7 })).toMatchObject({ wideBit: 0, clearFlute: 'up', detailFlute: 'up' });
@@ -1077,11 +1079,73 @@ describe('an inlay fitted to the bit', () => {
     expect(a.width).toBeLessThan(boxes(rawPockets.text)[0].width - 1);
   });
 
-  it('says on the card what it changed, and nothing when the outlines are cut as drawn', () => {
+  it('says on the card what it changed, and where the pieces will bind when the outlines are cut as drawn', () => {
     expect(fitNote(drawn, size, BEST_SHAPER)).toMatch(/^1 outline is changed to suit the 1\/8″ bit: every corner is rounded to 1\/16″/);
-    expect(fitNote(asDrawn, size, BEST_SHAPER)).toBeUndefined();
+    // Each of the triangle's three corners is a place the outline changes, and they are marked on the plan.
+    expect(fitNote(drawn, size, BEST_SHAPER)).toMatch(/The 3 places where an outline changes are marked on the plan\.$/);
+    // Cut as drawn nothing is changed, but the bit still cannot follow those corners: the card says the pieces will bind there.
+    expect(fitNote(asDrawn, size, BEST_SHAPER)).toMatch(/^Cut as drawn, the pieces will bind in 3 places, marked on the plan: the 1\/8″ bit cannot follow the outline there/);
     const dots = inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="1in" viewBox="0 0 1 1"><circle cx="0.5" cy="0.5" r="0.25"/></svg>');
     expect(fitNote(dots, size, BEST_SHAPER)).toBe('Every outline can be cut with the 1/8″ bit as drawn.');
+    // An outline the bit can follow all the way round has nothing to say when it is cut as drawn.
+    expect(fitNote({ ...dots, round: false }, size, BEST_SHAPER)).toBeUndefined();
+  });
+
+  it('marks a tab too thin for the bit, which the area a bit covers cannot see: taken away when the outline is fitted, and where the piece binds when it is not', () => {
+    // An 8″ square with a tab 1/16″ wide standing 1/8″ out of one side: a 1/8″ bit cannot enter the tab's pocket.
+    const tab = inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="9in" height="9in" viewBox="0 0 9 9"><path d="M0.5 0.5L4 0.5L4 0.375L4.0625 0.375L4.0625 0.5L8.5 0.5L8.5 8.5L0.5 8.5Z"/></svg>');
+    const cutAsDrawn: Inlay = { ...tab, round: false };
+    // How much of the pocket the bit covers says nothing of it: all but two parts in ten thousand, as for a plain square.
+    const [raw] = placedShapes(cutAsDrawn, size, 0.125);
+    const covered = reachOf(raw.d, 0.125);
+    expect(covered.reached / covered.area).toBeGreaterThan(0.9995);
+    for (const inlay of [tab, cutAsDrawn]) {
+      const [shape] = placedShapes(inlay, size, 0.125);
+      // The tab and the four corners of the square: the tab first, as the widest difference.
+      expect(shape.marks).toHaveLength(5);
+      const [worst, ...corners] = shape.marks!;
+      expect(worst.kind).toBe('off');
+      expect(worst.by).toBeGreaterThan(0.1);
+      // It is at the end of the tab, which is the top of the outline as drawn, 3 1/2″ along it.
+      expect(worst.y).toBeCloseTo(raw.box.y, 2);
+      expect(worst.x).toBeGreaterThan(raw.box.x + 3.49);
+      expect(worst.x).toBeLessThan(raw.box.x + 3.57);
+      for (const c of corners) expect(c.by).toBeLessThan(0.03);
+    }
+    // Fitted, the tab is gone from the outline that is cut; as drawn, it is still there, and the card says the piece will bind.
+    const [fitted] = placedShapes(tab, size, 0.125);
+    expect(fitted.moved).toBeGreaterThan(0.1);
+    // All but a hundredth of an inch of the tab's 1/8″ is gone.
+    expect(fitted.box.height).toBeLessThan(8.01);
+    expect(raw.moved).toBeUndefined();
+    expect(raw.box.height).toBeCloseTo(8.125, 3);
+    expect(fitNote(tab, size, BEST_SHAPER)).toMatch(/The 5 places where an outline changes are marked on the plan\.$/);
+    expect(fitNote(cutAsDrawn, size, BEST_SHAPER)).toMatch(/^Cut as drawn, the pieces will bind in 5 places, marked on the plan: .* by about 1\/8″ at the most/);
+    // With no bit given there is nothing to mark.
+    expect(placedShapes(tab, size)[0].marks).toBeUndefined();
+  });
+
+  it('puts each mark where its place is on the board, when the drawing is sized, turned and moved', () => {
+    // The square with its tab at half size, a quarter turn round and off the middle of the board: the tab is 1/32″ wide now, and still too thin for the bit.
+    const tab = inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="9in" height="9in" viewBox="0 0 9 9"><path d="M0.5 0.5L4 0.5L4 0.375L4.0625 0.375L4.0625 0.5L8.5 0.5L8.5 8.5L0.5 8.5Z"/></svg>');
+    const placed = withArtSet(tab, 'art-1', { scale: 0.5, turn: 1, x: 3, y: -2 });
+    for (const inlay of [placed, { ...placed, round: false }]) {
+      const [shape] = placedShapes(inlay, size, 0.125);
+      expect(shape.marks).toHaveLength(5);
+      const [worst, ...corners] = shape.marks!;
+      // As drawn the outline is on the board with its tab, which the quarter turn has put on the side toward end B: 4″ of square and 1/16″ of tab.
+      const drawnBox = placedShapes({ ...placed, round: false }, size, 0.125)[0].box;
+      expect(drawnBox.width).toBeCloseTo(4.0625, 3);
+      expect(drawnBox.height).toBeCloseTo(4, 3);
+      // The tab's mark is at the tab's far end, a quarter of an inch from the middle of that side, where the tab is.
+      expect(worst.x).toBeCloseTo(drawnBox.x + drawnBox.width, 2);
+      expect(worst.y).toBeGreaterThan(drawnBox.y + 2 - 0.26);
+      expect(worst.y).toBeLessThan(drawnBox.y + 2 - 0.2);
+      // The other four are the corners of the square, each within the bit's radius of its corner.
+      const square = [[drawnBox.x, drawnBox.y], [drawnBox.x + 4, drawnBox.y], [drawnBox.x, drawnBox.y + 4], [drawnBox.x + 4, drawnBox.y + 4]];
+      for (const c of corners) expect(Math.min(...square.map(([x, y]) => Math.hypot(c.x - x, c.y - y)))).toBeLessThan(0.0625);
+      expect(new Set(corners.map((c) => `${Math.round(c.x)},${Math.round(c.y)}`)).size).toBe(4);
+    }
   });
 
   it('leaves squaring corners by hand out of the steps, and puts it back when the outlines are cut as drawn', () => {
@@ -1102,6 +1166,46 @@ describe('an inlay fitted to the bit', () => {
     expect(thin.lost).toBe(true);
     expect(pocketKind(thin, BEST_SHAPER)).toBe('never');
     expect(inlayProblems(line, [18, 1.25, 12], BEST_SHAPER)).toMatch(/1 outline is narrower than the 1\/8″ bit and cannot be cut/);
+    // Cut as drawn it is no more cuttable: a pocket has to have the bit in it. It is said, and it is left out of the files, as it is when the outlines are fitted.
+    const asIs: Inlay = { ...line, round: false };
+    const [still] = placedShapes(asIs, size, BEST_SHAPER.detailBit);
+    expect(still.lost).toBe(true);
+    expect(still.moved).toBeUndefined();
+    expect(pocketKind(still, BEST_SHAPER)).toBe('never');
+    expect(inlayProblems(asIs, [18, 1.25, 12], BEST_SHAPER)).toMatch(/1 outline is narrower than the 1\/8″ bit and cannot be cut/);
+    expect(pocketsSvg(asIs, size, BEST_SHAPER.detailBit)).not.toContain('data-wood');
+    expect(pocketsSvg(inlayOfSvg(KNIFE), size, BEST_SHAPER.detailBit)).toContain('data-wood');
+  });
+
+  it('gives no files and one step that says why when there is no outline the bit can cut, by hand or with BenchPilot, so no card offers files no step names', () => {
+    const line = inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="2in" height="2in" viewBox="0 0 2 2"><path d="M0 0L0.05 0L2 1.95L2 2L1.95 2L0 0.05Z"/></svg>');
+    const shop = withPilot({ ...DEFAULT_TOOLS, tools: { ...DEFAULT_TOOLS.tools, shaperOrigin: { have: true, measure: 'board' } } }, true);
+    const origin = originFor(shop);
+    expect(origin.byPilot).toEqual({ inlay: true, groove: false });
+    const names = (id: string) => id;
+    // Nothing to cut: no file at all, where there was a pockets file with only its guide in it and a list of pieces that cannot be made.
+    for (const setup of [origin, originFor(withPilot(shop, false))]) {
+      expect(shaperFiles(line, size, setup, names, 'thin')).toEqual([]);
+      expect(inlayPilot(line, size, setup)).toBeUndefined();
+      // One step, which says what is wrong and how to mend it, and cuts nothing: no "Cut the 0 pockets".
+      const steps = run(withInlay(defaultDesign(), line), names, setup).filter((s) => s.finish === 'inlay');
+      expect(steps.map((s) => s.title)).toEqual(['Inlay: no outline the bit can cut']);
+      expect(steps[0].summary).toBe('No outline of the inlay can be cut with the 1/8″ bit, so the inlay has no steps and no files yet. Make the drawing bigger, or set a smaller bit under Tools.');
+      expect(steps[0].actions).toEqual([]);
+      expect(steps[0].warning).toMatch(/1 outline is narrower than the 1\/8″ bit and cannot be cut/);
+      expect(`${steps[0].title} ${steps[0].summary}`).not.toMatch(/BenchPilot|pockets file| 0 pockets/);
+    }
+    // The export has nothing of the inlay's to offer, and says nothing.
+    expect(filesForOrigin([], undefined)).toEqual([]);
+    expect(filesForOriginNote([], undefined)).toBe('');
+    // With an outline it can cut, the files are BenchPilot's and so are the steps, and every file a step names is one of them.
+    const knife = inlayOfSvg(KNIFE);
+    const files = shaperFiles(knife, size, origin, names, 'knife').map((f) => f.name);
+    expect(files.filter((n) => n.endsWith('.svg')).every((n) => n.endsWith(' for BenchPilot.svg'))).toBe(true);
+    const words = run({ ...withInlay(defaultDesign(), knife), name: 'knife' }, names, origin).filter((s) => s.finish === 'inlay').map((s) => `${s.summary} ${(s.actions ?? []).join(' ')}`).join(' ');
+    const asked = [...words.matchAll(/"(knife - [^"]+\.svg)"/g)].map((m) => m[1]);
+    expect(asked.length).toBeGreaterThan(1);
+    for (const name of asked) expect(files, name).toContain(name);
   });
 });
 

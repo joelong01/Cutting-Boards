@@ -79,7 +79,7 @@ export interface OriginScreen {
   name: string;
   /** The cut type, as the Origin names it. */
   type: 'Outside' | 'Inside' | 'On-line' | 'Pocket';
-  /** The offset, signed as it is typed, or "0". */
+  /** The offset, signed as it is typed, or "0". It is "none" for an "On-line" cut, which takes no offset. */
   offset: string;
   /** The depth of this cut. */
   depth: string;
@@ -87,6 +87,24 @@ export interface OriginScreen {
   bit: string;
   /** Set when AutoPass is on for this cut: the depth of each of its passes. */
   auto?: string;
+  /**
+   * Set on a cut that BenchPilot makes in Pilot Mode: what else the Origin is set to for the run.
+   * "Roughing Passes" is off for every run, so it is not kept here.
+   */
+  pilot?: {
+    /** The file the paths come from. */
+    file: string;
+    /** Which of its paths are selected, in words. */
+    paths: string;
+    /** How many passes the pass summary should count. */
+    passes: number;
+    /** "Pass Depth": the most any pass takes. */
+    pass: string;
+    /** Where the cut's depth comes from: the file, whose depth is cut in place of the Origin's own, or the screen. */
+    depthFrom: 'file' | 'screen';
+    /** Whether "Adaptive Speed" is on. */
+    adaptive: boolean;
+  };
 }
 
 export interface Stage {

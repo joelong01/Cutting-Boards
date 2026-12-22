@@ -2,6 +2,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('boards', {
+  // True in a window the automated checks opened: electron/main.cts passes the switch to such a window and to no other.
+  testRun: process.argv.includes('--cutting-boards-test-run'),
   dir: () => ipcRenderer.invoke('designs:dir'),
   list: () => ipcRenderer.invoke('designs:list'),
   read: (file: string) => ipcRenderer.invoke('designs:read', file),

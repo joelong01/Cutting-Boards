@@ -4,8 +4,11 @@ import { UnitsContext } from './show';
 import type { Selector, Species } from '../model/types';
 
 interface LenProps {
-  value: number;
+  /** The size, or null for a field nothing has been typed into: it is shown empty, and an empty field is not a size of 0. */
+  value: number | null;
   onChange: (v: number) => void;
+  /** Called when the field is emptied, for a size that may be left unsaid. Without it an emptied field keeps the size it had. */
+  onClear?: () => void;
   min?: number;
   /**
    * The most the size can be. A larger one is refused and the field marked, as text that is no
@@ -37,17 +40,21 @@ const TYPING_PAUSE = 600;
  * of the field, so waiting to leave it could leave the board showing the old value. With
  * `onLeave` there is no pause: a press anywhere outside the field, the 3D view included, counts
  * as leaving it. A size under `min` or over `max` is not taken up, and the field is marked.
+ * A field with no size yet (`value` null) is empty, and one that may be left unsaid (`onClear`)
+ * goes back to having none when it is emptied: a 0 has to be typed to be a 0.
  */
-export function Len({ value, onChange, min = 0, max = Infinity, label, name, title, disabled, onLeave }: LenProps) {
+export function Len({ value, onChange, onClear, min = 0, max = Infinity, label, name, title, disabled, onLeave }: LenProps) {
   const units = useContext(UnitsContext);
   // One word for how the field writes its number, so the effects below run when that changes
   // and not on every new units object.
   const mode = fieldMark(units) === 'mm' ? 'metric' : units.decimal ? 'decimal' : 'fraction';
-  const [text, setText] = useState(fieldLength(value, units));
+  /** A size as the field writes it: nothing for no size. */
+  const shown = (v: number | null, u: typeof units) => (v === null ? '' : fieldLength(v, u));
+  const [text, setText] = useState(shown(value, units));
   const [bad, setBad] = useState(false);
   // The newest text, value, units and handler, for the pause timer, which must not act on old ones.
-  const live = useRef({ text, value, units, onChange });
-  live.current = { text, value, units, onChange };
+  const live = useRef({ text, value, units, onChange, onClear });
+  live.current = { text, value, units, onChange, onClear };
   const shownIn = useRef(mode);
   // True from a keystroke until what was typed is taken up or the field is rewritten from its
   // value. Only typed text is ever taken up: when the value is changed from outside, the text is
@@ -59,8 +66,8 @@ export function Len({ value, onChange, min = 0, max = Infinity, label, name, tit
     // own pause timer, and rewriting "0.75" as "3/4" would move the cursor mid-edit. A change of
     // units always rewrites it.
     const typed = typedLength(live.current.text, units);
-    if (shownIn.current !== mode || typed === null || Math.abs(typed - value) > 1e-9) {
-      setText(fieldLength(value, units));
+    if (shownIn.current !== mode || typed === null || value === null || Math.abs(typed - value) > 1e-9) {
+      setText(shown(value, units));
       typing.current = false;
     }
     shownIn.current = mode;
@@ -74,9 +81,14 @@ export function Len({ value, onChange, min = 0, max = Infinity, label, name, tit
     if (onLeave) return undefined;
     const timer = setTimeout(() => {
       const now = live.current;
-      if (!typing.current || now.text === fieldLength(now.value, now.units)) return;
+      if (!typing.current || now.text === shown(now.value, now.units)) return;
+      // Emptied, a field that may be left unsaid has no size again.
+      if (!now.text.trim() && now.onClear) {
+        now.onClear();
+        return;
+      }
       const v = typedLength(now.text, now.units);
-      if (v !== null && v >= min && v <= max && Math.abs(v - now.value) > 1e-9) now.onChange(v);
+      if (v !== null && v >= min && v <= max && (now.value === null || Math.abs(v - now.value) > 1e-9)) now.onChange(v);
       // Text that is not a length, or is one out of range, is marked, so it is plain why the board did not change.
       else if ((v === null || v < min || v > max) && now.text.trim()) setBad(true);
     }, TYPING_PAUSE);
@@ -84,7 +96,13 @@ export function Len({ value, onChange, min = 0, max = Infinity, label, name, tit
   }, [text, min, max, onLeave]);
   /** Read the typed text and pass it up, rewritten in the design's units; mark the field bad and keep the old value when it is not a valid length. */
   const commit = () => {
-    if (!typing.current || text === fieldLength(value, units)) return;
+    if (!typing.current || text === shown(value, units)) return;
+    if (!text.trim() && onClear) {
+      setBad(false);
+      typing.current = false;
+      onClear();
+      return;
+    }
     const v = typedLength(text, units);
     if (v === null || v < min || v > max) {
       setBad(true);
@@ -93,7 +111,7 @@ export function Len({ value, onChange, min = 0, max = Infinity, label, name, tit
     setBad(false);
     typing.current = false;
     setText(fieldLength(v, units));
-    if (Math.abs(v - value) > 1e-9) onChange(v);
+    if (value === null || Math.abs(v - value) > 1e-9) onChange(v);
   };
   // A press outside an `onLeave` field takes up what was typed. The 3D view takes no focus, so
   // a click on it would not otherwise count as leaving the field.
@@ -128,7 +146,7 @@ export function Len({ value, onChange, min = 0, max = Infinity, label, name, tit
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
-            const base = typedLength(text, units) ?? value;
+            const base = typedLength(text, units) ?? value ?? 0;
             onChange(Math.min(max, Math.max(min, nudged(base, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey, units))));
           }
         }}

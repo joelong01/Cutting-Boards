@@ -4,9 +4,9 @@ import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, typ
 import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
 import { newId } from './ids';
-import { fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages } from './shaper';
+import { fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages, pocketDepthWords } from './shaper';
 import { inlayAsBuilt } from './inlay';
-import { BEST_SHAPER, type OriginUse } from './tools';
+import { BEST_SHAPER, pilots, type OriginUse } from './tools';
 import type { AccentStrip, Design, Finish, FinishPart, Inlay, PatternStrip, Stage, Step, StripSpec } from './types';
 
 export { describeSelector, expandStrips, matches } from './actions';
@@ -521,11 +521,11 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
       }
       const t = FINISH_STEPS.find((s) => s.part === p)!;
       // A groove cut with the Origin follows a rectangle drawn on the tool, or the line in a file of its own when it is
-      // lined up with the pattern, not a template: no template is made, and the cut is the Origin's steps.
+      // lined up with the pattern or BenchPilot cuts it, not a template: no template is made, and the cut is the Origin's steps.
       if (shaper.groove && p === 'template') continue;
       if (shaper.groove && p === 'groove' && finish.groove.on) {
         const cut = perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names);
-        for (const s of cut.groovePath ? grooveStages(before, cut, shaper, finish.groove.align ? grooveName(fileBase(design.name)) : undefined) : [cut]) add(s);
+        for (const s of cut.groovePath ? grooveStages(before, cut, shaper, finish.groove.align || pilots(shaper, 'groove') ? grooveName(fileBase(design.name)) : undefined) : [cut]) add(s);
         continue;
       }
       if (finish[t.part].on && (t.part !== 'template' || finish.groove.on)) add(perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names));
@@ -544,7 +544,7 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
     const hasInlay = finishing.some((s) => s.finish === 'inlay');
     // A measured thickness is what it is too: the inlay's own steps write the depths cut for it without rounding. The rest of the finishing keeps the design's.
     if (hasInlay && inlay !== finish.inlay) for (const s of finishing) if (s.finish === 'inlay') s.exact = true;
-    if (finishing.length) finishing.unshift(measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay } : undefined));
+    if (finishing.length) finishing.unshift(measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper) } : undefined));
   }
   // A measured board's sizes are what they are: its steps write them without rounding.
   if (last !== glued) for (const s of finishing) s.exact = true;
@@ -580,10 +580,11 @@ function asBuilt(glued: Stage, built: Design['built']): Stage {
  * The stage that measures the glued board, first of the finishing steps: the board as it will be
  * finished (`board`), with what to measure and what to do when it is not the size the recipe
  * gives (`glued`). Its sizes are a rule's, so they are written the preferred way. A board with
- * an inlay (`inlay`: as designed, and as it is cut) has its wood measured too, since the depth
- * of every cut in it and in the pockets follows from that thickness.
+ * an inlay (`inlay`: as designed, as it is cut, and how deep its pockets are in the words of the
+ * steps that cut them) has its wood measured too, since the depth of every cut in it and in the
+ * pockets follows from that thickness.
  */
-function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay }): Stage {
+function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay; deep: string }): Stage {
   const [L, , W] = board.size;
   const changed = board !== glued;
   return {
@@ -601,7 +602,7 @@ function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut
         `Measure the thickness of the wood milled for the inlay's pieces. ${inlay.cut === inlay.designed
           ? `If it is not ${inches(inlay.designed.stock)}, type what you measured into "Inlay wood as built" on the same card, save, and print and export again`
           : `The steps are written for wood ${inches(inlay.cut.stock)} thick, as it was measured, not the ${inches(inlay.designed.stock)} of the design: check that it still measures that`}. `
-        + `The pieces are cut through that thickness, and the pockets ${inches(inlay.cut.depth)} deep, so the pieces stand ${inches(inlay.cut.stock - inlay.cut.depth)} above the board until they are made flush.`,
+        + `The pieces are cut through that thickness, and the pockets ${inlay.deep} deep, so the pieces stand ${inches(inlay.cut.stock - inlay.cut.depth)} above the board until they are made flush.`,
       ] : []),
     ],
   };

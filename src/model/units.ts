@@ -19,8 +19,6 @@ export interface Units {
 export const IMPERIAL: Units = { imperial: true, metric: false };
 
 const MM_PER_INCH = 25.4;
-/** Cubic metres in a board foot (144 cubic inches). */
-const M3_PER_BOARD_FOOT = 144 * (MM_PER_INCH / 1000) ** 3;
 
 /** The units to use when the saved choice has neither on: inches. */
 export const sensible = (u: Units): Units => (u.imperial || u.metric ? u : IMPERIAL);
@@ -131,17 +129,12 @@ export function showSize(values: number[], units: Units): string {
   return u.imperial ? `${imperial} (${metric})` : metric;
 }
 
-/** Board feet as cubic metres, the number alone. */
-export const cubicMetres = (bf: number): string => (bf * M3_PER_BOARD_FOOT).toFixed(4);
-
-/** A volume of rough stock given in board feet, in the chosen units; metric is cubic metres. */
-export function showBoardFeet(bf: number, units: Units): string {
-  const u = sensible(units);
-  const imperial = `${bf.toFixed(2)} board feet`;
-  const metric = `${cubicMetres(bf)} m³`;
-  if (!u.metric) return imperial;
-  return u.imperial ? `${imperial} (${metric})` : metric;
-}
+/**
+ * A volume of rough stock, in board feet whatever the design is measured in. A board foot is the
+ * measure lumber is sold by, like the quarters its thickness is named in: it is what is said at
+ * the lumber yard, and a design in millimetres does not turn it into cubic metres.
+ */
+export const showBoardFeet = (bf: number): string => `${bf.toFixed(2)} board feet`;
 
 /** Every length written in inches in a sentence: a whole number, fraction, mixed number or decimal, then the inch mark. */
 const INCH_LENGTH = /(\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)″/g;

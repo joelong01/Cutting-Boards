@@ -29,10 +29,11 @@ describe('units', () => {
     expect(showSize([1, 2, 20], BOTH)).toBe('1″ × 2″ × 20″ (25.4 × 50.8 × 508 mm)');
   });
 
-  it('writes board feet as cubic metres in metric', () => {
-    expect(showBoardFeet(10, IMPERIAL)).toBe('10.00 board feet');
-    expect(showBoardFeet(10, METRIC)).toBe('0.0236 m³');
-    expect(showBoardFeet(10, BOTH)).toBe('10.00 board feet (0.0236 m³)');
+  it('writes board feet as board feet whatever the design is measured in: it is how lumber is sold, not a length to convert', () => {
+    expect(showBoardFeet(10)).toBe('10.00 board feet');
+    expect(showBoardFeet(0.4237)).toBe('0.42 board feet');
+    // It takes no units to be written in: there is nothing to convert it to.
+    expect(showBoardFeet.length).toBe(1);
   });
 
   it('rewrites the lengths in an instruction and leaves angles and counts alone', () => {
