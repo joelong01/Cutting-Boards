@@ -10,7 +10,7 @@ import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, builtDiffers, canBatch, spareStri
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
 import { finishOf } from './model/finish';
-import { fileBase, shaperFiles } from './model/shaper';
+import { fileBase, filesForOrigin, filesForOriginNote, grooveFileFor, shaperFiles } from './model/shaper';
 import { hintsFor } from './model/hints';
 import { inlayAsBuilt } from './model/inlay';
 import {
@@ -147,9 +147,10 @@ export function App() {
   const species = useMemo(() => allSpecies(design), [design.customSpecies]); // eslint-disable-line react-hooks/exhaustive-deps
   // The tools of the shop: the app's, not the design's, and kept on this machine.
   const [tools, setToolsState] = useState<Tools>(loadTools);
-  // The Origin as this shop uses it: the same object until its setup or the juice groove's tool changes, so the recipe is not built again for nothing.
+  // The Origin as this shop uses it: the same object until its setup or the juice groove's tool changes, or the Origin goes in or out of
+  // the shop, which is what decides whether its BenchPilot does anything. So the recipe is not built again for nothing.
   const grooveByOrigin = toolFor(tools, 'groove') === 'shaperOrigin';
-  const origin = useMemo(() => originFor(tools), [tools.shaper, grooveByOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const origin = useMemo(() => originFor(tools), [tools.shaper, grooveByOrigin, tools.tools.shaperOrigin.have]); // eslint-disable-line react-hooks/exhaustive-deps
   const recipe = useMemo(
     // The Shaper Origin's setup is the shop's: an inlay's steps name its bits and settings.
     () => run(design, (id) => speciesById(species, id).name, origin),
@@ -553,9 +554,11 @@ export function App() {
   };
 
   const final = finishedBoard(stages);
-  // The files an inlay gives the Origin, offered under Export only when the board has an inlay that is cut.
+  // Every file the steps give the Origin, offered under Export when there is one: an inlay's, and the juice groove's when the groove is cut from a file.
   const inlayAt = stages.find((s) => s.finish === 'inlay');
-  const originFiles = inlayAt ? shaperFiles(inlayAsBuilt(finishOf(design).inlay, design.built?.inlay), [inlayAt.size[0], inlayAt.size[2]], tools.shaper, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
+  const inlayFiles = inlayAt ? shaperFiles(inlayAsBuilt(finishOf(design).inlay, design.built?.inlay), [inlayAt.size[0], inlayAt.size[2]], origin, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
+  const grooveSaved = grooveFileFor(stages, finishOf(design).groove.align, origin, fileBase(design.name));
+  const originFiles = filesForOrigin(inlayFiles, grooveSaved);
   const errors = stages.filter((s) => s.error).length;
   // Every length in the window is written the way the design's Dimensions say.
   const units = unitsOf(design);
@@ -761,11 +764,11 @@ export function App() {
                       setMenu(null);
                       // What happened is said either way: a file that could not be written must not pass in silence.
                       exportFiles(fileBase(design.name), originFiles).then(
-                        (saved) => saved && setMessage(saved.dir ? `Saved ${saved.files.length} files to ${saved.dir}` : `Downloaded ${saved.files[0]}`),
+                        (saved) => saved && setMessage(saved.dir ? `Saved ${saved.files.length} ${saved.files.length === 1 ? 'file' : 'files'} to ${saved.dir}` : `Downloaded ${saved.files[0]}`),
                         (e) => setMessage(`Could not save the Shaper Origin files: ${String(e)}`),
                       );
                     }}
-                  ><strong>SVG files for the Shaper Origin…</strong><small>The inlay's {originFiles.length} files: the pockets, the same pockets alone for a trial cut in scrap, the pieces of each wood, and a list of the pieces. {desktop ? 'You are asked for one name, and each file is that name and what it is: "name - pockets.svg".' : 'They come as one zip.'} Keep the name offered and they are called what the instructions call them.</small></button>
+                  ><strong>SVG files for the Shaper Origin…</strong><small>{filesForOriginNote(inlayFiles, grooveSaved)} {desktop ? `You are asked for one name, and each file is that name and what it is: "name${originFiles[0].name.slice(fileBase(design.name).length)}".` : 'They come as one zip.'} Keep the name offered and they are called what the instructions call them.</small></button>
                 </>
               )}
               <hr />

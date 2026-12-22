@@ -353,7 +353,7 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
   /* What is never split across pages, and what stays with the piece after it. The preview lays
      its pages out by these same rules (UNIT and KEEPS in ui/paginate.ts): change both together. */
   .print-sheet :is(h1, h3, h4, p, li, tr, figure > img, figure > .no-picture) { break-inside: avoid; }
-  .print-sheet :is(h1, h3, h4, thead tr, tr.buy, figcaption > strong, figcaption > .dim) { break-after: avoid; }
+  .print-sheet :is(h1, h3, h4, thead tr, tr.buy, tbody tr:nth-last-child(2), figcaption > strong, figcaption > .dim) { break-after: avoid; }
   /* A table's header row is printed once, not again at the top of each page, as in the preview. */
   .print-sheet thead { display: table-row-group; }
   /* Keep swatch colours; browsers drop backgrounds in print by default. */
@@ -607,6 +607,35 @@ p.tip b { font-style: normal; }
 .origin-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .origin-files small { flex-basis: 100%; }
 .origin-files button { font-size: 12px; }
+/* A cut BenchPilot is to make, seen from above: the board, the cut, where the bit goes, and how far BenchPilot reaches. */
+.pilot-plan { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
+.pilot-plan svg { display: block; width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 5px; }
+.pilot-plan .pilot-rating { font-size: 12.5px; }
+.pilot-plan.rated-fits .pilot-rating { color: #1e7d46; }
+.pilot-plan.rated-check .pilot-rating { color: #9a6200; }
+.pilot-plan.rated-out .pilot-rating { color: #c0392b; }
+.pilot-plan .pilot-shelf { fill: none; stroke: var(--dim); stroke-width: 0.06; stroke-dasharray: 0.12 0.12; }
+.pilot-plan .pilot-board { fill: #d9c8a6; stroke: rgba(40, 30, 20, 0.6); stroke-width: 0.04; }
+.pilot-plan .pilot-reach { fill: rgba(31, 111, 208, 0.08); stroke: #1f6fd0; stroke-width: 0.06; stroke-dasharray: 0.3 0.18; }
+.pilot-plan .pilot-reach.measured { stroke-dasharray: none; }
+.pilot-plan .pilot-cut { fill: none; stroke: rgba(40, 30, 20, 0.7); stroke-width: 0.03; }
+.pilot-plan .pilot-path { fill: none; stroke: #d35400; stroke-width: 0.06; }
+.pilot-plan .pilot-gap { stroke: #1e7d46; stroke-width: 0.1; }
+.pilot-plan .pilot-gap.miss { stroke: #c0392b; stroke-width: 0.16; }
+.pilot-plan .pilot-zero { fill: #1f6fd0; }
+.pilot-plan text { fill: var(--ink); font-size: 1em; }
+.pilot-plan .pilot-label { fill: rgba(40, 30, 20, 0.85); font-size: 0.8em; }
+.pilot-plan .pilot-side { fill: var(--dim); font-size: 0.85em; }
+.pilot-plan .pilot-key i { display: inline-block; width: 14px; height: 0; margin: 0 3px 3px 6px; border-top: 2px solid; vertical-align: middle; }
+.pilot-plan .pilot-key i:first-child { margin-left: 0; }
+.pilot-plan .pilot-key i.key-path { border-color: #d35400; }
+.pilot-plan .pilot-key i.key-cut { border-color: rgba(40, 30, 20, 0.7); }
+.pilot-plan .pilot-key i.key-reach { border-color: #1f6fd0; border-top-style: dashed; }
+.pilot-plan .pilot-key i.key-reach.measured { border-top-style: solid; }
+.pilot-plan .pilot-key i.key-shelf { border-color: var(--dim); border-top-style: dotted; }
+.pilot-plan .pilot-least { font-weight: 600; }
+.pilot-plan .pilot-other.rated-out b { color: #c0392b; }
+.step.touch .pilot-tick { margin-top: 2px; }
 .modal.inlay-editor { width: min(1500px, calc(100vw - 24px)); height: calc(100vh - 24px); max-height: none; display: flex; flex-direction: column; box-sizing: border-box; }
 .modal.inlay-editor header { justify-content: space-between; }
 .inlay-body { flex: 1; min-height: 0; display: flex; gap: 16px; margin-top: 10px; }
@@ -615,6 +644,10 @@ p.tip b { font-style: normal; }
 .inlay-plan .plan-shape { stroke: rgba(20, 14, 10, 0.75); cursor: move; }
 .inlay-plan .plan-shape.picked { stroke: var(--accent); }
 .inlay-plan .plan-shape.off { stroke: #c0392b; }
+.inlay-plan .plan-mark { fill: rgba(211, 84, 0, 0.18); stroke: #d35400; pointer-events: none; }
+.inlay-plan .plan-mark.in { fill: rgba(31, 111, 208, 0.18); stroke: #1f6fd0; }
+.inlay-side .marks-key i { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; vertical-align: -0.08em; margin-right: 0.15em; border: 1.5px solid #d35400; background: rgba(211, 84, 0, 0.18); }
+.inlay-side .marks-key i.key-in { border-color: #1f6fd0; background: rgba(31, 111, 208, 0.18); }
 .inlay-plan .plan-art { fill: none; stroke: var(--accent); pointer-events: none; opacity: 0.7; }
 .inlay-plan .plan-groove { fill: none; stroke: rgba(50, 30, 15, 0.38); stroke-linejoin: round; pointer-events: none; }
 .inlay-plan .plan-groove.under { stroke: rgba(50, 30, 15, 0.14); }
@@ -671,6 +704,9 @@ p.tip b { font-style: normal; }
 .modal.tools-dialog .shaper-setup { margin-top: 8px; }
 .modal.tools-dialog .shaper-workstation { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .modal.tools-dialog .shaper-setup .field { display: flex; }
+.modal.tools-dialog .pilot-how { margin-top: 4px; }
+.modal.tools-dialog .pilot-needs button { margin-left: 6px; font-size: 12px; }
+.modal.tools-dialog .pilot-setup .shaper-workstation { margin-top: 0; align-self: flex-end; }
 @media (max-width: 760px) {
   .inlay-body { flex-direction: column; }
   .inlay-side { width: auto; max-height: 45%; }

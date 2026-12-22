@@ -3,7 +3,8 @@
  * same sheet is one long column. This lays that column out as the pages it prints on, by the
  * rules the print styles give the printer (styles.css, `@media print`): a heading, a paragraph,
  * a list item, a table row and a step's picture are never split, a heading or a table's header
- * row stays with what follows it, and a step starts on the page that has room for its picture,
+ * row stays with what follows it, a table's last row is not left to start a page alone, and a
+ * step starts on the page that has room for its picture,
  * its heading and its first paragraph together. Whatever would cross the foot of a page is
  * pushed down to the top of the next one, and the window draws the paper behind (`pageTop`).
  * The paper is US Letter, as the PDF is; a printer set to another size breaks elsewhere.
@@ -23,8 +24,12 @@ const UNIT = 'h1, h3, h4, p, li, tr';
 /** A step with its picture: it starts where its picture and the head of its text fit, and its text may run over the page. */
 const STEP = 'figure';
 
-/** What stays on the same page as the piece after it: a heading, a table's header row, and a board in the buy list with its first cut. */
-const KEEPS = 'h1, h3, h4, thead tr, tr.buy';
+/**
+ * What stays on the same page as the piece after it: a heading, a table's header row, a board in
+ * the buy list with its first cut, and the row before a table's last one, so that the last row
+ * never starts a page alone, away from the table it belongs to.
+ */
+const KEEPS = 'h1, h3, h4, thead tr, tr.buy, tbody tr:nth-last-child(2)';
 
 /** Where a page's paper starts, down from the top of the sheet. Pages count from 0. */
 export const pageTop = (page: number): number => page * (PAGE.height + PAGE.gap);

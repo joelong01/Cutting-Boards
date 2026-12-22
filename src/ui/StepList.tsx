@@ -14,11 +14,13 @@ import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
 import { InlayEditor } from './InlayEditor';
 import { inlayAsBuilt, withArt, withoutArt } from '../model/inlay';
 import { drawingFromFile } from './inlayFile';
-import { fileBase, fitNote, grooveFile, shaperFiles, turnAdvice } from '../model/shaper';
+import { fileBase, fitNote, grooveFileFor, inlayPilot, shaperFiles, turnAdvice } from '../model/shaper';
+import { groovePlan } from '../model/pilot';
+import { PilotPlan } from './PilotPlan';
 import { download } from '../model/storage';
 import { BEST_SHAPER } from '../model/tools';
 import { UnitsContext, useShow } from './show';
-import { showStep, toolFor, withGrooveBy, type Job, type Tools, type Write } from '../model/tools';
+import { originFor, pilotInUse, pilots, showStep, toolFor, withGrooveBy, withPilotJob, type Job, type OriginUse, type Tools, type Write } from '../model/tools';
 
 interface Props {
   design: Design;
@@ -129,9 +131,15 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   };
   // A juice groove cut with the Origin is cut inside a rectangle drawn on the tool, or along the line in a file: there is no template.
   const grooveByOrigin = !!tools && toolFor(tools, 'groove') === 'shaperOrigin';
-  // The file of a groove lined up with the pattern, which the Origin's steps load: from the step that cuts the groove.
-  const grooveCut = grooveByOrigin && finish.groove.on && finish.groove.align ? stages.find((st, n) => n >= firstFinish && st.finish === 'groove' && st.groovePath) : undefined;
-  const grooveSaved = grooveCut ? grooveFile(grooveCut.groovePath!, [grooveCut.size[0], grooveCut.size[2]], fileBase(design.name)) : undefined;
+  // The Origin as the shop uses it: its setup, and which of its jobs BenchPilot does.
+  const origin: OriginUse = tools ? originFor(tools) : BEST_SHAPER;
+  const grooveByPilot = pilots(origin, 'groove'), inlayByPilot = pilots(origin, 'inlay');
+  // The file of a groove lined up with the pattern, or cut with BenchPilot, which the Origin's steps load: the same one Export writes with the inlay's.
+  const grooveSaved = grooveFileFor(stages, finish.groove.align, origin, fileBase(design.name));
+  // The step that cuts that groove, which says where it goes.
+  const grooveCut = grooveSaved ? stages.find((st) => st.finish === 'groove' && st.groovePath) : undefined;
+  // The groove as BenchPilot is to cut it: the same plan its steps are written from.
+  const groovePilot = grooveCut && grooveByPilot ? groovePlan(grooveCut.groovePath!, [grooveCut.size[0], grooveCut.size[2]], origin) : undefined;
   const grooved = write ? write('groove') : board;
   const anyTouch = finish.groove.on || finish.chamfer.on || finish.corners.on || finish.roundover.on || finish.inlay.on;
   // ---- the inlay: drawings brought in as SVG files, placed and given woods in a window of their own
@@ -181,7 +189,18 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     }
   };
   // The files the Origin is given: made when asked for, from the inlay as it is.
-  const originFiles = panel && inlay.on ? shaperFiles(inlayAsBuilt(inlay, design.built?.inlay), [panel.size[0], panel.size[2]], tools?.shaper ?? BEST_SHAPER, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
+  const originFiles = panel && inlay.on ? shaperFiles(inlayAsBuilt(inlay, design.built?.inlay), [panel.size[0], panel.size[2]], origin, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
+  // The inlay as BenchPilot is to cut it: the same plan its steps are written from.
+  const pilotInlay = panel && inlay.on && inlayByPilot ? inlayPilot(inlayAsBuilt(inlay, design.built?.inlay), [panel.size[0], panel.size[2]], origin) : undefined;
+  /** A sentence of the model's about a cut of the Origin's, written the way the Origin is read. */
+  const sayFor = (job: 'inlay' | 'groove') => (words: string) => (write ? showStep(words, job, write) : text(words));
+  /** The tick that gives one of the Origin's jobs to BenchPilot or takes it back into the hand: the same choice as in Tools. Nothing when the shop has no BenchPilot in use. */
+  const pilotTick = (job: 'inlay' | 'groove') => tools && onTools && pilotInUse(tools) && (
+    <label className="check pilot-tick" title="Cut in Pilot Mode, with the Origin docked in BenchPilot. Unticked, this one job is cut with the Origin in the hand. It is the same choice as in Tools.">
+      <input type="checkbox" aria-label={`Cut the ${job === 'inlay' ? 'inlay' : 'groove'} with BenchPilot`} checked={tools.shaper.pilot[job]} onChange={(e) => onTools(withPilotJob(tools, job, e.target.checked))} />
+      Cut with BenchPilot
+    </label>
+  );
   // What fitting the outlines to the Origin's small bit changes, said on the card.
   const fitted = panel && inlay.on ? fitNote(inlay, [panel.size[0], panel.size[2]], tools?.shaper ?? BEST_SHAPER) : undefined;
   /** Hand one of those files to the browser or the desktop shell to save. */
@@ -263,9 +282,19 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               <button className="place-inlay" disabled={!panel} onClick={() => { setPlaceArt(null); setPlacing(true); }} title="Add, replace and remove drawings, move, size and turn each on the board, and set the wood of each outline">Place and set woods…</button>
             </div>
             {inlayNote && <small className="hint inlay-note">{inlayNote}</small>}
+            {pilotTick('inlay')}
+            {pilotInlay && (
+              <PilotPlan
+                plan={pilotInlay.pockets} what="Pockets" say={sayFor('inlay')}
+                others={[
+                  ...(pilotInlay.test ? [{ name: 'Trial cut in scrap', reach: pilotInlay.test }] : []),
+                  ...pilotInlay.pieces.map((p) => ({ name: `${speciesById(species, p.wood).name} pieces`, reach: p.reach })),
+                ]}
+              />
+            )}
             {originFiles.length > 0 && (
               <div className="origin-files">
-                <small className="hint">Files for the Origin: copy them to it (ShaperHub, or a USB stick). The instructions name each one where it is used.</small>
+                <small className="hint">{inlayByPilot ? 'Files for the Origin, made for BenchPilot: the pockets are marked to be emptied in one cut, and the pieces carry no depth. Copy them to the Origin (ShaperHub, or a USB stick).' : 'Files for the Origin: copy them to it (ShaperHub, or a USB stick).'} The instructions name each one where it is used.</small>
                 {originFiles.map((f) => <button key={f.name} onClick={() => saveFile(f)} title={`Save ${f.name}`}>{f.name.slice(fileBase(design.name).length + 3)}</button>)}
               </div>
             )}
@@ -795,10 +824,12 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               Cut with the Shaper Origin
             </label>
           )}
+          {grooveByOrigin && pilotTick('groove')}
+          {groovePilot && <PilotPlan plan={groovePilot} what="Groove" say={sayFor('groove')} />}
           {grooveByOrigin && !grooveSaved && <small className="hint origin-groove">Cut with the Shaper Origin: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
           {grooveSaved && (
             <div className="origin-files">
-              <small className="hint origin-groove">Cut with the Shaper Origin from a file, because the groove is lined up with the pattern: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.</small>
+              <small className="hint origin-groove">{grooveByPilot ? 'Cut with BenchPilot from a file, whose line the Origin follows by itself' : 'Cut with the Shaper Origin from a file, because the groove is lined up with the pattern'}: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.</small>
               <button onClick={() => saveFile(grooveSaved)} title={`Save ${grooveSaved.name}`}>{grooveSaved.name.slice(fileBase(design.name).length + 3)}</button>
             </div>
           )}

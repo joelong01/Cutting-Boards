@@ -250,6 +250,8 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
   const setChosen = (patch: Parameters<typeof withArtSet>[2]) => chosen && onChange(withArtSet(inlay, chosen.id, patch));
   const margin = Math.max(size[0], size[1]) * 0.06;
   const hair = size[0] / 700;
+  // How many places the bit cannot follow an outline as drawn: each is ringed on the plan.
+  const marked = shapes.reduce((sum, s) => sum + (s.marks?.length ?? 0), 0);
   // A drawing part way through a drag is drawn where it would land.
   const moving = drag?.kind === 'move' && drag.moved ? { art: drag.art, by: snap(drag.art, drag.by) } : null;
   // The chosen drawing's box where it is now, part way through a drag included, and the four lines from it to the board's edges.
@@ -300,6 +302,12 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
                     <title>{`${speciesById(species, s.wood).name}${s.role ? ` · ${s.role}` : ''}`}</title>
                   </path>
                 ))}
+                {/* Each place the bit cannot follow an outline as drawn: where fitting changes it, or where its piece binds when it is cut as drawn. */}
+                {shapes.filter((s) => s.art === a.id).flatMap((s) => (s.marks ?? []).map((k, i) => (
+                  // A ring big enough to see and no bigger than a quarter of an inch, so that a long thin part taken away does not hide the drawing.
+                  // It takes no click, so an outline under it can still be picked: what it means is said beside the plan, not in a tip that could never show.
+                  <circle key={`${s.key}/${i}`} className={`plan-mark ${k.kind}`} cx={k.x} cy={k.y} r={Math.min(Math.max(hair * 5, k.by), 0.25)} strokeWidth={hair * 1.6} />
+                )))}
                 {box && chosen?.id === a.id && <rect className="plan-art" x={box.x} y={box.y} width={box.width} height={box.height} strokeWidth={hair} strokeDasharray={`${hair * 5} ${hair * 4}`} />}
               </g>
             ))}
@@ -346,6 +354,14 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
                 onFile={(file) => void takeFile(file, null)}
               />
               {note && <p className="note said">{note}</p>}
+              {marked > 0 && (
+                <p className="note marks-key">
+                  {marked === 1 ? '1 place is' : `${marked} places are`} ringed on the plan, where the bit cannot follow an outline as it is drawn.{' '}
+                  {inlay.round === false
+                    ? 'Cut as drawn, a piece and its pocket do not match there, and the piece will bind.'
+                    : <>Fitting to the bit changes the outline there: <i className="key-off" /> it takes a point or a thin part away, <i className="key-in" /> it fills a corner in.</>}
+                </p>
+              )}
             </section>
 
             {chosen && box && (

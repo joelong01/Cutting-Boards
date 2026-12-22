@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BEST_SHAPER, DEFAULT_TOOLS, FLUTES, JOB_LIST, MEASURES, TOOL_LIST, toolFor, toolsFor, type Flute, type Job, type Measure, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
+import { BEST_SHAPER, FLUTES, JOB_LIST, MEASURES, NO_PILOT, TOOL_LIST, hasReach, mountOf, pilotInUse, resetTools, toolFor, toolsFor, withMeasured, withPilot, withPilotJob, type Flute, type Job, type Measure, type PilotLimits, type PilotSetup, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
 import { Len } from './inputs';
 
 interface Props {
@@ -14,6 +14,10 @@ interface Props {
  * more than one could, and how a size no tool makes is written. The instructions then write each
  * size the way the tool that makes it is read (tools.ts). What is set here belongs to the app on
  * this machine and covers every design. Closes on Escape, on its ✕, or on a click outside it.
+ *
+ * A BenchPilot is in the list of tools, but it is not one that reads a size or owns a job: it
+ * carries the Shaper Origin. Ticked, each of the Origin's jobs can be given to it or kept in the
+ * hand, and it has a section of its own for how it is mounted and how far it reaches.
  */
 export function ToolsDialog({ tools, onChange, onClose }: Props) {
   useEffect(() => {
@@ -46,8 +50,17 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
       </select>
     </label>
   );
-  // What the Origin stands on and the extensions it has are the shop's, not a practice: Best practice leaves them alone.
-  const best = JSON.stringify({ ...tools.shaper, workstation: false, autoPass: false }) === JSON.stringify(BEST_SHAPER);
+  const pilot = tools.shaper.pilot, mount = mountOf(tools.shaper), place = pilot.places[mount];
+  /** Change part of the BenchPilot's setup. */
+  const setPilot = (patch: Partial<PilotSetup>) => setShaper({ pilot: { ...pilot, ...patch } });
+  /** Change what was measured for the way the BenchPilot is mounted now: each mounting keeps its own. */
+  const setPlace = (patch: Partial<typeof place>) => setPilot({ places: { ...pilot.places, [mount]: { ...place, ...patch } } });
+  /** A field for one of the four limits measured: how far the middle of the bit can go. */
+  const limit = (label: string, key: keyof PilotLimits, title: string) => (
+    <Len label={label} value={place.limits![key]} min={0} max={100} title={title} onChange={(v) => setPlace({ limits: { ...place.limits!, [key]: v } })} />
+  );
+  // What the Origin stands on, the extensions it has and its BenchPilot are the shop's, not a practice: Best practice leaves them alone.
+  const best = JSON.stringify({ ...tools.shaper, workstation: false, autoPass: false, pilot: NO_PILOT }) === JSON.stringify(BEST_SHAPER);
   /** The choices of measurement, as a select's options. */
   const measures = MEASURES.map((m) => <option key={m.measure} value={m.measure}>{m.name}</option>);
 
@@ -79,6 +92,15 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
                 </td>
               </tr>
             ))}
+            <tr>
+              <td>BenchPilot</td>
+              <td><input type="checkbox" aria-label="BenchPilot: in my shop" checked={pilot.have} onChange={(e) => onChange(withPilot(tools, e.target.checked))} /></td>
+              <td>
+                {pilot.have && !tools.tools.shaperOrigin.have ? (
+                  <small className="pilot-needs">It carries a Shaper Origin, which is not ticked. <button onClick={() => onChange(withPilot(tools, true, true))}>Tick Shaper Origin</button></small>
+                ) : <small>Carries the Shaper Origin, and is read as it is.</small>}
+              </td>
+            </tr>
           </tbody>
         </table>
         <h3>Which tool does each job</h3>
@@ -94,6 +116,13 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
                     {used === null ? <small>No tool for this is ticked: its sizes are written the preferred way.</small> : (
                       <select aria-label={`${name}: the tool`} value={used} disabled={able.length < 2} onChange={(e) => onChange({ ...tools, jobs: { ...tools.jobs, [job as Job]: e.target.value as ToolId } })}>
                         {able.map((id) => <option key={id} value={id}>{TOOL_LIST.find((t) => t.id === id)?.name}</option>)}
+                      </select>
+                    )}
+                    {/* A job of the Origin's is cut with the Origin in the hand or in BenchPilot: one job can be switched back without the other. */}
+                    {pilotInUse(tools) && used === 'shaperOrigin' && (job === 'inlay' || job === 'groove') && (
+                      <select className="pilot-how" aria-label={`${name}: by hand or with BenchPilot`} value={pilot[job] ? 'pilot' : 'hand'} onChange={(e) => onChange(withPilotJob(tools, job, e.target.value === 'pilot'))}>
+                        <option value="hand">Handheld</option>
+                        <option value="pilot">BenchPilot</option>
                       </select>
                     )}
                   </td>
@@ -135,7 +164,7 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
           </label>
           {thousandths('Rough offset, 0.001″', 'rough', 'How far outside the line a roughing pass is cut, in thousandths of an inch: what the last pass takes off clean.')}
           {thousandths('Fit step, 0.001″', 'fitStep', 'How much wider a tight pocket is cut at a time, in thousandths of an inch.')}
-          <button className="best-practice" disabled={best} onClick={() => setShaper({ ...BEST_SHAPER, workstation: tools.shaper.workstation, autoPass: tools.shaper.autoPass })} title="Fill in what Shaper's guides say to start from in hardwood, with the two bits every Origin comes with">Best practice</button>
+          <button className="best-practice" disabled={best} onClick={() => setShaper({ ...BEST_SHAPER, workstation: tools.shaper.workstation, autoPass: tools.shaper.autoPass, pilot })} title="Fill in what Shaper's guides say to start from in hardwood, with the two bits every Origin comes with">Best practice</button>
         </div>
         <p className="note">
           {best ? 'This is best practice: ' : 'Best practice is '}the 1/4″ bit to clear and the 1/8″ bit for detail, both up-spiral as the Origin's own are, the speed dial at 4, a roughing pass 0.020″
@@ -145,10 +174,68 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
           most of, and the steps say how much that is. If you have a down-spiral bit of the detail size, choose it: it leaves the
           cleanest edge on a pocket and presses the pieces onto their tape.
         </p>
+        {pilot.have && (
+        <>
+        <h3>BenchPilot</h3>
+        <div className="row shaper-setup pilot-setup">
+          <label className="field" title="What BenchPilot stands on. It is the same choice as the Workstation tick above: on a Workstation the work is fixed to its Shelf and no tape is laid."><span>Mounted on</span>
+            <select aria-label="BenchPilot: mounted on" value={mount} onChange={(e) => setShaper({ workstation: e.target.value === 'workstation' })}>
+              <option value="workstation">Workstation</option>
+              <option value="bench">Bench</option>
+            </select>
+          </label>
+          {mount === 'workstation' && (
+            <label className="field" title="The Workstation's own Shelf, or the larger one of the Shelf Upgrade Kit, 410 × 280 mm. The shelf changes what holds the board up, not how far the bit travels."><span>Shelf</span>
+              <select aria-label="BenchPilot: shelf" value={pilot.shelf} onChange={(e) => setPilot({ shelf: e.target.value === 'upgrade' ? 'upgrade' : 'standard' })}>
+                <option value="standard">Standard shelf</option>
+                <option value="upgrade">Shelf Upgrade Kit</option>
+              </select>
+            </label>
+          )}
+          <Len label="Pilot pass depth" value={pilot.pass} min={0.015625} max={1} title='The most the bit is taken down in one pass in Pilot Mode: "Pass Depth" on the Origin. The pieces and pockets of an inlay use it; a juice groove uses the groove pass above. Cutting by hand keeps its own deepest pass.' onChange={(pass) => setPilot({ pass })} />
+          <label className="shaper-workstation" title='"Adaptive Speed" slows the feed where a cut needs it. Shaper added it in a later release of the software: the steps say to switch it on only if the Origin has it.'>
+            <input type="checkbox" aria-label="BenchPilot: Adaptive Speed" checked={pilot.adaptive} onChange={(e) => setPilot({ adaptive: e.target.checked })} />
+            <span>Adaptive Speed on</span>
+          </label>
+        </div>
+        <label className="shaper-workstation" title="Shaper gives only an approximate range. With the limits measured on your own BenchPilot, a cut is checked against all four of them where the board lies.">
+          <input
+            type="checkbox" aria-label="BenchPilot: limits measured" checked={place.limits !== null}
+            // Ticked, the boxes hold what was typed before, or nothing: never Shaper's figures, which nobody measured. Unticked, what was typed is put by.
+            onChange={(e) => setPilot({ places: { ...pilot.places, [mount]: withMeasured(place, e.target.checked) } })}
+          />
+          <span>I have measured how far the bit can go on the {mount === 'workstation' ? 'Workstation' : 'bench'}</span>
+        </label>
+        {place.limits && (
+          <div className="row shaper-setup pilot-limits">
+            {limit('Bit goes left to', 'left', 'How far to the right of your fixed point the middle of the bit is when BenchPilot is as far to your left as it goes.')}
+            {limit('Bit goes right to', 'right', 'How far to the right of your fixed point the middle of the bit is when BenchPilot is as far to your right as it goes.')}
+            {limit('Bit goes away to', 'rear', 'How far toward you from your fixed point the middle of the bit is when BenchPilot is as far away from you as it goes.')}
+            {limit('Bit comes near to', 'front', 'How far toward you from your fixed point the middle of the bit is when BenchPilot is as near to you as it goes.')}
+            <Len label="Board, from the left" value={place.board[0]} min={0} max={100} title="How far to the right of your fixed point you put the corner of the board that is away from you on your left." onChange={(v) => setPlace({ board: [v, place.board[1]] })} />
+            <Len label="Board, toward you" value={place.board[1]} min={0} max={100} title="How far toward you from your fixed point you put the corner of the board that is away from you on your left." onChange={(v) => setPlace({ board: [place.board[0], v] })} />
+          </div>
+        )}
+        {place.limits && !hasReach(place.limits) && (
+          <p className="note pilot-unfinished">
+            These limits give the bit nowhere to go yet, so they are not used: "Bit goes right to" has to be more than "Bit goes left to", and
+            "Bit comes near to" more than "Bit goes away to". Until they are, a cut is checked against Shaper's range only.
+          </p>
+        )}
+        <p className="note">
+          BenchPilot moves the Origin by itself (Pilot Mode). It has no units or bits of its own: those are the Origin's above, and
+          the rough run round an inlay's pieces uses the Origin's rough offset. Choose for each job, in the table of jobs above, whether it is cut by hand or with BenchPilot.
+          Shaper gives its range as about 18″ × 11″ on a Workstation and about 18″ × 17 1/2″ overall on a bench: a cut that
+          fits that is still marked "Check on tool". To have a cut checked properly, measure your own: pick one fixed point at the far left of the {mount === 'workstation' ? 'Workstation' : 'bench'},
+          on the side away from you, and measure from it to the middle of the bit at each end of its travel, to the right and toward you. Then say where you put
+          the board's far left corner from the same point. Each mounting keeps its own measurements, and keeps them when the tick is taken off.
+        </p>
+        </>
+        )}
         </>
         ) : <p className="note shaper-off">Tick Shaper Origin above to set its bits, speed and offsets for inlays.</p>}
         <footer>
-          <button onClick={() => onChange(DEFAULT_TOOLS)} title="Every tool read as the board is written, and the usual four ticked">Reset</button>
+          <button onClick={() => onChange(resetTools(tools))} title="Every tool read as the board is written, and the usual four ticked. What was measured on a BenchPilot is kept.">Reset</button>
           <button className="primary" onClick={onClose}>Close</button>
         </footer>
       </div>

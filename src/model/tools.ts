@@ -79,10 +79,104 @@ export interface ShaperSetup {
   clearFlute: Flute;
   /** How the detail bit's flutes are wound: it cuts the wall of every pocket, so it decides how clean the edge that shows is. */
   detailFlute: Flute;
+  /** The BenchPilot the Origin is clipped into, if the shop has one, and what it is used for. */
+  pilot: PilotSetup;
 }
 
-/** The Origin as a design's steps are written for it: its setup, and whether the juice groove is cut with it. */
-export type OriginUse = ShaperSetup & { groove?: boolean };
+/** What a BenchPilot stands on: a Shaper Workstation, or the bench. It is the same choice as `ShaperSetup.workstation`. */
+export type PilotMount = 'workstation' | 'bench';
+
+/**
+ * How far the middle of the bit can be taken on one BenchPilot as it is mounted, measured by its
+ * owner from one fixed point of the mount: `left` and `right` are distances to the right of
+ * that point, `rear` and `front` distances from it toward the person. The rear is the side
+ * away from the person, where a Workstation has its tape.
+ */
+export interface PilotLimits { left: number; right: number; rear: number; front: number }
+
+/**
+ * One way of mounting a BenchPilot: its limits as measured, or none while the shop has not said
+ * it has measured them, and where a board's rear left corner is put, from the same fixed point
+ * (to the right, and toward the person). `last` is what the limits were when measuring was
+ * switched off, so that switching it on again brings them back: they took a rule and some time.
+ */
+export interface PilotPlace { limits: PilotLimits | null; last?: PilotLimits; board: [number, number] }
+
+/** Limits with nothing typed into them yet: what the four boxes start at. They give the bit nowhere to go, so nothing is checked against them. */
+export const NO_LIMITS: PilotLimits = { left: 0, right: 0, rear: 0, front: 0 };
+
+/** Whether limits give the bit somewhere to go: further to the right than to the left, and nearer than away. Limits that do not are being typed, or are a slip, and are not used. */
+export const hasReach = (l: PilotLimits): boolean => l.right > l.left && l.front > l.rear;
+
+/**
+ * A mounting with its limits said to be measured, or not. Said to be, the limits are the ones
+ * typed before, or empty boxes: never Shaper's own figures, which nobody measured. Said not to
+ * be, what was typed is put by and not thrown away.
+ */
+export function withMeasured(place: PilotPlace, on: boolean): PilotPlace {
+  const { last, ...rest } = place;
+  if (on) return { ...rest, limits: place.limits ?? last ?? NO_LIMITS };
+  const kept = place.limits ?? last;
+  return { ...rest, limits: null, ...(kept ? { last: kept } : {}) };
+}
+
+/**
+ * A BenchPilot, the frame that moves a Shaper Origin over the work by itself ("Pilot Mode"). It
+ * has no units and no bits of its own: those are the Origin's. What is its own is which of the
+ * Origin's jobs it does, the shelf of the Workstation under it, how deep a pass it takes, and
+ * how far it reaches, kept for each way of mounting it.
+ */
+export interface PilotSetup {
+  /** Whether the shop has one. Nothing else here counts unless it has, and unless it has the Origin too (`originFor`). */
+  have: boolean;
+  /** Whether an inlay's pieces and pockets are cut in Pilot Mode. */
+  inlay: boolean;
+  /** Whether a juice groove that is the Origin's job is cut in Pilot Mode. */
+  groove: boolean;
+  /** The shelf of the Workstation: its own, or the larger one of the Shelf Upgrade Kit. It changes what holds the board up, not how far the bit travels. */
+  shelf: 'standard' | 'upgrade';
+  /** The most the bit is taken down in one pass in Pilot Mode: "Pass Depth" on the Origin. */
+  pass: number;
+  /** Whether "Adaptive Speed" is switched on: the Origin slows the feed where a cut needs it. */
+  adaptive: boolean;
+  /** The limits and the board's place, for each way of mounting. */
+  places: Record<PilotMount, PilotPlace>;
+}
+
+/**
+ * No BenchPilot: what a shop has until it says otherwise, and what settings saved before there
+ * was one open as. Its other values are those a BenchPilot starts with: every job of the Origin's
+ * is suggested for it, the groove too, which counts only while the groove is the Origin's job
+ * and not the router table's (`originFor`). The pass is a tenth of an
+ * inch, a little under the width of the 1/8″ bit, which is what the Origin's own "Pass Depth"
+ * starts at: kinder to a small bit cutting its full width with nobody's hand on it.
+ */
+export const NO_PILOT: PilotSetup = {
+  have: false, inlay: true, groove: true, shelf: 'standard', pass: 0.1, adaptive: true,
+  places: { workstation: { limits: null, board: [0, 0] }, bench: { limits: null, board: [0, 0] } },
+};
+
+/**
+ * How far Shaper says a BenchPilot reaches, side to side and front to back, in inches: on a
+ * Workstation its "cutting range", on a bench its "overall mechanical range". Both are given as
+ * approximate, so a cut that fits them is still to be checked on the tool.
+ */
+export const PILOT_RANGE: Record<PilotMount, [number, number]> = { workstation: [18, 11], bench: [18, 17.5] };
+
+/** The shelf of Shaper's Shelf Upgrade Kit, side to side and front to back: 410 × 280 mm. Shaper gives no size for the Workstation's own shelf. */
+export const UPGRADE_SHELF: [number, number] = [410 / 25.4, 280 / 25.4];
+
+/**
+ * The Origin as a design's steps are written for it: its setup, whether the juice groove is cut
+ * with it, and which of its jobs are done in Pilot Mode on a BenchPilot (none when `byPilot` is absent).
+ */
+export type OriginUse = ShaperSetup & { groove?: boolean; byPilot?: { inlay: boolean; groove: boolean } };
+
+/** Whether one of the Origin's jobs is done in Pilot Mode, as the shop is set up. */
+export const pilots = (setup: OriginUse, job: 'inlay' | 'groove'): boolean => setup.byPilot?.[job] === true;
+
+/** How the BenchPilot of a setup is mounted: on the Workstation when the Origin is used on one. */
+export const mountOf = (setup: ShaperSetup): PilotMount => (setup.workstation ? 'workstation' : 'bench');
 
 /**
  * What Shaper's own guides say to start from in hardwood, with the two bits every Origin comes
@@ -93,13 +187,46 @@ export type OriginUse = ShaperSetup & { groove?: boolean };
  * groove's wide bit goes down 2 mm at a time, which is the owner's practice and not from a guide.
  * The Origin's own bits are up-spiral, and no wider bit is assumed.
  */
-export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.001, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up' };
+export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.001, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up', pilot: NO_PILOT };
+
+/**
+ * A saved BenchPilot made whole: anything missing or not understood is as `NO_PILOT` has it, so
+ * settings saved before there was a BenchPilot open with none. Limits are kept when all four
+ * are numbers, whatever they are: ones that give the bit nowhere to go are what was typed, or
+ * half typed, and are not used until they are put right (`hasReach`), but they are not lost.
+ */
+export function validPilot(raw: unknown): PilotSetup {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof PilotSetup, unknown>>;
+  /** A length that is a number and no further than a bench is big. */
+  const length = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 100;
+  /** One way of mounting, as saved. */
+  const place = (mount: PilotMount): PilotPlace => {
+    const p = ((r.places as Record<string, unknown> | undefined)?.[mount] ?? {}) as { limits?: unknown; last?: unknown; board?: unknown };
+    /** Four limits as saved, or null when any of them is not a length. */
+    const four = (raw4: unknown): PilotLimits | null => {
+      const l = (raw4 && typeof raw4 === 'object' ? raw4 : {}) as Partial<Record<keyof PilotLimits, unknown>>;
+      return length(l.left) && length(l.right) && length(l.rear) && length(l.front) ? { left: l.left, right: l.right, rear: l.rear, front: l.front } : null;
+    };
+    const limits = four(p.limits), last = limits ? null : four(p.last);
+    const b = Array.isArray(p.board) ? p.board : [];
+    return { limits, ...(last ? { last } : {}), board: [length(b[0]) ? b[0] : 0, length(b[1]) ? b[1] : 0] };
+  };
+  return {
+    have: r.have === true,
+    inlay: typeof r.inlay === 'boolean' ? r.inlay : NO_PILOT.inlay,
+    groove: typeof r.groove === 'boolean' ? r.groove : NO_PILOT.groove,
+    shelf: r.shelf === 'upgrade' ? 'upgrade' : 'standard',
+    pass: typeof r.pass === 'number' && Number.isFinite(r.pass) && r.pass >= 0.01 && r.pass <= 1 ? r.pass : NO_PILOT.pass,
+    adaptive: typeof r.adaptive === 'boolean' ? r.adaptive : NO_PILOT.adaptive,
+    places: { workstation: place('workstation'), bench: place('bench') },
+  };
+}
 
 /** A saved Shaper setup made whole: any number missing or out of what the tool can do is the usual one, a wider bit that is no bit is none, and a flute that is not one of those offered is the Origin's own, up-spiral. */
 export function validShaper(raw: unknown): ShaperSetup {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ShaperSetup, unknown>>;
   /** A number within a range, or the usual one. */
-  const within = (key: Exclude<keyof ShaperSetup, 'workstation' | 'autoPass' | 'clearFlute' | 'detailFlute'>, lo: number, hi: number) => {
+  const within = (key: Exclude<keyof ShaperSetup, 'workstation' | 'autoPass' | 'clearFlute' | 'detailFlute' | 'pilot'>, lo: number, hi: number) => {
     const v = r[key];
     return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : BEST_SHAPER[key];
   };
@@ -113,6 +240,7 @@ export function validShaper(raw: unknown): ShaperSetup {
     // No wider bit is 0, and so is anything too small to be a bit.
     wideBit: typeof r.wideBit === 'number' && r.wideBit >= 0.03 && r.wideBit <= 1 ? r.wideBit : 0,
     clearFlute: flute(r.clearFlute), detailFlute: flute(r.detailFlute),
+    pilot: validPilot(r.pilot),
   };
 }
 
@@ -226,8 +354,51 @@ export function unitsFor(measure: Measure, board: Units): Units {
   return { imperial: measure !== 'metric', metric: measure === 'metric', decimal: measure === 'decimal' };
 }
 
-/** The Origin as the shop uses it: its setup, and whether the juice groove is its job. */
-export const originFor = (tools: Tools): OriginUse => ({ ...tools.shaper, groove: toolFor(tools, 'groove') === 'shaperOrigin' });
+/**
+ * The Origin as the shop uses it: its setup, whether the juice groove is its job, and which of
+ * its jobs BenchPilot does. A BenchPilot does nothing without the Origin it carries: with the
+ * Origin out of the shop no job is a Pilot job, whatever is saved. A groove that is the router
+ * table's stays the router table's.
+ */
+export function originFor(tools: Tools): OriginUse {
+  const groove = toolFor(tools, 'groove') === 'shaperOrigin';
+  const pilot = tools.shaper.pilot;
+  return {
+    ...tools.shaper, groove,
+    ...(pilotInUse(tools) ? { byPilot: { inlay: pilot.inlay, groove: pilot.groove && groove } } : {}),
+  };
+}
+
+/**
+ * The tools with a BenchPilot put in the shop or taken out. The first time it is put in, every
+ * job that is the Origin's is its to begin with (`NO_PILOT`): inlays, and the juice groove when
+ * that is the Origin's and not the router table's. Nothing else is touched either way, so a job
+ * taken back into the hand is still in the hand when BenchPilot is taken out and put back. It
+ * does nothing without the Origin it carries (`originFor`), and that is not put in the shop
+ * behind the owner's back: the dialog offers to, and `origin` is the offer taken up.
+ */
+export function withPilot(tools: Tools, have: boolean, origin = false): Tools {
+  const shop: Tools = have && origin ? { ...tools, tools: { ...tools.tools, shaperOrigin: { ...tools.tools.shaperOrigin, have: true } } } : tools;
+  return { ...shop, shaper: { ...shop.shaper, pilot: { ...shop.shaper.pilot, have } } };
+}
+
+/** Whether a BenchPilot is in use: it is in the shop, and so is the Origin it carries. */
+export const pilotInUse = (tools: Tools): boolean => tools.shaper.pilot.have && tools.tools.shaperOrigin.have;
+
+/**
+ * The tools with one of the Origin's jobs given to BenchPilot or taken back to be cut by hand.
+ * Nothing else is changed: the settings for cutting by hand are kept for when it is switched back.
+ */
+export const withPilotJob = (tools: Tools, job: 'inlay' | 'groove', pilot: boolean): Tools =>
+  ({ ...tools, shaper: { ...tools.shaper, pilot: { ...tools.shaper.pilot, [job]: pilot } } });
+
+/**
+ * The tools as Reset leaves them: the defaults, but for what was measured on the shop's own
+ * BenchPilot. How far it reaches and where a board is put under it are not preferences, and
+ * measuring them again is an afternoon's work.
+ */
+export const resetTools = (tools: Tools): Tools =>
+  ({ ...DEFAULT_TOOLS, shaper: { ...DEFAULT_TOOLS.shaper, pilot: { ...NO_PILOT, places: tools.shaper.pilot.places } } });
 
 /**
  * The tools with the juice groove given to the Origin, which is then in the shop, or given back

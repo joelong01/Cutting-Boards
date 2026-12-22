@@ -10,7 +10,7 @@ import { Fragment } from 'react';
 import type { Design, Species, StockLine } from '../model/types';
 import { batchOf, spareStrips } from '../model/pipeline';
 import { exactly, showMilled, showStep, type Write } from '../model/tools';
-import { cubicMetres, sensible, showBoardFeet, showLength, showText } from '../model/units';
+import { sensible, showBoardFeet, showLength, showText } from '../model/units';
 
 interface Props {
   design: Design;
@@ -108,7 +108,7 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
                       <td>{words.lumber}</td>
                       <td>{len(row.width)}</td>
                       <td>{len(row.length)}</td>
-                      <td>{showBoardFeet(row.boardFeet, u)}</td>
+                      <td>{showBoardFeet(row.boardFeet)}</td>
                     </tr>
                     {words.parts.map((part, k) => (
                       <tr key={k} className="cut"><td colSpan={5}>For "{part.use}": {showText(part.text, u)}</td></tr>
@@ -194,8 +194,8 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
         rip them off it at their finished thickness, so they get no extra there.
         Making flat and trimming after each glue-up are steps in the recipe, so the "Mill to" sizes already
         allow for them; sanding comes out of the last Make flat step.
-        Rough stock totals {showBoardFeet(cutList.totalBf, u)}
-        ({cutList.boardFeet.map((b) => `${speciesById(species, b.species).name} ${u.imperial ? b.bf.toFixed(2) : cubicMetres(b.bf)}`).join(', ')}).
+        Rough stock totals {showBoardFeet(cutList.totalBf)}{' '}
+        ({cutList.boardFeet.map((b) => `${speciesById(species, b.species).name} ${b.bf.toFixed(2)}`).join(', ')}).
         {' '}{Math.round(cutList.yield * 100)}% of that ends up in the board.
       </p>
 
