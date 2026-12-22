@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
-import { BEST_SHAPER, FLUTES, JOB_LIST, MEASURES, NO_PILOT, TOOL_LIST, measuring, mountOf, pilotInUse, resetTools, toolFor, toolsFor, withMeasured, withPilot, withPilotJob, type Flute, type Job, type Measure, type PilotLimits, type PilotSetup, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
+import { useContext, useEffect } from 'react';
+import { BEST_SHAPER, FLUTES, JOB_LIST, MEASURES, NO_PILOT, TOOL_LIST, measuring, mountOf, pilotInUse, resetTools, toolFor, toolsFor, unitsFor, withMeasured, withPilot, withPilotJob, type Flute, type Job, type LumberMeasure, type Measure, type PilotLimits, type PilotSetup, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
 import { Len } from './inputs';
+import { UnitsContext } from './show';
 
 interface Props {
   tools: Tools;
@@ -51,6 +52,10 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
     </label>
   );
   const pilot = tools.shaper.pilot, mount = mountOf(tools.shaper), place = pilot.places[mount];
+  // What is typed under the Shaper Origin and under BenchPilot is a figure of the Origin's: a bit's diameter, a depth, a distance its bit travels.
+  // Those fields are written the way the Origin is read, as the steps write the same figures, and not the way the board is written:
+  // a pass of 2.54 mm on the Origin's screen is not asked for as 0.1 inch.
+  const origin = unitsFor(tools.tools.shaperOrigin.measure, useContext(UnitsContext));
   /** Change part of the BenchPilot's setup. */
   const setPilot = (patch: Partial<PilotSetup>) => setShaper({ pilot: { ...pilot, ...patch } });
   /** Change what was measured for the way the BenchPilot is mounted now: each mounting keeps its own. */
@@ -137,13 +142,21 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
           <span>Preferred measurement</span>
           <select aria-label="Preferred measurement" value={tools.preferred} onChange={(e) => onChange({ ...tools, preferred: e.target.value as Measure })}>{measures}</select>
         </label>
+        <label className="field preferred lumber-measure" title="How the boards on the buy list are written. A yard that sells by the board foot measures its boards in inches, whatever the tools are read in. The volume of lumber is in board feet either way.">
+          <span>Lumber, on the buy list</span>
+          <select aria-label="Lumber measurement" value={tools.lumber} onChange={(e) => onChange({ ...tools, lumber: e.target.value as LumberMeasure })}>
+            <option value="preferred">As the preferred measurement</option>
+            {measures}
+          </select>
+        </label>
         <p className="note">
           The preferred measurement is for sizes no tool makes: the buy list, the finished board, the width of a glue-up.
+          Lumber can be written a way of its own: with it set to inches the buy list is in inches while everything else is in millimetres. Its volume is in board feet either way.
           "As the board is written" is the notation and rounding under Dimensions. The board is built on that one
           rounding whatever the tools read, so a size shown for another tool is converted, not rounded again: 1 1/2″ is 38.1 mm.
         </p>
         {tools.tools.shaperOrigin.have ? (
-        <>
+        <UnitsContext.Provider value={origin}>
         <h3>Shaper Origin, for inlays</h3>
         <label className="shaper-workstation" title="A Shaper Workstation has ShaperTape of its own. With this ticked the instructions fix the work to its Shelf and scan it there, and lay no tape on the work.">
           <input type="checkbox" aria-label="On a Shaper Workstation" checked={tools.shaper.workstation} onChange={(e) => setShaper({ workstation: e.target.checked })} />
@@ -159,8 +172,8 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
           <Len label="Bit for detail" value={tools.shaper.detailBit} min={0.03125} title="The diameter of the bit that cuts the small pockets, the wall of every pocket, and the pieces. Nothing narrower than it can be inlaid." onChange={(detailBit) => setShaper({ detailBit })} />
           {flutes('Detail bit is', 'detailFlute', 'How the detail bit is wound. It cuts the wall of every pocket, which is the edge that shows: down-spiral leaves it cleanest, and with up-spiral or compression the steps add a shallow first cut round the wall.')}
           <Len label="Wider bit, if any" value={tools.shaper.wideBit} min={0} title="The diameter of a third, wider bit for clearing, such as a 16 mm bottom-cleaning bit, or 0 for none; the Origin takes nothing over 1 inch. It is used only in a pocket it can reach most of: a figure with thin legs is left to the clearing bit." onChange={(wideBit) => setShaper({ wideBit: wideBit < 0.03 ? 0 : Math.min(wideBit, 1) })} />
-          <Len label="Deepest pass" value={tools.shaper.pass} min={0.015625} title="The most a bit is taken down in one pass." onChange={(pass) => setShaper({ pass })} />
-          <Len label="Groove pass" value={tools.shaper.groovePass} min={0.015625} title="The most the wide bit of a juice groove is taken down in one pass. 2 mm is 5/64″." onChange={(groovePass) => setShaper({ groovePass })} />
+          <Len label="Deepest pass" value={tools.shaper.pass} min={0.015625} max={1} placeholder="bit width" title="The most a bit is taken down in one pass by hand. Left empty, each bit goes as deep as it is wide, which is what the Origin starts at. A figure typed here is used wherever it is less than the bit's width." onChange={(pass) => setShaper({ pass })} onClear={() => setShaper({ pass: null })} />
+          <Len label="Groove pass, by hand" value={tools.shaper.groovePass} min={0.015625} title="The most the wide bit of a juice groove is taken down in one pass when the groove is cut by hand or with AutoPass. 2 mm is 5/64″. BenchPilot goes by its own pass depth." onChange={(groovePass) => setShaper({ groovePass })} />
           <label className="field" title="The dial on the spindle, 1 to 6."><span>Speed dial</span>
             <input className="int" type="number" aria-label="Speed dial" min={1} max={6} step={1} value={tools.shaper.speed} onChange={(e) => Number(e.target.value) >= 1 && Number(e.target.value) <= 6 && setShaper({ speed: Math.round(Number(e.target.value)) })} />
           </label>
@@ -170,8 +183,8 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
         </div>
         <p className="note">
           {best ? 'This is best practice: ' : 'Best practice is '}the 1/4″ bit to clear and the 1/8″ bit for detail, both up-spiral as the Origin's own are, the speed dial at 4, a roughing pass 0.020″
-          outside the line and then one on it. Those are from Shaper's own guides. A tight fit is eased 0.001″ at a time: a coarser step is soon past the fit. Passes
-          1/8″ deep are gentler than the guides allow. Shaper publishes no written method for inlays, so the depth of the pockets and the
+          outside the line and then one on it. Those are from Shaper's own guides. A tight fit is eased 0.001″ at a time: a coarser step is soon past the fit. A pass
+          is as deep as its bit is wide, which is where the Origin itself starts and what Shaper gives for hardwood: leave "Deepest pass" empty for that. Shaper publishes no written method for inlays, so the depth of the pockets and the
           gluing and making flush in the instructions are ordinary practice. A larger bit clears only the pockets it can reach
           most of, and the steps say how much that is. If you have a down-spiral bit of the detail size, choose it: it leaves the
           cleanest edge on a pocket and presses the pieces onto their tape.
@@ -194,7 +207,7 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
               </select>
             </label>
           )}
-          <Len label="Pilot pass depth" value={pilot.pass} min={0.015625} max={1} title='The most the bit is taken down in one pass in Pilot Mode: "Pass Depth" on the Origin. The pieces and pockets of an inlay use it, and never more than the detail bit is wide; a juice groove uses the groove pass above, kept to the width of its bit the same way. Cutting by hand keeps its own deepest pass.' onChange={(pass) => setPilot({ pass })} />
+          <Len label="Pilot pass depth" value={pilot.pass} min={0.015625} max={1} placeholder="bit width" title='The most a bit is taken down in one pass in Pilot Mode: "Pass Depth" on the Origin. Left empty, each bit goes as deep as it is wide, which is what the Origin itself starts at: the inlay with its small bit, a juice groove with its wide one. A figure typed here is used wherever it is less than the bit is wide. Cutting by hand keeps its own deepest pass.' onChange={(pass) => setPilot({ pass })} onClear={() => setPilot({ pass: null })} />
           <label className="shaper-workstation" title='"Adaptive Speed" slows the feed where a cut needs it. Shaper added it in a later release of the software: the steps say to switch it on only if the Origin has it.'>
             <input type="checkbox" aria-label="BenchPilot: Adaptive Speed" checked={pilot.adaptive} onChange={(e) => setPilot({ adaptive: e.target.checked })} />
             <span>Adaptive Speed on</span>
@@ -246,7 +259,7 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
         </p>
         </>
         )}
-        </>
+        </UnitsContext.Provider>
         ) : <p className="note shaper-off">Tick Shaper Origin above to set its bits, speed and offsets for inlays.</p>}
         <footer>
           <button onClick={() => onChange(resetTools(tools))} title="Every tool read as the board is written, and the usual four ticked. What was measured on a BenchPilot is kept.">Reset</button>

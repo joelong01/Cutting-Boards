@@ -210,6 +210,17 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
   /**
+   * The number on the inlay's card: the numbers of its steps, `mine`, from first to last. Its first, milling the wood for the
+   * pieces, is done before the board is measured, so the measuring step lies between it and the rest: it is then written apart, as "6, 8–17".
+   */
+  const inlayNumber = (mine: number[]) => {
+    const first = numberOf(mine[0]).split('–')[0], last = numberOf(mine[mine.length - 1]).split('–').pop();
+    if (mine.length === 1) return first;
+    if (mine[1] === mine[0] + 1) return `${first}–${last}`;
+    const next = numberOf(mine[1]).split('–')[0];
+    return `${first}, ${next === last ? next : `${next}–${last}`}`;
+  };
+  /**
    * The card for the inlay, a finishing step like the others, with its tick and its place in their order: the depth of its pockets and the thickness of its
    * wood, its drawings, and the ways in and out: add an SVG file, open the window that places it
    * and sets its woods, and save the files for the Shaper Origin. An inlay is many steps at the
@@ -231,7 +242,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
         title={inlay.on && panel ? 'Double click to place the drawings and set their woods' : undefined}
       >
         <header>
-          {st && <em>{mine.length > 1 ? `${numberOf(mine[0]).split('–')[0]}–${numberOf(at).split('–').pop()}` : numberOf(at)}</em>}
+          {st && <em>{inlayNumber(mine)}</em>}
           <label className="check" onClick={(e) => e.stopPropagation()}>
             <input type="checkbox" aria-label={title} checked={inlay.on} onChange={(e) => setInlay({ ...inlay, on: e.target.checked })} />
             {!st && <strong>{title}</strong>}
@@ -282,6 +293,10 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               <button className="place-inlay" disabled={!panel} onClick={() => { setPlaceArt(null); setPlacing(true); }} title="Add, replace and remove drawings, move, size and turn each on the board, and set the wood of each outline">Place and set woods…</button>
             </div>
             {inlayNote && <small className="hint inlay-note">{inlayNote}</small>}
+            <label className="check test-tick" title={'Adds the steps of a trial, "Test Inlay", before the board is scanned: the same pockets are cut in a piece of scrap from the file of test pockets, measured, and the pieces tried in them to find the offset that fits. Unticked, the step that scans the board only says that the fit can be tried.'}>
+              <input type="checkbox" aria-label="Cut Test Pocket" checked={inlay.test === true} onChange={(e) => { const { test: _, ...rest } = inlay; setInlay(e.target.checked ? { ...rest, test: true } : rest); }} />
+              Cut Test Pocket
+            </label>
             {pilotTick('inlay')}
             {pilotInlay && (
               <PilotPlan

@@ -22,7 +22,7 @@ import { About } from './ui/About';
 import { ToolsDialog } from './ui/ToolsDialog';
 import { acknowledgeSafety, safetyAcknowledged } from './model/safety';
 import { BoardWizard } from './ui/BoardWizard';
-import { CutListPanel } from './ui/CutListPanel';
+import { CutListPanel, Entered } from './ui/CutListPanel';
 import { PieceTable } from './ui/PieceTable';
 import { OriginScreens } from './ui/OriginScreens';
 import { pageTop, paginate, sheetHeight, unpaginate } from './ui/paginate';
@@ -561,7 +561,8 @@ export function App() {
 
   const final = finishedBoard(stages);
   // Every file the steps give the Origin, offered under Export when there is one: an inlay's, and the juice groove's when the groove is cut from a file.
-  const inlayAt = stages.find((s) => s.finish === 'inlay');
+  // The board the inlay is cut into is the one measured: the last of the inlay's steps has it, where the first, milling the wood, comes before the measuring.
+  const inlayAt = [...stages].reverse().find((s) => s.finish === 'inlay');
   const inlayFiles = inlayAt ? shaperFiles(inlayAsBuilt(finishOf(design).inlay, design.built?.inlay), [inlayAt.size[0], inlayAt.size[2]], origin, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
   const grooveSaved = grooveFileFor(stages, finishOf(design).groove.align, origin, fileBase(design.name));
   const originFiles = filesForOrigin(inlayFiles, grooveSaved);
@@ -616,8 +617,8 @@ export function App() {
    * and the print sheet both show exactly this, so what is seen is what is printed or exported.
    * `onChange` is given on screen, where the rough extra can be edited.
    */
-  // The size the recipe makes, when the board was measured at another: the stage before the one that measures it.
-  const gluedStage = stages[stages.findIndex((s) => s.finish === 'built') - 1];
+  // The size the recipe makes, when the board was measured at another: the last stage of the recipe, before any finishing step.
+  const gluedStage = stages.some((s) => s.finish === 'built') ? stages[stages.findIndex((s) => s.finish) - 1] : undefined;
   const recipeSize: [number, number] | undefined = gluedStage && builtDiffers(gluedStage.size, design.built) ? [gluedStage.size[0], gluedStage.size[2]] : undefined;
   const sheetBody = (onChange?: (d: Design) => void) => (
     <>
@@ -633,6 +634,7 @@ export function App() {
               <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], s.exact ? exactly(write()) : write())} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
               <p>{showStep(s.summary, s.job, write, s.exact)}</p>
               {s.actions && s.actions.length > 0 && <ol className="actions">{s.actions.map((a, n) => <li key={n}>{showStep(a, s.job, write, s.exact)}</li>)}</ol>}
+              {s.entered && <Entered entered={s.entered} show={(text) => showStep(text, s.job, write, s.exact)} />}
               {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write, s.exact)}</p>}
               {withHints && hintsFor(s, stages).map((h, n) => <p key={n} className="tip"><b>Hint:</b> {showStep(h, s.job, write, s.exact)}</p>)}
               {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} write={write} />}
@@ -867,7 +869,7 @@ export function App() {
         </div>
         <div className="group">
         <div>
-        <button className="rb" onClick={() => setAbout(true)} title="About Cutting Boards: its version, who made it, shop safety, and the terms it is used on"><Icon name="about" /><span>About</span></button>
+        <button className="rb" onClick={() => setAbout(true)} title="About Cutting Boards: its version, who made it, shop safety, and the terms it is used on, and its sources"><Icon name="about" /><span>About</span></button>
         </div>
         <small>Help</small>
         </div>
@@ -1255,6 +1257,7 @@ export function App() {
             {showStep(stage.summary, stage.job, write, stage.exact)}
             {/* A step written out one action at a time: an inlay's. The list scrolls inside the caption. */}
             {stage.actions && stage.actions.length > 0 && <ol className="actions">{stage.actions.map((a, n) => <li key={n}>{showStep(a, stage.job, write, stage.exact)}</li>)}</ol>}
+            {stage.entered && <Entered entered={stage.entered} show={(text) => showStep(text, stage.job, write, stage.exact)} />}
           </div>
         )}
         {message && <div className="overlay toast">{message}</div>}

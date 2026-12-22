@@ -85,6 +85,8 @@ export interface OriginScreen {
   depth: string;
   /** The bit's diameter. */
   bit: string;
+  /** The bit itself, as the step that fits it names it: its size and what sort of bit it is, "1/8″ up-spiral". */
+  kind: string;
   /** Set when AutoPass is on for this cut: the depth of each of its passes. */
   auto?: string;
   /**
@@ -204,6 +206,12 @@ export interface Stage {
    * may never have done: the instructions number them under the summary.
    */
   actions?: string[];
+  /**
+   * Set on the stage that measures the board (`finish: 'built'`): what was typed into the app for
+   * it, as sentences that start "You entered" (`said`), and what follows from that for the steps
+   * after it (`means`). The instructions write both under the step's actions, the second in colour.
+   */
+  entered?: { said: string; means: string };
   /**
    * The inlay on the top of the board from the stage its pockets are cut: each outline as path
    * data in inches on the top face (x from end A, y from edge A), and the wood that fills it.
@@ -548,6 +556,13 @@ export interface Inlay {
    * the Origin's camera looks at. Absent is no.
    */
   turned?: boolean;
+  /**
+   * Whether the pockets are cut in a piece of scrap first, and the pieces tried in them, before
+   * the board is fixed down ("Cut Test Pocket" on the inlay's card): the steps then have a trial
+   * of their own, "Test Inlay", ahead of the step that scans the board. Absent is no, and the step
+   * that scans the board only says that the fit can be tried.
+   */
+  test?: boolean;
 }
 
 export interface Allowance {

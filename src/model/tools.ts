@@ -58,13 +58,16 @@ export interface ShaperSetup {
   detailBit: number;
   /** The spindle speed dial, 1 to 6. */
   speed: number;
-  /** The most a bit is taken down in one pass. */
-  pass: number;
+  /**
+   * The most a bit is taken down in one pass by hand, or null for no figure of the shop's own: each bit then goes as deep as it is wide
+   * (`passFor`). A figure is used only where it is less than the bit's width.
+   */
+  pass: number | null;
   /** The offset of a roughing pass, which leaves this much wood for the last pass to take off clean. */
   rough: number;
   /** How much the offset of a pocket's wall is changed at a time to loosen a piece that is too tight. */
   fitStep: number;
-  /** The most the bit is taken down in one pass of a juice groove, whose bit is far wider than an inlay's. */
+  /** The most the bit is taken down in one pass of a juice groove cut by hand or with AutoPass, whose bit is far wider than an inlay's. BenchPilot goes by its own pass (`PilotSetup.pass`). */
   groovePass: number;
   /** Whether the Origin has the AutoPass extension, which takes a cut down a pass at a time by itself. */
   autoPass: boolean;
@@ -167,8 +170,11 @@ export interface PilotSetup {
   groove: boolean;
   /** The shelf of the Workstation: its own, or the larger one of the Shelf Upgrade Kit. It changes what holds the board up, not how far the bit travels. */
   shelf: 'standard' | 'upgrade';
-  /** The most the bit is taken down in one pass in Pilot Mode: "Pass Depth" on the Origin. */
-  pass: number;
+  /**
+   * The most a bit is taken down in one pass in Pilot Mode, "Pass Depth" on the Origin, or null for no figure of the shop's own: the
+   * width of the bit, which is what the Origin itself starts it at. An inlay's runs and a juice groove's both go by it.
+   */
+  pass: number | null;
   /** Whether "Adaptive Speed" is switched on: the Origin slows the feed where a cut needs it. */
   adaptive: boolean;
   /** The limits and the board's place, for each way of mounting. */
@@ -179,12 +185,11 @@ export interface PilotSetup {
  * No BenchPilot: what a shop has until it says otherwise, and what settings saved before there
  * was one open as. Its other values are those a BenchPilot starts with: every job of the Origin's
  * is suggested for it, the groove too, which counts only while the groove is the Origin's job
- * and not the router table's (`originFor`). The pass is a tenth of an
- * inch, a little under the width of the 1/8″ bit, which is what the Origin's own "Pass Depth"
- * starts at: kinder to a small bit cutting its full width with nobody's hand on it.
+ * and not the router table's (`originFor`). It has no pass depth of its own: a pass is as deep
+ * as its bit is wide, which is what the Origin's own "Pass Depth" starts at.
  */
 export const NO_PILOT: PilotSetup = {
-  have: false, inlay: true, groove: true, shelf: 'standard', pass: 0.1, adaptive: true,
+  have: false, inlay: true, groove: true, shelf: 'standard', pass: null, adaptive: true,
   places: { workstation: { limits: null, board: [null, null] }, bench: { limits: null, board: [null, null] } },
 };
 
@@ -216,12 +221,13 @@ export const mountOf = (setup: ShaperSetup): PilotMount => (setup.workstation ? 
  * What Shaper's own guides say to start from in hardwood, with the two bits every Origin comes
  * with: the 1/4″ bit to clear and the 1/8″ bit for detail, the speed dial at 4, a roughing pass
  * 0.02″ off the line and then one on it. A tight fit is loosened 0.001″ at a time, which is finer
- * than the 0.003″ first used here: three of those leave a gap that shows. Its guides allow a
- * pass as deep as the bit is wide; half that for the larger bit is kinder to a first try. A juice
- * groove's wide bit goes down 2 mm at a time, which is the owner's practice and not from a guide.
+ * than the 0.003″ first used here: three of those leave a gap that shows. No pass depth is
+ * given (`pass` null): each bit goes as deep as it is wide (`passFor`), which is what its guides
+ * allow and where the Origin itself starts. A juice groove's wide bit goes down 2 mm at a time in
+ * the hand, which is the owner's practice and not from a guide; BenchPilot does not go by it.
  * The Origin's own bits are up-spiral, and no wider bit is assumed.
  */
-export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: 0.125, rough: 0.02, fitStep: 0.001, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up', pilot: NO_PILOT };
+export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, speed: 4, pass: null, rough: 0.02, fitStep: 0.001, groovePass: 2 / 25.4, autoPass: false, workstation: false, wideBit: 0, clearFlute: 'up', detailFlute: 'up', pilot: NO_PILOT };
 
 /**
  * A saved BenchPilot made whole: anything missing or not understood is as `NO_PILOT` has it, so
@@ -258,17 +264,25 @@ export function validPilot(raw: unknown): PilotSetup {
     inlay: typeof r.inlay === 'boolean' ? r.inlay : NO_PILOT.inlay,
     groove: typeof r.groove === 'boolean' ? r.groove : NO_PILOT.groove,
     shelf: r.shelf === 'upgrade' ? 'upgrade' : 'standard',
+    // A figure saved is the shop's own and is kept; none, or one no bit could cut, is none.
     pass: typeof r.pass === 'number' && Number.isFinite(r.pass) && r.pass >= 0.01 && r.pass <= 1 ? r.pass : NO_PILOT.pass,
     adaptive: typeof r.adaptive === 'boolean' ? r.adaptive : NO_PILOT.adaptive,
     places: { workstation: place('workstation'), bench: place('bench') },
   };
 }
 
+/**
+ * The most a bit `bit` wide is taken down in one pass, given the shop's own figure `most` or none (null). With none it is the bit's
+ * width: what the Origin itself starts "Pass Depth" at, and what Shaper's guide gives for a 1/4″ bit in hardwood. A figure of the
+ * shop's own is never taken past the bit's width, so one set for a wide bit is not cut with a narrow one.
+ */
+export const passFor = (most: number | null, bit: number): number => (most === null ? bit : Math.min(most, bit));
+
 /** A saved Shaper setup made whole: any number missing or out of what the tool can do is the usual one, a wider bit that is no bit is none, and a flute that is not one of those offered is the Origin's own, up-spiral. */
 export function validShaper(raw: unknown): ShaperSetup {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ShaperSetup, unknown>>;
   /** A number within a range, or the usual one. */
-  const within = (key: Exclude<keyof ShaperSetup, 'workstation' | 'autoPass' | 'clearFlute' | 'detailFlute' | 'pilot'>, lo: number, hi: number) => {
+  const within = (key: Exclude<keyof ShaperSetup, 'workstation' | 'autoPass' | 'clearFlute' | 'detailFlute' | 'pilot' | 'pass'>, lo: number, hi: number) => {
     const v = r[key];
     return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : BEST_SHAPER[key];
   };
@@ -277,7 +291,10 @@ export function validShaper(raw: unknown): ShaperSetup {
   return {
     // The Origin takes cutters up to an inch across.
     clearBit: within('clearBit', 0.03, 1), detailBit: within('detailBit', 0.03, 1),
-    speed: Math.round(within('speed', 1, 6)), pass: within('pass', 0.01, 1), rough: within('rough', 0, 0.25), fitStep: within('fitStep', 0.001, 0.05), groovePass: within('groovePass', 0.01, 1),
+    speed: Math.round(within('speed', 1, 6)),
+    // A pass depth saved is the shop's own and is kept; none, or one no bit could cut, is none.
+    pass: typeof r.pass === 'number' && Number.isFinite(r.pass) && r.pass >= 0.01 && r.pass <= 1 ? r.pass : BEST_SHAPER.pass,
+    rough: within('rough', 0, 0.25), fitStep: within('fitStep', 0.001, 0.05), groovePass: within('groovePass', 0.01, 1),
     autoPass: r.autoPass === true, workstation: r.workstation === true,
     // No wider bit is 0, and so is anything too small to be a bit.
     wideBit: typeof r.wideBit === 'number' && r.wideBit >= 0.03 && r.wideBit <= 1 ? r.wideBit : 0,
@@ -286,13 +303,21 @@ export function validShaper(raw: unknown): ShaperSetup {
   };
 }
 
+/** How lumber is written (`Tools.lumber`): one of the measurements, or whatever the preferred measurement is. */
+export type LumberMeasure = Measure | 'preferred';
+
 /** Everything the Tools dialog sets. */
 export interface Tools {
   tools: Record<ToolId, ToolSetting>;
   /** The tool each job is done at. A job whose tool is not in the shop falls to the first tool that is (`toolFor`). */
   jobs: Record<Job, ToolId>;
-  /** How a size no tool makes is written: the buy list, the finished board, a glue-up's width. */
+  /** How a size no tool makes is written: the finished board, a glue-up's width, and the buy list unless lumber has a way of its own (`lumber`). */
   preferred: Measure;
+  /**
+   * How the lumber on the buy list is written: the preferred way, or a way of its own. A yard that sells by the board foot measures its
+   * boards in inches, whatever the shop's tools are read in. The volume of lumber is in board feet either way (`showBoardFeet`).
+   */
+  lumber: LumberMeasure;
   /** The Shaper Origin's bits and settings, for inlays. */
   shaper: ShaperSetup;
 }
@@ -350,16 +375,33 @@ export const DEFAULT_TOOLS: Tools = {
   },
   jobs: { rip: 'tableSaw', crosscut: 'tableSaw', thickness: 'planer', flatten: 'planer', flattenAcross: 'drumSander', rout: 'routerTable', groove: 'routerTable', inlay: 'shaperOrigin' },
   preferred: 'board',
+  lumber: 'preferred',
   shaper: BEST_SHAPER,
 };
 
 /** The tools that can do a job, in the order they are listed. */
 export const toolsFor = (job: Job): ToolId[] => TOOL_LIST.filter((t) => t.jobs.includes(job)).map((t) => t.id);
 
+/** What the two pass depths were before either could be left unsaid: 1/8″ by hand and 0.1″ in Pilot Mode, saved with every shop's tools whether or not anyone had typed them. */
+const OLD_PASS = 0.125, OLD_PILOT_PASS = 0.1;
+
+/**
+ * A Shaper setup saved before a pass depth could be left unsaid, with the two old defaults taken as unsaid: such a shop then gets a pass as
+ * deep as its bit is wide, as a new one does. Any other figure was typed by somebody and is kept. `validTools` does this only for tools
+ * saved before lumber had a measurement of its own, which came in with the same release: tools saved since hold what their shop chose,
+ * and a 0.1″ typed there on purpose stays.
+ */
+const unsaidPasses = (shaper: ShaperSetup): ShaperSetup => ({
+  ...shaper,
+  pass: shaper.pass !== null && Math.abs(shaper.pass - OLD_PASS) < 1e-9 ? null : shaper.pass,
+  pilot: { ...shaper.pilot, pass: shaper.pilot.pass !== null && Math.abs(shaper.pilot.pass - OLD_PILOT_PASS) < 1e-9 ? null : shaper.pilot.pass },
+});
+
 /**
  * Saved tools made whole: anything missing or not understood is the default, so a file from an
  * older version, or one damaged by hand, still gives a full set. A job is kept at the tool it
- * names only when that tool can do it.
+ * names only when that tool can do it. Tools saved before a pass depth could be left unsaid have
+ * the two old default depths taken as unsaid (`unsaidPasses`).
  */
 export function validTools(raw: unknown): Tools {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Tools>;
@@ -373,7 +415,9 @@ export function validTools(raw: unknown): Tools {
     const saved = (r.jobs as Record<string, unknown> | undefined)?.[job];
     return [job, toolsFor(job).includes(saved as ToolId) ? (saved as ToolId) : DEFAULT_TOOLS.jobs[job]];
   })) as Record<Job, ToolId>;
-  return { tools, jobs, preferred: measure(r.preferred, DEFAULT_TOOLS.preferred), shaper: validShaper(r.shaper) };
+  // Tools saved before lumber had a measurement of its own have none: it follows the preferred one, as it did.
+  const lumber: LumberMeasure = MEASURES.some((x) => x.measure === r.lumber) ? (r.lumber as Measure) : DEFAULT_TOOLS.lumber;
+  return { tools, jobs, preferred: measure(r.preferred, DEFAULT_TOOLS.preferred), lumber, shaper: r.lumber === undefined ? unsaidPasses(validShaper(r.shaper)) : validShaper(r.shaper) };
 }
 
 /**
@@ -465,12 +509,14 @@ export function withGrooveBy(tools: Tools, origin: boolean): Tools {
  */
 export const exactly = (units: Units): Units => ({ ...units, step: units.metric && !units.imperial ? 0.1 / 25.4 : 0 });
 
-/** The units to write a size in, given the job that makes it; no job is a size no tool makes. */
-export type Write = (job?: Job) => Units;
+/** The units to write a size in, given the job that makes it; no job is a size no tool makes, and 'lumber' is a board on the buy list. */
+export type Write = (job?: Job | 'lumber') => Units;
 
 /** How the tools write each job's sizes for a design written in `board` units. */
 export function writeWith(tools: Tools, board: Units): Write {
   return (job) => {
+    // Lumber is written its own way when it has one, and the preferred way when it has not.
+    if (job === 'lumber') return unitsFor(tools.lumber === 'preferred' ? tools.preferred : tools.lumber, board);
     const tool = job ? toolFor(tools, job) : null;
     return unitsFor(tool ? tools.tools[tool].measure : tools.preferred, board);
   };

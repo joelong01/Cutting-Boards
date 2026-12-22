@@ -3,7 +3,8 @@ import { run, runSteps } from './pipeline';
 import { PRESETS } from './presets';
 import { loadTools, saveTools } from './storage';
 import {
-  DEFAULT_TOOLS, JOB_LIST, TOOL_LIST, jobOf, oneMeasure, showMilled, showStep, toolFor, toolsFor, unitsFor, validTools, writeWith, type Tools,
+  BEST_SHAPER, DEFAULT_TOOLS, JOB_LIST, NO_PILOT, TOOL_LIST, jobOf, oneMeasure, passFor, resetTools, showMilled, showStep, toolFor, toolsFor, unitsFor, validPilot, validShaper, validTools, writeWith,
+  type Tools,
 } from './tools';
 import { IMPERIAL, showText, unitsOf, type Units } from './units';
 
@@ -14,6 +15,50 @@ const METRIC_PLANER = withTools({ planer: { have: true, measure: 'metric' } });
 
 describe('the tools of the shop', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('take a pass as deep as its bit is wide unless a shallower one is typed, for cutting by hand and for BenchPilot alike', () => {
+    // Nothing is typed to begin with: the bit's width is the Origin's own start for "Pass Depth" and what Shaper gives for hardwood.
+    expect(BEST_SHAPER.pass).toBeNull();
+    expect(NO_PILOT.pass).toBeNull();
+    expect(passFor(null, 0.125)).toBe(0.125);
+    expect(passFor(null, 0.5)).toBe(0.5);
+    // A figure typed is used where it is less than the bit's width, and never where it is more.
+    expect(passFor(0.1, 0.125)).toBe(0.1);
+    expect(passFor(0.1, 0.0625)).toBe(0.0625);
+    // A saved figure is kept. A field left empty is saved as nothing, and so is anything that is not a depth a bit could take.
+    expect(validShaper({ pass: 0.0625 }).pass).toBe(0.0625);
+    expect(validPilot({ pass: 0.0625 }).pass).toBe(0.0625);
+    for (const none of [null, undefined, 0, -1, 5, 'deep', Number.NaN]) {
+      expect(validShaper({ pass: none }).pass, String(none)).toBeNull();
+      expect(validPilot({ pass: none }).pass, String(none)).toBeNull();
+    }
+    // Both come back from what was saved as they went in.
+    const shop: Tools = { ...DEFAULT_TOOLS, shaper: { ...DEFAULT_TOOLS.shaper, pass: 0.1, pilot: { ...DEFAULT_TOOLS.shaper.pilot, pass: null } } };
+    const back = validTools(JSON.parse(JSON.stringify(shop)));
+    expect(back.shaper.pass).toBe(0.1);
+    expect(back.shaper.pilot.pass).toBeNull();
+    const other = validTools(JSON.parse(JSON.stringify({ ...shop, shaper: { ...shop.shaper, pass: null, pilot: { ...shop.shaper.pilot, pass: 0.1 } } })));
+    expect(other.shaper.pass).toBeNull();
+    expect(other.shaper.pilot.pass).toBe(0.1);
+  });
+
+  it('take the two old default pass depths, in tools saved before a pass could be left unsaid, as unsaid, and keep any other figure and anything saved since', () => {
+    // Every shop's tools held 1/8″ by hand and 0.1″ in Pilot Mode, typed or not. Saved before lumber had a measurement of its own, which came with the same release, they are nobody's choice.
+    const { lumber: _lumber, ...before } = JSON.parse(JSON.stringify({ ...DEFAULT_TOOLS, shaper: { ...DEFAULT_TOOLS.shaper, pass: 0.125, pilot: { ...DEFAULT_TOOLS.shaper.pilot, pass: 0.1 } } }));
+    expect(validTools(before).shaper.pass).toBeNull();
+    expect(validTools(before).shaper.pilot.pass).toBeNull();
+    // A figure that was not the default was typed, and is kept, each on its own.
+    const typed = validTools({ ...before, shaper: { ...before.shaper, pass: 0.0625, pilot: { ...before.shaper.pilot, pass: 0.08 } } });
+    expect([typed.shaper.pass, typed.shaper.pilot.pass]).toEqual([0.0625, 0.08]);
+    const half = validTools({ ...before, shaper: { ...before.shaper, pass: 0.1, pilot: { ...before.shaper.pilot, pass: 0.125 } } });
+    expect([half.shaper.pass, half.shaper.pilot.pass]).toEqual([0.1, 0.125]);
+    // Saved since, the same two figures are what the shop typed: they come back as they went in, and nothing else of the shop is touched.
+    const since = validTools({ ...before, lumber: 'preferred' });
+    expect([since.shaper.pass, since.shaper.pilot.pass]).toEqual([0.125, 0.1]);
+    expect({ ...validTools(before).shaper, pass: 0.125, pilot: { ...validTools(before).shaper.pilot, pass: 0.1 } }).toEqual(since.shaper);
+    // What comes back from the old tools is saved with a lumber measurement, so the next reading changes nothing more.
+    expect(validTools(JSON.parse(JSON.stringify(validTools(before))))).toEqual(validTools(before));
+  });
 
   it('start from defaults: the usual tools ticked, each read as the board is written, and every job with a tool that can do it', () => {
     expect(validTools(null)).toEqual(DEFAULT_TOOLS);
@@ -31,6 +76,28 @@ describe('the tools of the shop', () => {
     expect(mended.jobs.rip).toBe('tableSaw');
     expect(mended.jobs.crosscut).toBe('mitreSaw');
     expect(mended.preferred).toBe('decimal');
+    // Tools saved before lumber had a measurement of its own: it follows the preferred one. One that was set is kept, and nonsense is not.
+    expect(mended.lumber).toBe('preferred');
+    expect(validTools({ lumber: 'fraction' }).lumber).toBe('fraction');
+    expect(validTools({ lumber: 'cords' }).lumber).toBe('preferred');
+  });
+
+  it('lumber is written the preferred way until it is given a way of its own, and then that way whatever the board and the tools are read in', () => {
+    const metricBoard = { imperial: false, metric: true, decimal: false };
+    const inMm = { ...DEFAULT_TOOLS, preferred: 'metric' as const };
+    expect(writeWith(DEFAULT_TOOLS, IMPERIAL)('lumber')).toEqual(writeWith(DEFAULT_TOOLS, IMPERIAL)());
+    expect(writeWith(inMm, IMPERIAL)('lumber')).toEqual(writeWith(inMm, IMPERIAL)());
+    expect(writeWith(inMm, IMPERIAL)('lumber')).toMatchObject({ metric: true, imperial: false });
+    // Set to inches, lumber is in inches while the finished board and the glue-ups stay in millimetres, on a board written in millimetres too.
+    for (const board of [IMPERIAL, metricBoard]) {
+      const yard = writeWith({ ...inMm, lumber: 'fraction' }, board);
+      expect(yard('lumber')).toMatchObject({ imperial: true, metric: false, decimal: false });
+      expect(yard()).toMatchObject({ metric: true, imperial: false });
+    }
+    // "As the board is written" is the board's own notation, whatever the preferred measurement is.
+    expect(writeWith({ ...inMm, lumber: 'board' }, IMPERIAL)('lumber')).toEqual(IMPERIAL);
+    // Reset puts it back.
+    expect(resetTools({ ...inMm, lumber: 'fraction' }).lumber).toBe('preferred');
   });
 
   it('are kept on the machine for every design, and come back as the defaults when nothing or nonsense is kept', () => {

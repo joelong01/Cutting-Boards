@@ -67,10 +67,72 @@ function Screen({ screen, show }: { screen: OriginScreen; show: (text: string) =
   );
 }
 
+/** A switch in the pass settings, as drawn: lit, with its knob to the right, when it is on. */
+function Switch({ x, y, on }: { x: number; y: number; on: boolean }) {
+  return (
+    <g>
+      <rect x={x} y={y} width="16" height="8" rx="4" fill={on ? '#2f6fed' : '#555'} />
+      <circle cx={on ? x + 12 : x + 4} cy={y + 4} r="3" fill="#fff" />
+    </g>
+  );
+}
+
+/**
+ * A drawing of the pass settings for one cut, under the drawing of the screen: what is opened
+ * from the top left of the screen, and what each setting in it is to be. For a run BenchPilot
+ * makes that is the blue pill that counts the passes, and behind it "Roughing Passes" off, "Pass
+ * Depth" on at its figure, and "Adaptive Speed" as the shop has it. For a cut by hand with
+ * AutoPass it is the AutoPass button, lit, and "Pass Depth". A cut by hand without AutoPass has
+ * no such settings and no drawing. The settings are named as the Origin names them and each is
+ * drawn as it is to be left; how the Origin lays them out is not copied, so it is a list to check
+ * the real settings against, one by one.
+ */
+function PassSettings({ screen, show }: { screen: OriginScreen; show: (text: string) => string }) {
+  const p = screen.pilot;
+  if (!p && !screen.auto) return null;
+  const rows: { name: string; on: boolean; value: string }[] = p
+    ? [{ name: 'Roughing Passes', on: false, value: 'off' }, { name: 'Pass Depth', on: true, value: show(p.pass) }, { name: 'Adaptive Speed', on: p.adaptive, value: p.adaptive ? 'on' : 'off' }]
+    : [{ name: 'Pass Depth', on: true, value: show(screen.auto!) }];
+  const height = 26 + rows.length * 15;
+  const passes = p ? `${p.passes} ${p.passes === 1 ? 'Pass' : 'Passes'}` : '';
+  return (
+    <svg className="origin-screen origin-passes" viewBox={`0 0 220 ${height}`} role="img"
+      aria-label={`Pass settings: ${p ? `${passes}, ` : 'AutoPass on, '}${rows.map((r) => `${r.name} ${r.on && r.value !== 'on' ? `on, ${r.value}` : r.value}`).join(', ')}`}>
+      <rect width="220" height={height} rx="8" fill="#111" />
+      {p ? (
+        <>
+          <rect x="8" y="9" width="44" height="13" rx="6.5" fill="#2f6fed" />
+          <text x="30" y="18" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#fff">{passes}</text>
+          <text x="8" y="31" fontSize="5" fill="#bbb">tap it, then the settings</text>
+          <text x="8" y="37.5" fontSize="5" fill="#bbb">button at the top right</text>
+        </>
+      ) : (
+        <>
+          <rect x="8" y="9" width="40" height="13" rx="2" fill="#2f6fed" />
+          <text x="28" y="18" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#fff">AutoPass</text>
+          <text x="8" y="31" fontSize="5" fill="#bbb">lit, then the passes</text>
+          <text x="8" y="37.5" fontSize="5" fill="#bbb">button beside it</text>
+        </>
+      )}
+      <rect x="76" y="6" width="138" height={height - 12} rx="3" fill="#1d1d1d" stroke="#444" strokeWidth="0.6" />
+      <text x="82" y="15" fontSize="5.5" fill="#bbb">SET EACH OF THESE</text>
+      {rows.map((r, i) => (
+        <g key={r.name}>
+          {i > 0 && <line x1="82" x2="208" y1={19.5 + i * 15} y2={19.5 + i * 15} stroke="#333" strokeWidth="0.5" />}
+          <text x="82" y={29.5 + i * 15} fontSize="6.5" fill="#fff">{r.name}</text>
+          <Switch x={140} y={23 + i * 15} on={r.on} />
+          <text x="162" y={29.5 + i * 15} fontSize="6.5" fontWeight="700" fill="#fff">{r.value}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /**
  * Under a step cut with a Shaper Origin, a table with a row for each cut the step makes: on the
- * left a drawing of the Origin's screen set for that cut, on the right which cut it is and the
- * same settings in words. `show` writes a length the way the step's own words are written, in
+ * left a drawing of the Origin's screen set for that cut, and under it one of its pass settings
+ * when it has them (`PassSettings`), on the right which cut it is and the
+ * same settings in words, with the bit that is fitted for it named. `show` writes a length the way the step's own words are written, in
  * the Origin's units. A run BenchPilot makes has more to it: the file and the paths selected,
  * whether its depth is the file's or the screen's, the passes, and the settings of Pilot Mode.
  */
@@ -82,12 +144,14 @@ export function OriginScreens({ screens, show }: { screens: OriginScreen[]; show
       <tbody>
         {screens.map((s, i) => (
           <tr key={i}>
-            <td><Screen screen={s} show={show} /></td>
+            <td><Screen screen={s} show={show} /><PassSettings screen={s} show={show} /></td>
             <td>
               <strong>{s.name}</strong>
               <span>Cut type: {s.type}</span>
               <span>Offset: {s.offset === 'none' ? 'none: an "On-line" cut takes no offset' : show(s.offset)}</span>
               <span>Depth: {show(s.depth)}{s.pilot ? (s.pilot.depthFrom === 'file' ? ', from the file, in place of the Origin\'s own depth' : ', typed on the screen: the file has none') : ''}</span>
+              {/* A bit named in inches keeps its name on an Origin read in millimetres, as it does in the step that fits it: `show` knows a bit's name by the word "bit" after it. */}
+              <span>Bit: {show(`${s.kind} bit`).replace(/ bit$/, '')}</span>
               <span>Bit diameter: {show(s.bit)}</span>
               {s.pilot ? (
                 <>

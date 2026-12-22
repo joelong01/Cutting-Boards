@@ -2,8 +2,9 @@ import { createContext, useContext } from 'react';
 import { IMPERIAL, showLength, showSize, showText, type Units } from '../model/units';
 
 /**
- * How the open design writes its lengths: its notation and rounding (see `unitsOf`). The app
- * provides it; everything that shows a length reads it, so the whole window agrees.
+ * How lengths are written where this is read: the open design's notation and rounding (see
+ * `unitsOf`), which the app provides so that the whole window agrees. The Tools dialog provides
+ * another over the fields of the Shaper Origin and BenchPilot, which are in the Origin's units.
  */
 export const UnitsContext = createContext<Units>(IMPERIAL);
 

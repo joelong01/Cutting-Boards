@@ -123,6 +123,10 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .len { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); font-size: 14px; }
 .len input { width: 62px; border: 0; background: transparent; padding: 4px 0 4px 8px; outline: none; }
 .len i { font-style: normal; padding-right: 6px; color: var(--dim); }
+/* An empty field that says what it stands for ("bit width") gives its words the room of the unit mark, which comes back with the first figure typed. */
+.len input:placeholder-shown { width: 86px; padding-right: 6px; }
+.len input:placeholder-shown + i { display: none; }
+.len input::placeholder { color: var(--dim); font-style: italic; }
 .len:focus-within { border-color: var(--accent); }
 .len.bad { border-color: var(--bad); background: #fdecea; }
 .int, select, .custom input[type="text"], .custom input:not([type]) {
@@ -335,6 +339,8 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .origin-screens td strong, .origin-screens td span { display: block; }
 .origin-screens td strong { font-weight: 600; margin-bottom: 2pt; }
 .origin-screen { display: block; width: 100%; height: auto; }
+/* The pass settings of a cut, under the drawing of its screen. */
+.origin-screen.origin-passes { margin-top: 3pt; }
 .export-menu { min-width: 340px; }
 
 @media print {
@@ -541,8 +547,12 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .step-note { width: 100%; margin-top: 6px; padding: 4px 6px; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--ink); }
 .step-note:placeholder-shown { opacity: 0.65; }
 
-/* The About box: who made the app, shop safety, and the terms it is used on. */
-.modal.about { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+/* The About box: who made the app, shop safety, the terms it is used on, and its sources. */
+.modal.about { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; overflow: hidden; }
+/* Only the words scroll: the title above them and the buttons below stay where they are. The space at the right keeps the scroll bar off the words. */
+.modal.about > header, .modal.about > footer, .modal.about > .safety-accept { flex: none; }
+.modal.about .about-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-right: -12px; padding-right: 12px; }
+.modal.about .about-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .modal.tools-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
 .modal.tools-dialog header { justify-content: space-between; }
 .modal.tools-dialog p { margin: 10px 0 0; line-height: 1.45; }
@@ -562,6 +572,12 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .modal.about blockquote footer { display: block; margin-top: 6px; color: var(--dim); font-size: 13px; }
 .modal.about .safety-more { font-size: 14px; }
 .modal.about .safety-terms { margin: 6px 0 0; font-size: 13px; color: var(--dim); }
+/* Opened to be read, the box has the sources under the terms and is wider for them, so that all of it is in view without scrolling. */
+.modal.about:not(.safety-notice) { width: min(800px, calc(100vw - 24px)); }
+.modal.about .sources-intro, .modal.about .sources { margin: 5px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
+.modal.about .sources strong { color: var(--ink); }
+.modal.about .sources a { color: var(--accent); text-decoration: none; }
+.modal.about .sources a:hover, .modal.about .sources a:focus-visible { text-decoration: underline; }
 /* The About box of a first launch: over everything, a line saying why it is up, and a tick before OK. */
 .modal-back.safety-back { z-index: 80; }
 .modal.about .safety-first { font-weight: 600; }
@@ -606,6 +622,11 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: #1d
 /* The numbered actions of a step written out one at a time: an inlay's. */
 ol.actions { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; line-height: 1.4; }
 .print-sheet ol.actions { font-size: 9.5pt; gap: 2pt; }
+/* Under the step that measures the board: what was typed into the app, and in colour what that means for the steps after. */
+p.entered { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; font-weight: 600; }
+p.entered-means { margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--accent); }
+.print-sheet p.entered, .print-sheet p.entered-means { font-size: 9.5pt; }
+.print-sheet p.entered-means { color: #1f6fd0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 /* A hint under a step: set apart from the step's own words, which stand without it. */
 p.tip { margin: 5px 0 0; font-style: italic; font-size: 12.5px; line-height: 1.4; opacity: 0.85; }
 p.tip b { font-style: normal; }
