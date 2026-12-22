@@ -132,7 +132,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   // A juice groove cut with the Origin is cut inside a rectangle drawn on the tool, or along the line in a file: there is no template.
   const grooveByOrigin = !!tools && toolFor(tools, 'groove') === 'shaperOrigin';
   // The Origin as the shop uses it: its setup, and which of its jobs BenchPilot does.
-  const origin: OriginUse = tools ? originFor(tools) : BEST_SHAPER;
+  const origin: OriginUse = tools ? originFor(tools, board) : BEST_SHAPER;
   const grooveByPilot = pilots(origin, 'groove'), inlayByPilot = pilots(origin, 'inlay');
   // The file of a groove lined up with the pattern, or cut with BenchPilot, which the Origin's steps load: the same one Export writes with the inlay's.
   const grooveSaved = grooveFileFor(stages, finish.groove.align, origin, fileBase(design.name));

@@ -6,7 +6,7 @@ import { volume as pieceVolume } from './geometry';
 import { artBox, artFrom, grooveFrame, inlayAsBuilt, inlayOf, inlayWoods, NO_INLAY, offBoard, outlinesBox, placedShapes, snappedMove, shapeKey, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood } from './inlay';
 import { run } from './pipeline';
 import { defaultDesign } from './presets';
-import { clearingBit, fitNote, grooveSvg, inlayProblems, passes, piecesCsv, piecesSvg, pocketKind, pocketsSvg, shaperFiles, sheetFor, testPockets, testPocketsSvg, turnAdvice } from './shaper';
+import { clearingBit, filesForOrigin, filesForOriginNote, fitNote, grooveSvg, inlayPilot, inlayProblems, passes, piecesCsv, piecesSvg, pocketKind, pocketsSvg, shaperFiles, sheetFor, testPockets, testPocketsSvg, turnAdvice } from './shaper';
 import { leftOf, reachOf } from './bitfit';
 import { BUILTIN_SPECIES } from './species';
 import { validateDesign, zipName } from './storage';
@@ -1177,17 +1177,27 @@ describe('an inlay fitted to the bit', () => {
     expect(pocketsSvg(inlayOfSvg(KNIFE), size, BEST_SHAPER.detailBit)).toContain('data-wood');
   });
 
-  it('gives the files and the steps of cutting by hand when BenchPilot has the inlay and there is no outline its bit can cut, so the two always name the same files', () => {
+  it('gives no files and one step that says why when there is no outline the bit can cut, by hand or with BenchPilot, so no card offers files no step names', () => {
     const line = inlayOfSvg('<svg xmlns="http://www.w3.org/2000/svg" width="2in" height="2in" viewBox="0 0 2 2"><path d="M0 0L0.05 0L2 1.95L2 2L1.95 2L0 0.05Z"/></svg>');
     const shop = withPilot({ ...DEFAULT_TOOLS, tools: { ...DEFAULT_TOOLS.tools, shaperOrigin: { have: true, measure: 'board' } } }, true);
     const origin = originFor(shop);
     expect(origin.byPilot).toEqual({ inlay: true, groove: false });
     const names = (id: string) => id;
-    // Nothing for BenchPilot to cut: no file is named as its own, and no step speaks of it.
-    const none = shaperFiles(line, size, origin, names, 'thin');
-    expect(none.map((f) => f.name)).toEqual(['thin - pockets.svg', 'thin - inlay pieces.csv']);
-    const steps = run(withInlay(defaultDesign(), line), names, origin).filter((s) => s.finish === 'inlay');
-    expect(steps.map((s) => `${s.title} ${s.summary} ${(s.actions ?? []).join(' ')}`).join(' ')).not.toMatch(/BenchPilot/);
+    // Nothing to cut: no file at all, where there was a pockets file with only its guide in it and a list of pieces that cannot be made.
+    for (const setup of [origin, originFor(withPilot(shop, false))]) {
+      expect(shaperFiles(line, size, setup, names, 'thin')).toEqual([]);
+      expect(inlayPilot(line, size, setup)).toBeUndefined();
+      // One step, which says what is wrong and how to mend it, and cuts nothing: no "Cut the 0 pockets".
+      const steps = run(withInlay(defaultDesign(), line), names, setup).filter((s) => s.finish === 'inlay');
+      expect(steps.map((s) => s.title)).toEqual(['Inlay: no outline the bit can cut']);
+      expect(steps[0].summary).toBe('No outline of the inlay can be cut with the 1/8″ bit, so the inlay has no steps and no files yet. Make the drawing bigger, or set a smaller bit under Tools.');
+      expect(steps[0].actions).toEqual([]);
+      expect(steps[0].warning).toMatch(/1 outline is narrower than the 1\/8″ bit and cannot be cut/);
+      expect(`${steps[0].title} ${steps[0].summary}`).not.toMatch(/BenchPilot|pockets file| 0 pockets/);
+    }
+    // The export has nothing of the inlay's to offer, and says nothing.
+    expect(filesForOrigin([], undefined)).toEqual([]);
+    expect(filesForOriginNote([], undefined)).toBe('');
     // With an outline it can cut, the files are BenchPilot's and so are the steps, and every file a step names is one of them.
     const knife = inlayOfSvg(KNIFE);
     const files = shaperFiles(knife, size, origin, names, 'knife').map((f) => f.name);

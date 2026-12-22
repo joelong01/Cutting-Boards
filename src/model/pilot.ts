@@ -1,6 +1,6 @@
 import { offsetPath } from './bitfit';
 import { boxOf, movedPath, type Matrix } from './svg';
-import { hasReach, mountOf, PILOT_RANGE, UPGRADE_SHELF, type PilotLimits, type PilotMount, type ShaperSetup } from './tools';
+import { allFour, hasReach, measuring, mountOf, PILOT_RANGE, UPGRADE_SHELF, type PilotLimits, type PilotMount, type ShaperSetup } from './tools';
 import type { GroovePath } from './types';
 
 /**
@@ -43,6 +43,12 @@ export interface PilotCut {
   path: Span;
   /** Set for work that is not the board: a blank for the pieces, or scrap for a trial cut, which is put where the bit can reach it. */
   free?: boolean;
+  /**
+   * How much further out than `path` a later cut of the same job takes the middle of the bit: the
+   * first cut that widens a tight pocket, which is made with the board where it lies. The reach
+   * is checked with it counted in, so a pocket that fits can be fitted too.
+   */
+  fit?: number;
 }
 
 /** Whether a cut can be reached, and what to say of it. */
@@ -64,21 +70,41 @@ export interface PilotReach {
   move?: [number, number];
   /** Set for work that is put where it suits and is within reach only when it is laid a quarter turn round from the way its file draws it. */
   turn?: boolean;
+  /** For a cut that is widened afterward (`PilotCut.fit`) and fits measured limits: the furthest offset a widening cut can have before the bit meets a limit, to a thousandth below. */
+  widen?: number;
 }
 
 /** A distance that matters to a hundredth of a millimetre: written in decimal inches to a ten-thousandth and marked, so that `showStep` gives it in the Origin's units unrounded. */
 export const exact = (v: number) => `${Math.round(Math.abs(v) * 1e4) / 1e4} inch`;
+/**
+ * How far a fit step takes the bit out once it is entered on the Origin: the step as a sentence
+ * writes it, to a thousandth of an inch, and for an Origin read in millimetres (`metric`) that
+ * figure as it is written there, to a hundredth of a millimetre. A thousandth of an inch is
+ * entered there as 0.03 mm, which is a little more, and the reach is checked for the cut that is
+ * really made.
+ */
+export const fitOut = (step: number, metric = false) => {
+  const written = Math.round(step * 1e3) / 1e3;
+  return metric ? Math.round(written * 2540) / 100 / 25.4 : written;
+};
+
 /** A size nobody sets a tool to: marked to be rounded for a rule, to 1/32″ or half a millimetre. */
 export const about = (v: number) => `≈${Math.round(v * 1e4) / 1e4} inch`;
 
 /**
  * The limits measured for the way a setup's BenchPilot is mounted, when there are any to go by:
- * null when none are measured, and null when what is typed gives the bit nowhere to go
- * (`hasReach`), which is a box half filled in and not a measurement.
+ * null when none are measured, null while a box of the four is empty, and null when what is
+ * typed gives the bit nowhere to go (`hasReach`), which is a slip and not a measurement.
  */
 export const limitsOf = (setup: ShaperSetup): PilotLimits | null => {
   const typed = setup.pilot.places[mountOf(setup)].limits;
-  return typed && hasReach(typed) ? typed : null;
+  return typed && hasReach(typed) ? allFour(typed) : null;
+};
+
+/** Where Tools has the board's far left corner, from the point the limits were measured from: null while either distance is still to be typed. */
+export const boardAt = (setup: ShaperSetup): [number, number] | null => {
+  const [x, y] = setup.pilot.places[mountOf(setup)].board;
+  return x === null || y === null ? null : [x, y];
 };
 
 /** What a mounting is called in a sentence. */
@@ -89,6 +115,30 @@ const BY_HAND = 'cut it by hand with the Origin, by setting this job to "Handhel
 
 /** What to do with work that is within reach only when it is laid a quarter turn round from the way its file draws it. */
 const TURN = 'turn the wood a quarter turn on the bench, and place the file turned the same way. Shaper\'s guides were not read for how a file is turned as it is placed: go by the Origin\'s screen, and push the Origin by hand right round the cut, docked and with the spindle off, before the cut is started: that shows whether the bit can get to every path where the work lies.';
+
+/**
+ * A place for the board's corner, along one way, that can be typed under Tools and brings the
+ * cut inside the limits: the nearest to where the corner is `now` of the places from `lo` to
+ * `hi`, none of them past the point the limits were measured from. It is on the ten-thousandth of
+ * an inch a sentence writes (`exact`), and it is inside both as that reads in inches and as
+ * `showStep` writes it for a tool read in millimetres, to a hundredth: rounded to the nearest, a
+ * place on the very limit can be written a hair past it, and typed in it is out of reach again.
+ * Null when no such place can be written.
+ */
+function settable(now: number, lo: number, hi: number): number | null {
+  const from = Math.max(lo, 0), TINY = 1e-9;
+  if (from > hi + TINY) return null;
+  /** Whether a figure lies inside, both ways it is read. */
+  const inside = (v: number) => [v, Math.round(v * 2540) / 100 / 25.4].every((read) => read >= from - TINY && read <= hi + TINY);
+  const nearest = Math.round(Math.min(Math.max(now, from), hi) * 1e4);
+  for (let k = 0; k <= 12; k++) {
+    for (const way of k ? [1, -1] : [1]) {
+      const v = (nearest + way * k) / 1e4;
+      if (v >= 0 && inside(v)) return v;
+    }
+  }
+  return null;
+}
 
 /** A move of the board as a sentence gives it: each way it has to go, or nothing for no move. */
 function moveWords([dx, dy]: [number, number]): string {
@@ -105,12 +155,16 @@ function moveWords([dx, dy]: [number, number]): string {
  * With limits measured on this BenchPilot the cut is set against all four of them where the
  * board lies: inside, it fits, and the side with least room is named; outside, each side it
  * passes is named with how far, and if the cut is small enough to fit, how far to move the board
- * and what to type under Tools for where it then lies. A move that would put the board past the
- * point the limits were measured from is said to be one, since Tools has no box for it.
+ * and what to type under Tools for where it then lies, which is a place that fits when it is
+ * typed (`settable`). A move that would put the board past the point the limits were measured
+ * from is said to be one, since Tools has no box for it. A cut that is widened afterward
+ * (`PilotCut.fit`) is set against the limits with the first such cut counted in.
  *
  * Without measured limits there is only the range Shaper gives, which is approximate and says
  * nothing of where it lies over the board: a cut bigger than it cannot be reached, and one that
- * is smaller is to be checked on the tool, never taken as fitting.
+ * is smaller is to be checked on the tool, never taken as fitting. Limits with a box still empty
+ * are not measured limits. With the limits measured and no place typed for the board, the cut is
+ * set against their size alone, and is to be checked on the tool too.
  *
  * Work that can be put anywhere is only measured against the size of the reach, and both ways
  * round: a blank that is too long side to side may be within reach laid a quarter turn round.
@@ -119,8 +173,10 @@ function moveWords([dx, dy]: [number, number]): string {
  */
 export function pilotReach(cut: PilotCut, setup: ShaperSetup): PilotReach {
   const mount = mountOf(setup), range = PILOT_RANGE[mount], place = setup.pilot.places[mount];
-  const { path } = cut;
+  const { path } = cut, fit = cut.fit ?? 0;
   const size: [number, number] = [path.x1 - path.x0, path.y1 - path.y0];
+  // What has to be within reach: the cut, and the first cut that widens it, which goes that much further out all round.
+  const need: [number, number] = [size[0] + 2 * fit, size[1] + 2 * fit];
   const EPS = 1e-6;
   const l = limitsOf(setup);
   // How far the bit can go, side to side and near to far: as measured, or as Shaper gives it.
@@ -128,16 +184,19 @@ export function pilotReach(cut: PilotCut, setup: ShaperSetup): PilotReach {
   /** Whether a cut `w` side to side and `h` near to far is no bigger than that. */
   const within = (w: number, h: number) => w <= travel[0] + EPS && h <= travel[1] + EPS;
   // Work that is put where it suits can be laid a quarter turn round, when only that way is it within reach.
-  const turned = !!cut.free && !within(size[0], size[1]) && within(size[1], size[0]);
+  const turned = !!cut.free && !within(need[0], need[1]) && within(need[1], need[0]);
   /** What is to spare each way, the work turned when it has to be. */
-  const spare: [number, number] = turned ? [travel[0] - size[1], travel[1] - size[0]] : [travel[0] - size[0], travel[1] - size[1]];
+  const spare: [number, number] = turned ? [travel[0] - need[1], travel[1] - need[0]] : [travel[0] - need[0], travel[1] - need[1]];
   /** The way with less to spare, for a cut that is only measured against the size of the reach. */
   const tighter: PilotReach['tight'] = spare[1] <= spare[0] ? { side: 'front', by: spare[1] } : { side: 'right', by: spare[0] };
   if (!l) {
-    // Limits that are typed but give the bit nowhere to go are said to be so, and Shaper's range is used.
-    const first = place.limits
-      ? 'The limits typed under Tools for this BenchPilot give the bit nowhere to go, so they are not used: it has to go further to your right than to your left, and nearer to you than away.'
-      : 'The limits of this BenchPilot have not been measured.';
+    // Limits that are not yet a measurement are said to be so, and Shaper's range is used: a box left empty, or four that give the bit nowhere to go.
+    const state = measuring(place);
+    const first = state === 'part'
+      ? 'Not all four limits of this BenchPilot are typed under Tools yet, so none of them is used: an empty box is not a limit of 0.'
+      : state === 'slip'
+        ? 'The limits typed under Tools for this BenchPilot give the bit nowhere to go, so they are not used: it has to go further to your right than to your left, and nearer to you than away.'
+        : 'The limits of this BenchPilot have not been measured.';
     const given = `Shaper gives ${mount === 'bench' ? 'an overall range of ' : ''}about ${about(range[0])} by ${about(range[1])} for BenchPilot ${MOUNT_WORDS[mount]}`;
     if (turned) {
       return {
@@ -184,45 +243,70 @@ export function pilotReach(cut: PilotCut, setup: ShaperSetup): PilotReach {
       text: `There is ${exact(spare[0])} to spare side to side and ${exact(spare[1])} near to far: put the work where the whole cut lies inside the limits.`,
     };
   }
+  // A cut bigger than the reach is out of it wherever the board lies.
+  const too = [
+    ...(spare[0] < -EPS ? [`${exact(-spare[0])} longer side to side than the reach`] : []),
+    ...(spare[1] < -EPS ? [`${exact(-spare[1])} longer near to far than the reach`] : []),
+  ];
+  // What is said of the first cut that widens a pocket, where it is what the reach was set against.
+  const counted = fit > 0 ? ` The first cut that widens a pocket is counted in: it takes the bit ${exact(fit)} further out than the pockets themselves.` : '';
+  const at = boardAt(setup);
+  if (!at) {
+    // The limits are measured and nothing says where the board lies under them: only the size of the cut can be set against them.
+    if (too.length) return { rating: 'out', size, limits: null, range, text: `BenchPilot cannot reach ${cut.what}: the cut is ${too.join(' and ')} measured on it, so no place for the board brings it in: ${BY_HAND}` };
+    return {
+      rating: 'check', size, limits: null, range, tight: tighter,
+      text: `The limits of this BenchPilot are measured, and Tools does not say where the board lies from the point they were measured from, so the cut is not set against them where it lies. `
+        + `It is small enough to lie inside them, with ${exact(spare[0])} to spare side to side and ${exact(spare[1])} near to far. Under Tools, type how far the corner of the board that is away from you on your left is from that point, to the right and toward you: 0 for a corner on the point itself.`,
+    };
+  }
   // The reach as the board sees it: measured from the board's far left corner.
-  const [bx, by0] = place.board;
+  const [bx, by0] = at;
   const limits: Span = { x0: l.left - bx, x1: l.right - bx, y0: l.rear - by0, y1: l.front - by0 };
-  const room: Record<Side, number> = { left: path.x0 - limits.x0, right: limits.x1 - path.x1, rear: path.y0 - limits.y0, front: limits.y1 - path.y1 };
+  // Where the bit goes at its farthest, the first cut that widens a pocket counted in.
+  const far: Span = { x0: path.x0 - fit, x1: path.x1 + fit, y0: path.y0 - fit, y1: path.y1 + fit };
+  const room: Record<Side, number> = { left: far.x0 - limits.x0, right: limits.x1 - far.x1, rear: far.y0 - limits.y0, front: limits.y1 - far.y1 };
   const sides: Side[] = ['left', 'right', 'rear', 'front'];
   const misses = sides.filter((s) => room[s] < -EPS).map((side) => ({ side, by: -room[side] }));
   if (!misses.length) {
     const side = sides.reduce((a, b) => (room[b] < room[a] ? b : a));
+    // How far a widening cut's offset can go before the bit meets the nearest limit: to the thousandth of an inch below, and a thousandth less again
+    // where an Origin read in millimetres would write that figure a hair further, so that it is never said to go further than it can.
+    const most = room[side] + fit, below = Math.floor(most * 1e3 + 1e-6);
+    const widen = fit > 0 ? (Math.round(below * 2.54) / 100 / 25.4 > most + 1e-9 ? below - 1 : below) / 1e3 : undefined;
     return {
-      rating: 'fits', size, limits, range, tight: { side, by: room[side] },
-      text: `With the board where Tools has it, the least room is on ${SIDE_WORDS[side]}: ${exact(room[side])}.`,
+      rating: 'fits', size, limits, range, tight: { side, by: room[side] }, ...(widen !== undefined ? { widen } : {}),
+      text: `With the board where Tools has it, the least room is on ${SIDE_WORDS[side]}: ${exact(room[side])}.`
+        + (widen !== undefined ? ` That is what is left once a pocket has been cut wider by the first fit run: in all, a wall can be cut wider by an offset as far as −${widen} inch before the bit meets that limit.` : ''),
     };
   }
-  // A move that brings it in exists only when the cut is no bigger than the reach, each way.
-  const fitsX = size[0] <= limits.x1 - limits.x0 + EPS, fitsY = size[1] <= limits.y1 - limits.y0 + EPS;
-  /**
-   * How far to move the board along one way, given the room at the side the distances are measured
-   * from (`low`: the left, or the side away from the person) and at the other (`high`): on, when
-   * the cut passes the low side, and back, when it passes the high one.
-   */
-  const along = (low: number, high: number) => (low < -EPS ? -low : high < -EPS ? high : 0);
-  const move: [number, number] | undefined = fitsX && fitsY ? [along(room.left, room.right), along(room.rear, room.front)] : undefined;
-  // Where the board's corner would then be, from the point the limits were measured from.
-  const to: [number, number] | undefined = move ? [bx + move[0], by0 + move[1]] : undefined;
-  // Tools holds the board's place as distances to the right and toward the person: a place past that point, the other way, it cannot hold.
-  const past = to ? [...(to[0] < -EPS ? ['to your left'] : []), ...(to[1] < -EPS ? ['away from you'] : [])] : [];
   const passed = misses.map((m) => `on ${SIDE_WORDS[m.side]} by ${exact(m.by)}`).join(', and ');
-  const too = [
-    ...(fitsX ? [] : [`${exact(size[0] - (limits.x1 - limits.x0))} longer side to side than the reach`]),
-    ...(fitsY ? [] : [`${exact(size[1] - (limits.y1 - limits.y0))} longer near to far than the reach`]),
-  ];
+  const start = `BenchPilot cannot reach ${cut.what} where the board lies now: the cut passes the limits measured on it ${passed}.${counted} `;
+  if (too.length) return { rating: 'out', size, limits, range, misses, text: `${start}The cut is ${too.join(' and ')}, so no place for the board brings it in: ${BY_HAND}` };
+  // Each way, the places for the board's corner that bring the cut inside the limits, from the point they were measured from.
+  const places: [[number, number], [number, number]] = [[l.left - far.x0, l.right - far.x1], [l.rear - far.y0, l.front - far.y1]];
+  // Tools holds the board's place as distances to the right and toward the person: a place past that point, the other way, it cannot hold.
+  const past = [...(places[0][1] < -EPS ? ['to your left'] : []), ...(places[1][1] < -EPS ? ['away from you'] : [])];
+  if (past.length) {
+    /** The nearest of those places to where the corner is now, along one way. */
+    const nearest = (now: number, [lo, hi]: [number, number]) => Math.min(Math.max(now, lo), hi);
+    const move: [number, number] = [nearest(bx, places[0]) - bx, nearest(by0, places[1]) - by0];
+    return {
+      rating: 'out', size, limits, range, misses, move,
+      text: `${start}The cut is small enough to fit, with the board moved ${moveWords(move)}. That takes the board's corner past the point the limits were measured from, ${past.join(' and ')}, and Tools has no box for that: if the board can go there, measure the limits again from a point further ${past.join(' and further ')}, and say where the board lies from it. Or ${BY_HAND}`,
+    };
+  }
+  // Where the board's corner goes, as figures that can be typed and that fit when they are.
+  const to = [settable(bx, places[0][0], places[0][1]), settable(by0, places[1][0], places[1][1])];
+  if (to[0] === null || to[1] === null) {
+    return { rating: 'out', size, limits, range, misses, text: `${start}The cut is small enough to fit, with so little to spare that no place for the board that can be typed under Tools brings it in: ${BY_HAND}` };
+  }
+  /** How far the corner moves along one way: nothing for a difference too small to be written. */
+  const moved = (now: number, then: number) => (Math.abs(then - now) < 5e-5 ? 0 : then - now);
+  const move: [number, number] = [moved(bx, to[0]), moved(by0, to[1])];
   return {
-    rating: 'out', size, limits, range, misses, ...(move ? { move } : {}),
-    text: `BenchPilot cannot reach ${cut.what} where the board lies now: the cut passes the limits measured on it ${passed}. `
-      + (move && to
-        ? (past.length
-          ? `The cut is small enough to fit, with the board moved ${moveWords(move)}. That takes the board's corner past the point the limits were measured from, ${past.join(' and ')}, and Tools has no box for that: if the board can go there, measure the limits again from a point further ${past.join(' and further ')}, and say where the board lies from it. Or ${BY_HAND}`
-          : `The cut is small enough to fit: with the board moved ${moveWords(move)} it lies inside them. Put it there, and under Tools set "Board, from the left" to ${exact(to[0])} and "Board, toward you" to ${exact(to[1])}. Or ${BY_HAND}`)
-        : `The cut is ${too.join(' and ')}, so no place for the board brings it in: ${BY_HAND}`),
+    rating: 'out', size, limits, range, misses, move,
+    text: `${start}The cut is small enough to fit: with the board moved ${moveWords(move)} it lies inside them. Put it there, and under Tools set "Board, from the left" to ${exact(to[0])} and "Board, toward you" to ${exact(to[1])}. Or ${BY_HAND}`,
   };
 }
 
@@ -307,8 +391,11 @@ const lying = (near: 'A' | 'B', left: 'A' | 'B', [X, Z]: [number, number]): Matr
  * inches on the top of a board `size` (x from end A, y from edge A), and `bit` the bit that cuts
  * them, which the Origin keeps inside each outline: the middle of it goes no nearer the wall than
  * half its width. `turned` is whether the board is turned end for end at the Origin (`Inlay.turned`).
+ * A tight pocket is cut wider with the board where it lies, so the reach is checked with the
+ * first such cut counted in: the setup's fit step further out all round, as it is entered on an
+ * Origin read as the setup says (`fitOut`).
  */
-export function pocketPlan(outlines: string[], size: [number, number], turned: boolean, bit: number, setup: ShaperSetup): PilotPlan {
+export function pocketPlan(outlines: string[], size: [number, number], turned: boolean, bit: number, setup: ShaperSetup & { metric?: boolean }): PilotPlan {
   const near = turned ? 'A' : 'B', left = turned ? 'B' : 'A';
   const m = lying(near, left, size);
   const cuts = outlines.map((d) => movedPath(d, m));
@@ -316,7 +403,7 @@ export function pocketPlan(outlines: string[], size: [number, number], turned: b
   const span = spanOf(paths) ?? spanOf(cuts) ?? { x0: 0, x1: 0, y0: 0, y1: 0 };
   return {
     mount: mountOf(setup), face: 'top', near, left, board: size, cuts, paths, span,
-    reach: pilotReach({ what: 'the pockets', path: span }, setup), support: pilotSupport(size, setup),
+    reach: pilotReach({ what: 'the pockets', path: span, fit: fitOut(setup.fitStep, !!setup.metric) }, setup), support: pilotSupport(size, setup),
   };
 }
 

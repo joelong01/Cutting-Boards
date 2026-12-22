@@ -7,6 +7,9 @@ const CX = 172, CY = 118, R = 74;
 /** Half the width of the band the bit cuts, as drawn. */
 const HALF = 6;
 
+/** How far an offset moves the band the bit cuts off the line, as drawn: nothing for none or 0, and otherwise a fixed step, away from the line for a positive offset and across it for a negative one. */
+const offsetGap = (offset: string) => (offset === 'none' || /^[+−-]?0(\.0+)?( |$)/.test(offset) ? 0 : /^[−-]/.test(offset) ? -3 : 3);
+
 /**
  * A drawing of the Origin's screen set for one cut. Down the left side are the four settings a
  * person checks before plunging, in the tool's own order: depth, cut type, offset and bit
@@ -20,8 +23,10 @@ function Screen({ screen, show }: { screen: OriginScreen; show: (text: string) =
   // An "On-line" cut takes no offset: its place on the rail is drawn with a dash.
   const none = screen.offset === 'none';
   const rail: [string, string][] = [['DEPTH', show(screen.depth)], [screen.type.toUpperCase(), 'cut type'], ['OFFSET', none ? '–' : show(screen.offset)], ['BIT', show(screen.bit)]];
-  // Where the middle of the band runs: off the line by half the band, and a little more when there is an offset.
-  const gap = screen.offset === '0' || none ? 0 : 3;
+  // Where the middle of the band runs: off the line by half the band, and a little further for an offset, the way its sign takes it. A
+  // positive offset moves a cut away from the line and a negative one across it: an "Inside" cut at −0.001 is drawn reaching just outside
+  // the line, which is the pocket cut wider.
+  const gap = offsetGap(screen.offset);
   const at = screen.type === 'Outside' ? R + HALF + gap : screen.type === 'Inside' ? R - HALF - gap : R;
   return (
     <svg className="origin-screen" viewBox="0 0 220 132" role="img"

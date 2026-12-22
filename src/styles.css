@@ -368,6 +368,7 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
   background: var(--panel); border-radius: 12px; border: 1px solid var(--line);
   box-shadow: 0 20px 60px rgba(40, 25, 10, 0.35); padding: 16px 20px 20px;
 }
+
 /* The Save as box: one field for the new name. */
 .modal.save-as { width: min(440px, calc(100vw - 24px)); }
 .modal.save-as input { font-size: 15px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; width: 100%; box-sizing: border-box; }
@@ -540,8 +541,8 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .step-note { width: 100%; margin-top: 6px; padding: 4px 6px; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--ink); }
 .step-note:placeholder-shown { opacity: 0.65; }
 
-/* The About box. */
-.modal.about { width: min(460px, calc(100vw - 24px)); }
+/* The About box: who made the app, shop safety, and the terms it is used on. */
+.modal.about { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
 .modal.tools-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
 .modal.tools-dialog header { justify-content: space-between; }
 .modal.tools-dialog p { margin: 10px 0 0; line-height: 1.45; }
@@ -553,8 +554,21 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .modal.tools-dialog .preferred { display: flex; flex-direction: row; align-items: center; gap: 12px; margin-top: 14px; }
 .modal.tools-dialog .preferred select { width: auto; flex: 1; }
 .modal.about header { justify-content: space-between; }
-.modal.about p { margin: 10px 0 0; line-height: 1.45; }
+.modal.about p { margin: 8px 0 0; line-height: 1.45; }
 .modal.about .version { color: var(--dim); margin-top: 2px; }
+.modal.about h3 { margin: 14px 0 0; font-size: 14px; }
+.modal.about blockquote { margin: 8px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--line); }
+.modal.about blockquote p { margin: 0; font-size: 15px; line-height: 1.45; }
+.modal.about blockquote footer { display: block; margin-top: 6px; color: var(--dim); font-size: 13px; }
+.modal.about .safety-more { font-size: 14px; }
+.modal.about .safety-terms { margin: 6px 0 0; font-size: 13px; color: var(--dim); }
+/* The About box of a first launch: over everything, a line saying why it is up, and a tick before OK. */
+.modal-back.safety-back { z-index: 80; }
+.modal.about .safety-first { font-weight: 600; }
+.modal.about .safety-accept { margin: 12px 0 0; font-size: 13px; }
+.modal.about footer.safety-ok { justify-content: space-between; align-items: center; margin-top: 10px; }
+.modal.about .check { font-size: 14px; cursor: pointer; }
+.modal.about .primary:disabled { opacity: 0.45; cursor: default; }
 
 /* The wizard's two ways in, and the page that lists the wood on hand. */
 .wizard-start { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }

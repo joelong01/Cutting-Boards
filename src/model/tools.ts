@@ -1,7 +1,7 @@
 import type { ActionType } from './actions';
 import type { Notation } from './types';
 import { formatLength } from './fractions';
-import { showLength, showSize, showText, type Units } from './units';
+import { IMPERIAL, showLength, showSize, showText, type Units } from './units';
 
 /**
  * The tools in the shop, and how each one is read. A shop is rarely in one unit: a table saw's
@@ -95,18 +95,50 @@ export type PilotMount = 'workstation' | 'bench';
 export interface PilotLimits { left: number; right: number; rear: number; front: number }
 
 /**
- * One way of mounting a BenchPilot: its limits as measured, or none while the shop has not said
- * it has measured them, and where a board's rear left corner is put, from the same fixed point
- * (to the right, and toward the person). `last` is what the limits were when measuring was
- * switched off, so that switching it on again brings them back: they took a rule and some time.
+ * Those four limits as the boxes of the Tools dialog hold them: each a length, or null while
+ * nothing has been typed into its box. A 0 that was typed is a measurement, the bit reaching the
+ * point the others are measured from. An empty box is not one, and is never taken for 0.
  */
-export interface PilotPlace { limits: PilotLimits | null; last?: PilotLimits; board: [number, number] }
+export type TypedLimits = { [K in keyof PilotLimits]: number | null };
 
-/** Limits with nothing typed into them yet: what the four boxes start at. They give the bit nowhere to go, so nothing is checked against them. */
-export const NO_LIMITS: PilotLimits = { left: 0, right: 0, rear: 0, front: 0 };
+/**
+ * One way of mounting a BenchPilot: its limits as they are typed, or none while the shop has not
+ * said it has measured them, and where a board's rear left corner is put, from the same fixed
+ * point (to the right, and toward the person), each distance null until it is typed. `last` is
+ * what the limits were when measuring was switched off, so that switching it on again brings
+ * them back: they took a rule and some time.
+ */
+export interface PilotPlace { limits: TypedLimits | null; last?: TypedLimits; board: [number | null, number | null] }
 
-/** Whether limits give the bit somewhere to go: further to the right than to the left, and nearer than away. Limits that do not are being typed, or are a slip, and are not used. */
-export const hasReach = (l: PilotLimits): boolean => l.right > l.left && l.front > l.rear;
+/** Limits with nothing typed into them yet: the four boxes empty. Nothing is checked against them. */
+export const NO_LIMITS: TypedLimits = { left: null, right: null, rear: null, front: null };
+
+/** The four limits as numbers, once every box has one: null while any is empty. */
+export const allFour = (l: TypedLimits): PilotLimits | null =>
+  (l.left !== null && l.right !== null && l.rear !== null && l.front !== null ? { left: l.left, right: l.right, rear: l.rear, front: l.front } : null);
+
+/** Whether limits give the bit somewhere to go: all four typed, further to the right than to the left, and nearer than away. Limits that do not are being typed, or are a slip, and are not used. */
+export const hasReach = (l: TypedLimits): boolean => {
+  const four = allFour(l);
+  return !!four && four.right > four.left && four.front > four.rear;
+};
+
+/**
+ * How far the measuring of one mounting has got: `none` when it is not said to be measured,
+ * `part` while a box of the four limits is empty, `slip` when all four are typed and give the
+ * bit nowhere to go, `unplaced` when the limits are good and a box for where the board lies is
+ * empty, and `whole` when there is nothing left to type. Only a whole one lets a cut in the
+ * board be said to fit.
+ */
+export type Measuring = 'none' | 'part' | 'slip' | 'unplaced' | 'whole';
+
+/** How far the measuring of a mounting has got (`Measuring`). */
+export function measuring(place: PilotPlace): Measuring {
+  if (!place.limits) return 'none';
+  if (!allFour(place.limits)) return 'part';
+  if (!hasReach(place.limits)) return 'slip';
+  return place.board[0] === null || place.board[1] === null ? 'unplaced' : 'whole';
+}
 
 /**
  * A mounting with its limits said to be measured, or not. Said to be, the limits are the ones
@@ -153,7 +185,7 @@ export interface PilotSetup {
  */
 export const NO_PILOT: PilotSetup = {
   have: false, inlay: true, groove: true, shelf: 'standard', pass: 0.1, adaptive: true,
-  places: { workstation: { limits: null, board: [0, 0] }, bench: { limits: null, board: [0, 0] } },
+  places: { workstation: { limits: null, board: [null, null] }, bench: { limits: null, board: [null, null] } },
 };
 
 /**
@@ -169,8 +201,10 @@ export const UPGRADE_SHELF: [number, number] = [410 / 25.4, 280 / 25.4];
 /**
  * The Origin as a design's steps are written for it: its setup, whether the juice groove is cut
  * with it, and which of its jobs are done in Pilot Mode on a BenchPilot (none when `byPilot` is absent).
+ * `metric` is set for an Origin read in millimetres: a figure is then entered to a hundredth of
+ * a millimetre, and what follows from the figures entered, the number of passes, is counted from those.
  */
-export type OriginUse = ShaperSetup & { groove?: boolean; byPilot?: { inlay: boolean; groove: boolean } };
+export type OriginUse = ShaperSetup & { groove?: boolean; byPilot?: { inlay: boolean; groove: boolean }; metric?: boolean };
 
 /** Whether one of the Origin's jobs is done in Pilot Mode, as the shop is set up. */
 export const pilots = (setup: OriginUse, job: 'inlay' | 'groove'): boolean => setup.byPilot?.[job] === true;
@@ -191,25 +225,33 @@ export const BEST_SHAPER: ShaperSetup = { clearBit: 0.25, detailBit: 0.125, spee
 
 /**
  * A saved BenchPilot made whole: anything missing or not understood is as `NO_PILOT` has it, so
- * settings saved before there was a BenchPilot open with none. Limits are kept when all four
- * are numbers, whatever they are: ones that give the bit nowhere to go are what was typed, or
- * half typed, and are not used until they are put right (`hasReach`), but they are not lost.
+ * settings saved before there was a BenchPilot open with none. What was measured is kept one
+ * figure at a time: a limit, or a distance of the board's place, that is a length the dialog
+ * would take is kept, and one that is not is an empty box, never a 0 that nobody typed. So a
+ * damaged file keeps every measurement it still has, and nothing is said to fit until the boxes
+ * it lost are typed again (`measuring`). Limits that give the bit nowhere to go are what was
+ * typed, and are not used until they are put right (`hasReach`), but they are not lost.
  */
 export function validPilot(raw: unknown): PilotSetup {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof PilotSetup, unknown>>;
-  /** A length that is a number and no further than a bench is big. */
-  const length = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 100;
+  /** A length the dialog's boxes take: a number from 0 to as far as a bench is big. */
+  const length = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
+  /** One figure as saved: itself when it is such a length, and otherwise an empty box. */
+  const one = (v: unknown): number | null => (length(v) ? v : null);
   /** One way of mounting, as saved. */
   const place = (mount: PilotMount): PilotPlace => {
     const p = ((r.places as Record<string, unknown> | undefined)?.[mount] ?? {}) as { limits?: unknown; last?: unknown; board?: unknown };
-    /** Four limits as saved, or null when any of them is not a length. */
-    const four = (raw4: unknown): PilotLimits | null => {
-      const l = (raw4 && typeof raw4 === 'object' ? raw4 : {}) as Partial<Record<keyof PilotLimits, unknown>>;
-      return length(l.left) && length(l.right) && length(l.rear) && length(l.front) ? { left: l.left, right: l.right, rear: l.rear, front: l.front } : null;
+    /** Four limits as saved, each kept or left empty, or null when none were saved at all. */
+    const four = (raw4: unknown): TypedLimits | null => {
+      if (!raw4 || typeof raw4 !== 'object') return null;
+      const l = raw4 as Partial<Record<keyof PilotLimits, unknown>>;
+      return { left: one(l.left), right: one(l.right), rear: one(l.rear), front: one(l.front) };
     };
+    /** Whether any of four limits is a figure: ones put by with none in them are not worth keeping. */
+    const any = (l: TypedLimits | null): l is TypedLimits => !!l && Object.values(l).some((v) => v !== null);
     const limits = four(p.limits), last = limits ? null : four(p.last);
     const b = Array.isArray(p.board) ? p.board : [];
-    return { limits, ...(last ? { last } : {}), board: [length(b[0]) ? b[0] : 0, length(b[1]) ? b[1] : 0] };
+    return { limits, ...(any(last) ? { last } : {}), board: [one(b[0]), one(b[1])] };
   };
   return {
     have: r.have === true,
@@ -358,14 +400,17 @@ export function unitsFor(measure: Measure, board: Units): Units {
  * The Origin as the shop uses it: its setup, whether the juice groove is its job, and which of
  * its jobs BenchPilot does. A BenchPilot does nothing without the Origin it carries: with the
  * Origin out of the shop no job is a Pilot job, whatever is saved. A groove that is the router
- * table's stays the router table's.
+ * table's stays the router table's. `board` is how the design is written, which is how an Origin
+ * set to be read "as the board is written" is read: it says whether the Origin is in millimetres.
  */
-export function originFor(tools: Tools): OriginUse {
+export function originFor(tools: Tools, board: Units = IMPERIAL): OriginUse {
   const groove = toolFor(tools, 'groove') === 'shaperOrigin';
   const pilot = tools.shaper.pilot;
+  const read = unitsFor(tools.tools.shaperOrigin.measure, board);
   return {
     ...tools.shaper, groove,
     ...(pilotInUse(tools) ? { byPilot: { inlay: pilot.inlay, groove: pilot.groove && groove } } : {}),
+    ...(read.metric && !read.imperial ? { metric: true } : {}),
   };
 }
 

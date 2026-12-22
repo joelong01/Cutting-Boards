@@ -64,7 +64,7 @@ const testFirst = (stage: Stage): string[] => {
  * A cut BenchPilot makes. Its steps are written from Shaper's guides and nothing else: this says
  * so, and what a first run in scrap is for. It is the one hint here that is not experience.
  */
-const PILOT_FIRST = 'The steps for BenchPilot are written from Shaper\'s guides and have not been tried at a bench. A first run in scrap, with the same file and the same settings, shows what the tool really does where the guides say nothing: what it does with a part narrower than the bit, and what the screen shows when a run ends.';
+const PILOT_FIRST = 'The steps for BenchPilot are written from Shaper\'s guides and have not been tried at a bench. A first run in scrap, with the same file and the same settings, shows what the tool really does where the guides say nothing: how a run under way is stopped, what it does with a part narrower than the bit, and what the screen shows when a run ends.';
 
 /** Setting the grid from edges that are already shaped: the order of the finishing steps is the design's, and its cards move it. */
 const GRID_SQUARE = 'A probe finds a square edge more surely than a shaped one, and the grid is only as true as its touches. The ↑ on this cut\'s card, "Do this earlier", moves the cut ahead of the edge details, and the grid is then set from edges that are still square.';

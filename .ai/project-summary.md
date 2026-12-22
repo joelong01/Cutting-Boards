@@ -11,10 +11,19 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.22.0**. The working branch `ui/benchpilot` (epic #36) is not committed: its
-  merge would release 0.23.0 (a `model:` or `ui:` change is a minor one; the workflow works the
+- `main` is at **0.22.0**. The working branch `ui/benchpilot` (epic #36) is pull request 37, not
+  merged: its merge would release 0.23.0 (a `model:` or `ui:` change is a minor one; the workflow works the
   number out from the last tag). On
-  Electron 45. 817 tests (`npm test`) and 94 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 828 tests (`npm test`) and 95 checks of the real window (`npm run smoke`) pass.
+- The About box (`src/ui/About.tsx`, its words in `src/model/safety.ts`) holds shop safety and
+  the terms of use under the credits: Norm Abram's words, quoted and not to be reworded, a line
+  on hearing and dust protection after the quotation, and the terms the app is used on
+  (`SAFETY_TERMS`: as it is with no warranty, at the person's own risk, the author not liable,
+  no tool maker or person quoted speaking through it). The first time the app is opened the
+  same box lies over it (`first`) until "Acknowledged" is ticked and OK pressed. That is
+  remembered in storage: change `SAFETY_KEY` when the terms change, to put it up again. The
+  code is under the MIT License (`LICENSE`, and `license` in `package.json`), chosen by the owner on 2026-12-21. A window the checks open has none (`boards.testRun`, set by `electron/main.cts` for a
+  test run only) unless the check asks with `safety=ask`.
 - A BenchPilot (epic #36) carries the Origin: it is kept with the Origin's setup
   (`ShaperSetup.pilot`, `PilotSetup` in `src/model/tools.ts`), not in the table of jobs, and
   `originFor(tools)` says which of the Origin's jobs it does (`OriginUse.byPilot`, `pilots`).
@@ -35,6 +44,16 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   reach tried by hand (`PILOT_TRAVEL`), the pockets looked at, and the probe lowered to the flat
   of a shaped edge (`shapedEdges`). With the Shelf Upgrade Kit ticked the work is levelled with
   the kit's leg (`kitShelf`, `levelAndScan`).
+- What the review of pull request 37 changed in BenchPilot's model: a box of the limits or of
+  the board's place is null until it is typed (`TypedLimits`, `measuring`), and a cut in the
+  board fits only when all six are; `validPilot` keeps each saved figure that is a length from 0
+  to 100 and drops the rest; the reach of the pockets counts the first fit run in (`fitOut`,
+  `PilotReach.widen`); a place given for the board fits when typed back in either unit
+  (`settable`); "Pass Depth" is a setting (`setting`), kept to the bit's width (`pilotPass`),
+  and passes are counted from figures as entered (`filePasses`, `screenPasses`, with
+  `OriginUse.metric` from `originFor(tools, board)`); every run is preceded by `PILOT_SECURE`
+  and followed in its step by `pilotStopped`; an inlay with nothing cuttable has one step and no
+  files. Shaper's pages, read again that day, do not name the control that stops a run.
 - Export's "SVG files for the Shaper Origin" is every file the steps name (`filesForOrigin`): the
   inlay's and, when it is cut from a file, the juice groove's (`grooveFileFor`).
 - Board feet are never converted (`showBoardFeet`). In print and in the preview the last row of a

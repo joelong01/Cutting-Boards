@@ -9,6 +9,8 @@ import { zipOf } from './zip';
 
 /** What the desktop shell exposes (electron/preload.cts). Absent when run in a plain browser. */
 interface BoardsApi {
+  /** True in a window the automated checks opened. The About box of a first launch, which has to be acknowledged, is not put over such a window unless the check asks for it. */
+  testRun?: boolean;
   dir(): Promise<string>;
   list(): Promise<{ file: string; name: string; modified: number }[]>;
   read(file: string): Promise<string>;

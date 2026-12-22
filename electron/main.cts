@@ -327,6 +327,9 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      // A test run says so to the page, through the preload script: the About box a person acknowledges the first time the app is
+      // opened would otherwise lie over every check's window, each of which starts in a profile nobody has used.
+      additionalArguments: TEST_RUN ? ['--cutting-boards-test-run'] : [],
       // A hidden or covered window pauses animation frames, which leaves a test run with a
       // half-drawn or empty 3D view. Keep frames running for test runs only.
       backgroundThrottling: !TEST_RUN,

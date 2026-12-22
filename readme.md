@@ -33,6 +33,7 @@ Windows, with an installer, that keeps your designs as files ([Install the deskt
 - [Reference: everything it does](#reference-everything-it-does)
 - [Known limits](#known-limits)
 - [For developers](#for-developers)
+- [Licence](#licence)
 
 ## Your first board, in five minutes
 
@@ -78,6 +79,12 @@ The design reads from top to bottom in the order you work:
 
 Drag the bar between the panel and the board to make the panel wider or narrower.
 Anything you change can be undone with **Undo** (Ctrl+Z).
+
+The first time the app is opened, in a browser or on the desktop, the
+[About box](#about-shop-safety-and-the-version) lies over it, to be read and acknowledged: who
+made the app, shop safety, and the terms the app is used on. Tick **Acknowledged** and press
+**OK**, which does nothing until the tick is made; nothing else closes it. It is not put up
+again on that computer or in that browser, and **About**, in the toolbar, opens it to read again.
 
 ## Set the size and how sizes are written
 
@@ -963,6 +970,8 @@ board's edges are square to set the Origin's grid from.
   left a drawing of the Origin's screen set for that cut (depth, cut type, offset, bit diameter and
   AutoPass), on the right the same settings in words. The inlay's cuts and the juice groove's have it.
   A cut BenchPilot makes shows the count of passes and the Pilot button instead of AutoPass.
+  The band the bit cuts is drawn where the cut type and the sign of the offset put it: a fit run,
+  "Inside" at a negative offset, reaches outside the line, which is the pocket cut wider.
   A cut on the line takes no offset on the Origin: its table says so, and its drawing has a dash.
 - With a Workstation ticked under Tools, the board step is "scan the board on the Workstation".
   Shaper writes no method for a flat board bigger than the Workstation's Shelf: the step says to
@@ -1006,8 +1015,12 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
   pushed up to the Support Bar and locked, the Adjustable Support Leg stood on the floor, and its
   Fine Adjustment Dial turned until no gap shows under the bar. **Pilot pass depth** is the most
   the bit goes down in one pass of an inlay's
-  cuts, 0.1″ to begin with; a groove keeps the **Groove pass**. **Adaptive Speed on** is what
-  the steps say to set.
+  cuts, 0.1″ to begin with; a groove keeps the **Groove pass**. Neither is ever more than the
+  bit is wide, which is where the Origin itself starts "Pass Depth": with a narrower bit the step
+  sets the bit's width and says why. A pass depth is a setting of the Origin, so it is written in
+  the Origin's units as it is typed, 0.0938 inch or 2.38 mm, and never rounded as a size of the
+  board is. The passes a step counts are counted from those figures as they are entered.
+  **Adaptive Speed on** is what the steps say to set.
 - BenchPilot has no units, bits or offsets of its own: the Origin's are used, and cutting by hand
   keeps its own settings.
 - Shaper gives the range only roughly: about 18″ × 11″ on a Workstation, and about 18″ × 17 1/2″
@@ -1016,14 +1029,22 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
 - Tick **I have measured how far the bit can go** to have a cut checked properly. Pick one fixed
   point at the far left of the Workstation or bench, on the side away from you. Measure from it
   to the middle of the bit at each end of its travel, and say where the board's far left corner
-  lies from the same point. The four boxes start empty, never at Shaper's figures, and limits
-  that give the bit nowhere to go are said to be unfinished and are not used. A cut inside all
+  lies from the same point. The six boxes start empty, never at Shaper's figures, and an empty
+  box is not a 0: where the bit reaches your point, or the board's corner lies on it, type the 0.
+  Until all four limits are typed none is used, and limits that give the bit nowhere to go are
+  said to be a slip. With the limits typed and a **Board** box still empty, a cut in the board is
+  still **Check on tool**, since nothing says where the board lies. The dialog says which of
+  these it is waiting for. A cut inside all
   four limits **Fits measured limits**, and the side with the least room is named. One that
   passes a limit is **Out of reach**: the card and the step name the side and how far, and where
   moving the board would bring it in, how far to move it and what to type under Tools for where
-  it then lies. Work that is put where it suits, the pieces and the trial cut, is tried a quarter
+  it then lies: a figure that fits when it is typed back as written, in inches or millimetres.
+  An inlay's pockets are checked with the first fit run counted in, since a tight pocket is cut
+  wider where the board lies, and the card says how far an offset can go before the bit meets a
+  limit. Work that is put where it suits, the pieces and the trial cut, is tried a quarter
   turn round as well. Each mounting keeps its own measurements, Reset keeps them, and unticking
-  puts them by for the next time.
+  puts them by for the next time. Settings damaged in storage keep each figure that is still a
+  length and leave the rest as empty boxes.
 - Nothing is clipped, moved or resized to make a cut fit. A cut out of reach is said, with the
   choice of moving the board or cutting that job by hand.
 - The card of a job BenchPilot cuts draws it from above as the board lies in front of you: the
@@ -1042,26 +1063,53 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
   check the cut type of each path with the Origin over it, push the Origin by hand right round
   the cut with the spindle off to see that the bit gets everywhere, count the passes on the blue
   pill, **Preview Cuts**, switch the spindle on, **Start Cut**, switch it off, and undock. The
-  spindle is switched on and off by hand: it never starts by itself. An inlay's pieces take a
+  spindle is switched on and off by hand: it never starts by itself. Before every run the step
+  has BenchPilot checked, as Shaper's safety guide does: still fastened down, and the Origin's
+  cord in the Emergency Stop Box. An inlay's pieces take a
   rough run outside the line and a clean run on it. The pockets take one run with the detail bit
-  alone; where wood is left standing, the step says to go on with a run that was stopped, and to
-  pare out by hand what the bit cannot get into. A tight piece's pocket is cut wider by itself:
+  alone; where wood is left standing after a whole run, the step says to pare out by hand what
+  the bit cannot get into. A tight piece's pocket is cut wider by itself:
   its outline is chosen with **Edit Selection** and the green button with the Origin over it,
-  and the step gives the next offsets to try. A groove is cut in equal passes to the depth in
+  and the step gives the next offsets to try, and how far they can go when measured limits leave
+  little room. A groove is cut in equal passes to the depth in
   its file, and no deeper. A depth in a file is cut in place of the Origin's own.
+- A run that stops before its end is not started again as it stands. The step says to switch the
+  spindle off and find what stopped it, wood come loose or something in the Origin's way, and
+  that work which has moved is scanned and placed again, or started afresh. The run is gone on
+  with only with nothing loose and nothing moved, and with the cut already made still shown on
+  the screen; then it is watched and switched off as any run is. With a down-spiral bit, whose
+  dust stays in the cut, a run that packs is stopped the same way: Pilot Mode leaves no moment
+  between passes to vacuum.
 - With **Piece tables** on, a run's table adds its file, the paths to select, the passes and
   the pass depth, and that Roughing Passes is off and Adaptive Speed as set.
 - These steps are written from Shaper's own pages and have not been tried at a bench: a hint on
   each cutting step says so. Shaper's pages do not say what is done where a pocket is narrower
   than the bit, nor that the preview shows how far BenchPilot can carry the bit: so the floor of
-  every pocket is looked at, and the reach is tried by hand before a cut is started.
+  every pocket is looked at, and the reach is tried by hand before a cut is started. Nor do they
+  name the control that stops a run under way, or say how the Origin divides a depth into passes:
+  the hint says to find the first on the tool, and a step lets a higher count of passes stand.
+- An inlay with no outline the bit can cut has no steps to cut it and no files, by hand or with
+  BenchPilot: one step says so, and that the drawing wants making bigger or the bit smaller.
 - On a bench with no Workstation the reach is checked, but the taping is the Origin's own for
   work on a bench: steps for the tape a bench-mounted BenchPilot needs are not written yet.
 
-### About and the version
+### About, shop safety and the version
 
 **About**, at the end of the toolbar, says who designed the app, that its code was written by
-Claude, and its version. The version is the one in `package.json`, put into the page when it is
+Claude, and its version. Under them it has two more parts:
+
+- **Shop safety** quotes Norm Abram at the head of *The New Yankee Workshop*, on reading the
+  safety rules of your power tools and wearing safety glasses. After the quotation, in the app's
+  own words, it says to protect your hearing and your lungs as well.
+- **At your own risk** gives the terms the app is used on. It is a free hobby project offered as
+  it is, with no warranty. Its sizes and steps are to be checked, and a tool's manual followed
+  where the two differ. You work at your own risk, and its author is not liable. It speaks for
+  no tool maker and for nobody it quotes.
+
+The same box is what a first launch puts up to be acknowledged. Then it also says why it is
+there, and it has a tick for **Acknowledged** and an **OK** button in place of **Close**.
+
+The version is the one in `package.json`, put into the page when it is
 built. A release moves it on by how big the change is: a patch for a fix, minor for something
 new, major when saved designs would open differently. See
 [Releasing](#releasing-what-happens-when-a-change-lands-on-main).
@@ -1224,8 +1272,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 817 tests: cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 94 checks of the real window: a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 828 tests: shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 95 checks of the real window: the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```
@@ -1359,3 +1407,9 @@ the person at the bench, the code conventions, the checks, and what must never b
 public repository. `CLAUDE.md` and `AGENTS.md` point at it. The app's code, tests and
 documentation were written by an AI model to the owner's design and standards, as the About box
 says.
+
+## Licence
+
+The code is released under the [MIT License](LICENSE): you may use, copy, change and share it,
+and it comes as it is, with no warranty, its author not liable for what comes of using it. The
+About box says the same of the app itself, under **At your own risk**.

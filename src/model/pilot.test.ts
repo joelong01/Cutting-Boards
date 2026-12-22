@@ -3,15 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { finishOf } from './finish';
 import { hintsFor } from './hints';
 import { inlayAsBuilt } from './inlay';
-import { freeReach, groovePlan, limitsOf, pilotReach, pilotSupport, pocketPlan, RATING_WORDS } from './pilot';
+import { fitOut, freeReach, groovePlan, limitsOf, pilotReach, pilotSupport, pocketPlan, RATING_WORDS } from './pilot';
 import { run } from './pipeline';
 import { defaultDesign } from './presets';
-import { filesForOrigin, filesForOriginNote, grooveFileFor, grooveSvg, inlayPilot, pilotName, shaperFiles } from './shaper';
+import { filesForOrigin, filesForOriginNote, grooveFileFor, grooveSvg, inlayPilot, pilotName, shaperFiles, testPockets } from './shaper';
 import { speciesById, BUILTIN_SPECIES } from './species';
 import { loadTools, saveTools, validateDesign } from './storage';
 import {
-  BEST_SHAPER, DEFAULT_TOOLS, NO_LIMITS, NO_PILOT, PILOT_RANGE, UPGRADE_SHELF, hasReach, mountOf, originFor, pilotInUse, pilots, resetTools, showStep, validPilot, validTools,
-  withGrooveBy, withMeasured, withPilot, withPilotJob, writeWith, type PilotLimits, type ShaperSetup, type Tools,
+  BEST_SHAPER, DEFAULT_TOOLS, NO_LIMITS, NO_PILOT, PILOT_RANGE, UPGRADE_SHELF, hasReach, measuring, mountOf, originFor, pilotInUse, pilots, resetTools, showStep, validPilot, validTools,
+  withGrooveBy, withMeasured, withPilot, withPilotJob, writeWith, type PilotPlace, type ShaperSetup, type Tools, type TypedLimits,
 } from './tools';
 import type { Design, GroovePath, Stage } from './types';
 import { unitsOf } from './units';
@@ -32,7 +32,7 @@ const PILOT_SHOP: Tools = (() => {
   return { ...t, tools: { ...t.tools, shaperOrigin: { have: true, measure: 'metric' } }, shaper: { ...t.shaper, workstation: true } };
 })();
 /** That shop with limits measured on its Workstation and the board put at `board` from the point they were measured from. */
-const measured = (limits: PilotLimits, board: [number, number] = [0, 0], tools: Tools = PILOT_SHOP): Tools =>
+const measured = (limits: TypedLimits, board: PilotPlace['board'] = [0, 0], tools: Tools = PILOT_SHOP): Tools =>
   ({ ...tools, shaper: { ...tools.shaper, pilot: { ...tools.shaper.pilot, places: { ...tools.shaper.pilot.places, [mountOf(tools.shaper)]: { limits, board } } } } });
 /** Millimetres as inches. */
 const mm = (v: number) => v / 25.4;
@@ -56,23 +56,35 @@ describe('a BenchPilot in the shop', () => {
     expect(pilots(originFor(old), 'inlay')).toBe(false);
   });
 
-  it('is mended when what was saved is damaged: limits are kept when all four are lengths, and ones that give the bit nowhere to go are kept but not used', () => {
+  it('is mended when what was saved is damaged: each figure that is a length is kept, one that is not is an empty box and never a 0, and nothing is checked against boxes that are not all typed', () => {
     const p = validPilot({
       have: true, inlay: 'yes', groove: true, shelf: 'huge', pass: 5, adaptive: 0,
       places: { workstation: { limits: { left: 0, right: 18, rear: 0.5, front: 11 }, board: [1, 'x'] }, bench: { limits: { left: 5, right: 2, rear: 0, front: 1 }, board: 'here' } },
     });
     expect(p).toEqual({
       have: true, inlay: NO_PILOT.inlay, groove: true, shelf: 'standard', pass: NO_PILOT.pass, adaptive: NO_PILOT.adaptive,
-      places: { workstation: { limits: { left: 0, right: 18, rear: 0.5, front: 11 }, board: [1, 0] }, bench: { limits: { left: 5, right: 2, rear: 0, front: 1 }, board: [0, 0] } },
+      places: { workstation: { limits: { left: 0, right: 18, rear: 0.5, front: 11 }, board: [1, null] }, bench: { limits: { left: 5, right: 2, rear: 0, front: 1 }, board: [null, null] } },
     });
+    // The Workstation's four limits are whole. The distance that was damaged is an empty box, not a 0: nothing says where the board lies, and no cut in it is said to fit.
+    const onWs: ShaperSetup = { ...BEST_SHAPER, workstation: true, pilot: p };
+    expect(measuring(p.places.workstation)).toBe('unplaced');
+    expect(limitsOf(onWs)).toEqual({ left: 0, right: 18, rear: 0.5, front: 11 });
+    expect(pilotReach({ what: 'the pockets', path: { x0: 2, x1: 4, y0: 2, y1: 4 } }, onWs).rating).toBe('check');
+    // With that distance typed, as a 0 or as anything else, the same cut is set against the limits where it lies.
+    const placed: ShaperSetup = { ...onWs, pilot: { ...p, places: { ...p.places, workstation: { ...p.places.workstation, board: [1, 0] } } } };
+    expect(pilotReach({ what: 'the pockets', path: { x0: 2, x1: 4, y0: 2, y1: 4 } }, placed).rating).toBe('fits');
     // The bench's are a slip, right typed smaller than left. They are what was typed, so they are there the next time Tools is opened, and nothing is checked against them.
+    expect(measuring(p.places.bench)).toBe('slip');
     expect(hasReach(p.places.bench.limits!)).toBe(false);
     expect(limitsOf({ ...BEST_SHAPER, workstation: false, pilot: p })).toBeNull();
-    expect(limitsOf({ ...BEST_SHAPER, workstation: true, pilot: p })).toEqual({ left: 0, right: 18, rear: 0.5, front: 11 });
-    expect(validPilot({ places: { workstation: { limits: { left: 0, right: 18, rear: 0 } } } }).places.workstation.limits).toBeNull();
-    // Limits put by when the tick was taken off are kept too, and dropped when they are not four lengths.
-    expect(validPilot({ places: { bench: { limits: null, last: { left: 1, right: 17, rear: 2, front: 15 } } } }).places.bench).toEqual({ limits: null, last: { left: 1, right: 17, rear: 2, front: 15 }, board: [0, 0] });
-    expect(validPilot({ places: { bench: { limits: null, last: { left: 1, right: 'far' } } } }).places.bench).toEqual({ limits: null, board: [0, 0] });
+    // One limit that was not saved: the three that were are kept, and its box is empty.
+    expect(validPilot({ places: { workstation: { limits: { left: 0, right: 18, rear: 0 } } } }).places.workstation.limits).toEqual({ left: 0, right: 18, rear: 0, front: null });
+    // A figure the boxes would not take, below zero or bigger than any bench, is not a measurement: it is not turned into one by dropping its sign.
+    expect(validPilot({ places: { workstation: { limits: { left: -1, right: 18, rear: 0, front: 500 }, board: [-2, 3] } } }).places.workstation).toEqual({ limits: { left: null, right: 18, rear: 0, front: null }, board: [null, 3] });
+    // Limits put by when the tick was taken off are kept the same way, figure by figure, and dropped when none of them is a length.
+    expect(validPilot({ places: { bench: { limits: null, last: { left: 1, right: 17, rear: 2, front: 15 } } } }).places.bench).toEqual({ limits: null, last: { left: 1, right: 17, rear: 2, front: 15 }, board: [null, null] });
+    expect(validPilot({ places: { bench: { limits: null, last: { left: 1, right: 'far' } } } }).places.bench).toEqual({ limits: null, last: { left: 1, right: null, rear: null, front: null }, board: [null, null] });
+    expect(validPilot({ places: { bench: { limits: null, last: { left: 'far' } } } }).places.bench).toEqual({ limits: null, board: [null, null] });
     expect(validPilot('nonsense')).toEqual(NO_PILOT);
     expect(validPilot({ shelf: 'upgrade', pass: 0.0625, adaptive: false })).toMatchObject({ shelf: 'upgrade', pass: 0.0625, adaptive: false });
   });
@@ -139,12 +151,27 @@ describe('a BenchPilot in the shop', () => {
     const none = PILOT_SHOP.shaper.pilot.places.workstation;
     const on = withMeasured(none, true);
     expect(on.limits).toEqual(NO_LIMITS);
-    expect(on.limits).toEqual({ left: 0, right: 0, rear: 0, front: 0 });
+    expect(on.limits).toEqual({ left: null, right: null, rear: null, front: null });
+    // Where the board lies is not typed either: its two boxes are empty, not zeros.
+    expect(none.board).toEqual([null, null]);
+    expect(measuring(none)).toBe('none');
     // Nothing is checked against empty boxes: a tick alone is not a measurement.
+    expect(measuring(on)).toBe('part');
     expect(hasReach(on.limits!)).toBe(false);
     expect(hasReach({ left: 0, right: 18, rear: 0, front: 11 })).toBe(true);
+    // Two boxes typed and two left empty are not four limits: an empty box is not a 0.
+    const half: PilotPlace = { ...on, limits: { ...NO_LIMITS, right: 18, front: 11 } };
+    expect(hasReach(half.limits!)).toBe(false);
+    expect(measuring(half)).toBe('part');
+    // With the two zeros typed they are: the bit reaching the point the others are measured from is a measurement.
+    const zeros: PilotPlace = { ...on, limits: { left: 0, right: 18, rear: 0, front: 11 } };
+    expect(hasReach(zeros.limits!)).toBe(true);
+    // The measuring is whole only when both distances to the board are typed as well, and a typed 0 is one.
+    expect(measuring(zeros)).toBe('unplaced');
+    expect(measuring({ ...zeros, board: [0, null] })).toBe('unplaced');
+    expect(measuring({ ...zeros, board: [0, 0] })).toBe('whole');
     // Typed in, then unticked: the numbers are put by, and come back with the tick.
-    const typed = { ...on, limits: { left: 0.5, right: 18.25, rear: 0, front: 11.75 }, board: [1, 0.25] as [number, number] };
+    const typed: PilotPlace = { ...on, limits: { left: 0.5, right: 18.25, rear: 0, front: 11.75 }, board: [1, 0.25] };
     const off = withMeasured(typed, false);
     expect(off).toEqual({ limits: null, last: typed.limits, board: [1, 0.25] });
     expect(withMeasured(off, true)).toEqual(typed);
@@ -152,7 +179,7 @@ describe('a BenchPilot in the shop', () => {
     expect(withMeasured(off, false)).toEqual(off);
     expect(withMeasured(none, false)).toEqual(none);
     // What is put by is saved with the rest.
-    const shop = measured(typed.limits, typed.board);
+    const shop = measured(typed.limits!, typed.board);
     const putBy: Tools = { ...shop, shaper: { ...shop.shaper, pilot: { ...shop.shaper.pilot, places: { ...shop.shaper.pilot.places, workstation: off } } } };
     expect(validTools(JSON.parse(JSON.stringify(putBy)))).toEqual(putBy);
   });
@@ -171,7 +198,7 @@ describe('a BenchPilot in the shop', () => {
 describe('whether BenchPilot can reach a cut', () => {
   const ws: ShaperSetup = PILOT_SHOP.shaper, bench: ShaperSetup = { ...ws, workstation: false };
   /** A setup with limits measured on the Workstation. */
-  const withLimits = (limits: PilotLimits, board: [number, number] = [0, 0]) => measured(limits, board).shaper;
+  const withLimits = (limits: TypedLimits, board: PilotPlace['board'] = [0, 0]) => measured(limits, board).shaper;
   /** A sentence as an Origin read in millimetres has it. */
   const metric = (text: string) => showStep(text, 'groove', writeWith(PILOT_SHOP, unitsOf(horse())));
 
@@ -257,20 +284,135 @@ describe('whether BenchPilot can reach a cut', () => {
     expect(covered.reach.limits!.y1 * 25.4).toBeCloseTo(298, 6);
   });
 
-  it('does not take limits that give the bit nowhere to go for a measurement: the cut is checked against the range Shaper gives, and the limits are said to be unfinished', () => {
-    // The four boxes as the tick leaves them, and a slip: right typed smaller than left.
-    for (const limits of [NO_LIMITS, { left: 5, right: 2, rear: 0, front: 11 }]) {
+  it('does not take limits that are not all typed, or that give the bit nowhere to go, for a measurement: the cut is checked against the range Shaper gives, and the limits are said to be unfinished', () => {
+    // A cut 4″ by 3″ in the board, which limits of 0 to 18″ and 0 to 11″ would cover with room to spare.
+    const small = { what: 'the pockets', path: { x0: 2, x1: 6, y0: 2, y1: 5 } };
+    // The four boxes as the tick leaves them, and two of them typed: the far limits of 18″ and 11″, with the near ones left empty.
+    for (const limits of [NO_LIMITS, { ...NO_LIMITS, right: 18, front: 11 }]) {
       const plan = groovePlan(GROOVE, BOARD, withLimits(limits));
       expect(plan.reach.rating).toBe('check');
       expect(plan.reach.limits).toBeNull();
-      expect(plan.reach.text).toMatch(/^The limits typed under Tools for this BenchPilot give the bit nowhere to go, so they are not used/);
+      expect(plan.reach.text).toMatch(/^Not all four limits of this BenchPilot are typed under Tools yet, so none of them is used: an empty box is not a limit of 0\./);
       expect(plan.reach.text).toContain('Shaper gives about');
+      // An empty box is not taken for a limit of 0: the small cut is not said to fit limits nobody finished typing.
+      expect(pilotReach(small, withLimits(limits)).rating).toBe('check');
     }
+    // With the two zeros typed they are four limits, and the same cut fits them.
+    const typed = { left: 0, right: 18, rear: 0, front: 11 };
+    expect(pilotReach(small, withLimits(typed)).rating).toBe('fits');
+    // A slip, right typed smaller than left, is said to be one.
+    const slip = groovePlan(GROOVE, BOARD, withLimits({ left: 5, right: 2, rear: 0, front: 11 }));
+    expect(slip.reach.rating).toBe('check');
+    expect(slip.reach.limits).toBeNull();
+    expect(slip.reach.text).toMatch(/^The limits typed under Tools for this BenchPilot give the bit nowhere to go, so they are not used/);
+    expect(slip.reach.text).toContain('Shaper gives about');
+    // Four good limits and no place typed for the board: the cut is small enough to lie inside them, and that is all that can be said. It is to be checked, not said to fit.
+    for (const board of [[null, null], [null, 0], [0, null]] as PilotPlace['board'][]) {
+      const unplaced = pilotReach(small, withLimits(typed, board));
+      expect(unplaced.rating).toBe('check');
+      expect(unplaced.limits).toBeNull();
+      expect(unplaced.text).toMatch(/^The limits of this BenchPilot are measured, and Tools does not say where the board lies from the point they were measured from/);
+      expect(unplaced.text).toContain('with 14 inch to spare side to side and 8 inch near to far');
+      expect(unplaced.text).toContain('0 for a corner on the point itself');
+    }
+    // A cut longer than the measured travel is out of reach wherever the board is put, placed or not.
+    const long = pilotReach({ what: 'the groove', path: { x0: 0, x1: 19, y0: 0, y1: 5 } }, withLimits(typed, [null, null]));
+    expect(long.rating).toBe('out');
+    expect(long.text).toContain('the cut is 1 inch longer side to side than the reach measured on it, so no place for the board brings it in');
     // The step that fixes the board down does not send it to "where Tools has it" either: without a measurement that place means nothing.
     const made = run(horse(), names, originFor(measured(NO_LIMITS, [3, 2]))).filter((s) => s.finish === 'groove');
     expect(made[0].actions![0]).toMatch(/^Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel\./);
-    expect(made[3].summary).toContain('BenchPilot\'s reach: Check on tool. The limits typed under Tools');
+    expect(made[3].summary).toContain('BenchPilot\'s reach: Check on tool. Not all four limits of this BenchPilot are typed under Tools yet');
     expect(made[3].warning).toBeUndefined();
+    // Nor with four good limits and the board not placed: "where Tools has it" is nowhere yet.
+    const loose = run(horse(), names, originFor(measured(typed, [null, null]))).filter((s) => s.finish === 'groove');
+    expect(loose[0].actions![0]).toMatch(/^Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel\./);
+  });
+
+  it('gives a place for the board that fits when it is typed back as it is written, in inches and in millimetres', () => {
+    /** The place a sentence gives for the board's corner, read back as it would be typed under Tools: in inches, or in the millimetres an Origin read in them shows. */
+    const typedBack = (text: string, inMm: boolean): [number, number] | null => {
+      const m = (inMm ? metric(text) : text).match(/set "Board, from the left" to ([\d.]+) (?:inch|mm) and "Board, toward you" to ([\d.]+) (?:inch|mm)/);
+      return m ? [Number(m[1]) / (inMm ? 25.4 : 1), Number(m[2]) / (inMm ? 25.4 : 1)] : null;
+    };
+    // The groove's line is 10.9″ near to far. Limits a hair apart, each leaving a different sliver of room, and the board put where the cut is out of them.
+    let tried = 0;
+    for (let i = 0; i < 60; i++) {
+      const limits = { left: 0.1 + i * 0.00037, right: 18.2 + i * 0.00011, rear: 0.3 + i * 0.00013, front: 11.95 + i * 0.00029 };
+      for (const board of [[0, 1], [0.9, 0], [0.7, 0.8], [0, 0.4 + i * 0.00041]] as [number, number][]) {
+        const reach = groovePlan(GROOVE, BOARD, withLimits(limits, board)).reach;
+        if (reach.rating !== 'out') continue;
+        for (const inMm of [false, true]) {
+          const to = typedBack(reach.text, inMm);
+          expect(to, reach.text).not.toBeNull();
+          // Typed as written, the place brings the cut inside the limits: never "out of reach" again by a hair of rounding.
+          expect(groovePlan(GROOVE, BOARD, withLimits(limits, to!)).reach.rating, `${JSON.stringify(limits)} ${JSON.stringify(board)} ${inMm ? 'mm' : 'inch'} ${JSON.stringify(to)}`).toBe('fits');
+          tried++;
+        }
+      }
+    }
+    expect(tried).toBeGreaterThan(200);
+    // Three ten-thousandths of an inch of room, from 0.25″ to 0.2503″. The nearest place, 0.2503″, would be written 6.36 mm, which is past it:
+    // the place given is one that is inside as it reads both ways, 0.2501 inch and 6.35 mm.
+    const tight = { left: 0, right: 18, rear: 1, front: 11.9003 };
+    const snug = groovePlan(GROOVE, BOARD, withLimits(tight, [0, 2])).reach;
+    expect(snug.rating).toBe('out');
+    expect(snug.text).toContain('under Tools set "Board, from the left" to 0 inch and "Board, toward you" to 0.2501 inch.');
+    expect(metric(snug.text)).toContain('under Tools set "Board, from the left" to 0 mm and "Board, toward you" to 6.35 mm.');
+    for (const inMm of [false, true]) expect(groovePlan(GROOVE, BOARD, withLimits(tight, typedBack(snug.text, inMm)!)).reach.rating).toBe('fits');
+    // Room that falls between two figures that can be written has no place to give, and none is made up: the cut is the hand's.
+    const none = groovePlan(GROOVE, BOARD, withLimits({ left: 0, right: 18, rear: 1.00003, front: 11.90007 }, [0, 2])).reach;
+    expect(none.rating).toBe('out');
+    expect(none.move).toBeUndefined();
+    expect(none.text).toContain('The cut is small enough to fit, with so little to spare that no place for the board that can be typed under Tools brings it in: cut it by hand with the Origin');
+    expect(none.text).not.toContain('"Board, toward you"');
+  });
+
+  it('counts the first cut that widens a pocket into the reach, and says how far a wall can be cut wider', () => {
+    // A pocket 1″ square, 1″ in from the corner of the board, cut with a 1/8″ bit: the middle of the bit goes no nearer the corner than 1.0625″.
+    const square = ['M1 1L2 1L2 2L1 2Z'];
+    /** The pocket's plan under limits whose left one is `left`, in a shop whose fit step is `fitStep`, on an Origin read in inches or in millimetres. */
+    const planFor = (left: number, fitStep = BEST_SHAPER.fitStep, inMm = false) => {
+      const shop = measured({ left, right: 18, rear: 0, front: 11 });
+      return pocketPlan(square, [18, 12], false, 0.125, { ...shop.shaper, fitStep, ...(inMm ? { metric: true } : {}) });
+    };
+    // The pocket itself is exactly inside a left limit of 1.0625″. The first fit run, at −0.001 inch, is not: it is out of reach by that thousandth, and it is said before the board is fixed.
+    const edge = planFor(1.0625);
+    expect(edge.span.x0).toBeCloseTo(1.0625, 9);
+    expect(edge.reach.rating).toBe('out');
+    expect(edge.reach.misses).toEqual([{ side: 'left', by: expect.closeTo(0.001, 9) }]);
+    expect(edge.reach.text).toContain('The first cut that widens a pocket is counted in: it takes the bit 0.001 inch further out than the pockets themselves.');
+    // The place it gives for the board is one that fits when it is typed.
+    expect(edge.reach.text).toContain('set "Board, from the left" to 0.001 inch and "Board, toward you" to 0 inch');
+    expect(pocketPlan(square, [18, 12], false, 0.125, measured({ left: 1.0625, right: 18, rear: 0, front: 11 }, [0.001, 0]).shaper).reach.rating).toBe('fits');
+    // On an Origin read in millimetres a thousandth of an inch is entered as 0.03 mm, which is more: that is the cut counted in.
+    expect(planFor(1.0625 - 0.001).reach.rating).toBe('fits');
+    expect(planFor(1.0625 - 0.001, BEST_SHAPER.fitStep, true).reach.rating).toBe('out');
+    expect(metric(planFor(1.0625, BEST_SHAPER.fitStep, true).reach.text)).toContain('it takes the bit 0.03 mm further out than the pockets themselves');
+    // With room for it, the cut fits, and the room for cutting wider is said to the thousandth below: 0.0125″ to the limit is an offset of −0.012 inch, not −0.013.
+    const room = planFor(1.05);
+    expect(room.reach.rating).toBe('fits');
+    expect(room.reach.tight).toEqual({ side: 'left', by: expect.closeTo(0.0115, 9) });
+    expect(room.reach.widen).toBe(0.012);
+    expect(room.reach.text).toBe('With the board where Tools has it, the least room is on your left: 0.0115 inch. That is what is left once a pocket has been cut wider by the first fit run: in all, a wall can be cut wider by an offset as far as −0.012 inch before the bit meets that limit.');
+    // To the thousandth below, not the nearest: 0.012996″ to the limit is still −0.012 inch, though 0.33 mm, as −0.013 inch is written in millimetres, would be inside it.
+    expect(planFor(1.049504).reach.widen).toBe(0.012);
+    // A coarser fit step is counted in as it is set: 0.005″ under the same limit leaves 0.0075″.
+    expect(planFor(1.05, 0.005).reach.tight!.by).toBeCloseTo(0.0075, 9);
+    expect(planFor(1.05, 0.005).reach.widen).toBe(0.012);
+    // The trial cut in scrap is widened the same way, so its reach has the same cut counted in: the fit step further out all round, as an Origin read in millimetres enters it.
+    const scrap = testPockets(inlayAsBuilt(finishOf(horse()).inlay, horse().built?.inlay), [18.9, 12.4], BEST_SHAPER.detailBit)!;
+    const bare = freeReach('the pockets of the trial cut', scrap.shapes.map((s) => s.d), -BEST_SHAPER.detailBit / 2, ws).size;
+    const trial = inlayPilot(inlayAsBuilt(finishOf(horse()).inlay, horse().built?.inlay), [18.9, 12.4], originFor(PILOT_SHOP))!.test!.size;
+    expect(fitOut(BEST_SHAPER.fitStep, true) * 25.4).toBeCloseTo(0.03, 9);
+    expect(fitOut(BEST_SHAPER.fitStep)).toBe(0.001);
+    // To half a thousandth: the outline is offset as a polygon, which is not exact to the last ten-thousandth.
+    expect(trial[0] - bare[0]).toBeCloseTo(2 * fitOut(BEST_SHAPER.fitStep, true), 3);
+    expect(trial[1] - bare[1]).toBeCloseTo(2 * fitOut(BEST_SHAPER.fitStep, true), 3);
+    // A groove is not cut wider afterward, and nothing of the kind is said of it.
+    const groove = groovePlan(GROOVE, BOARD, withLimits({ left: 0, right: 18, rear: mm(18), front: mm(298) }));
+    expect(groove.reach.widen).toBeUndefined();
+    expect(groove.reach.text).not.toContain('cut wider');
   });
 
   it('checks side to side as well, and follows a board that is put somewhere else', () => {
@@ -527,8 +669,9 @@ describe('the horse board cut with BenchPilot', () => {
     expect(text).toContain('no larger bit clears first and no cut round the wall follows');
     // The bit is fitted and touched off by hand, then the Origin is docked and Pilot Mode brought up.
     // The way is tried by hand with the spindle off before the run is previewed, and the spindle is switched on for the run and off after it.
-    const order = ['fit the 1/8″ up-spiral bit', '"Z Touch"', 'Dock the Origin in BenchPilot', 'change to "Pilot"', '"Roughing Passes" off', 'Pocket run:', 'With the spindle off, push the Origin by hand', 'it should count 3 passes', '"Preview Cuts"',
-      'Switch the dust extractor and the spindle on, tap "Start Cut"', 'Then switch the spindle off.', 'look at the floor of each', 'Where wood is left standing'];
+    const order = ['fit the 1/8″ up-spiral bit', '"Z Touch"', 'Dock the Origin in BenchPilot', 'change to "Pilot"', '"Roughing Passes" off', 'Pocket run:', 'With the spindle off, push the Origin by hand', 'Check that BenchPilot is still fastened down',
+      'it should count 3 passes', '"Preview Cuts"', 'Switch the dust extractor and the spindle on, tap "Start Cut"', 'Then switch the spindle off.', 'If a run stops before its end, switch the spindle off and find out why',
+      'To go on with a run that stopped, once nothing is loose and nothing has moved', 'look at the floor of each', 'Where wood is left standing'];
     // In the actions, that is: the summary speaks of the preview too, when it says the reach is to be checked.
     const done = pockets.actions!.map((a) => showStep(a, pockets.job, write, pockets.exact)).join('\n');
     const found = order.map((words) => done.indexOf(words));
@@ -547,9 +690,15 @@ describe('the horse board cut with BenchPilot', () => {
     // The spindle is switched on and off by hand, in plain words: nothing is said of what BenchPilot might do with it.
     expect(text).not.toMatch(/Shaper's guides do not say|starts the spindle|do what the screen asks/);
     expect(text).toContain('red there means the bit cannot clear that pocket as it is set');
-    // Wood left standing: a run that was stopped is gone on with, and a place the bit cannot get into is not cut the same way again.
-    expect(text).toContain('If the run was stopped before its end, switch the spindle on, press the green button for "Preview Cuts" and tap "Start Cut": the run goes on from where it stopped.');
-    expect(text).toContain('the same cut would leave the same wood: pare it out with a narrow chisel, or fit a smaller bit as this one was fitted and make the run again.');
+    // A run that stopped is not started again as if it had been paused: something stopped it, and the spindle goes off before it is looked for.
+    expect(text).not.toContain('If the run was stopped before its end, switch the spindle on');
+    expect(text).toContain('If a run stops before its end, switch the spindle off and find out why before anything else is done. A run that stops by itself was stopped by something: wood come loose and caught under the Origin, or a clamp, the cord or the hose in its way. Clear it with the spindle off, and put right what caused it. '
+      + 'If the board or the Shelf has moved at all, the Origin no longer knows where the board is: cut nothing more until the board has been scanned, the grid set and the file placed again.');
+    // It is gone on with only with nothing loose, nothing moved and the cut already made still on the screen, and then as any run is made: watched, and the spindle switched off after it.
+    expect(text).toContain('To go on with a run that stopped, once nothing is loose and nothing has moved: press the green button on the right handle for "Preview Cuts", and check that what is already cut still shows in blue on the screen. The run goes on from where it stopped only while it does. '
+      + 'Then switch the dust extractor and the spindle on, tap "Start Cut" and take your hands off the Origin. Stay beside it until it stops, within reach of the Emergency Stop, which cuts the power to BenchPilot and to the Origin. Then switch the spindle off.');
+    // Wood left standing after a whole run is a place the bit cannot get into, and is not cut the same way again.
+    expect(text).toContain('Where wood is left standing after a run that went to its end, the bit cannot get into that place, and the same cut would leave the same wood: pare it out with a narrow chisel, or fit a smaller bit as this one was fitted and make the run again.');
     expect(text).not.toContain('run the same cut again');
     expect(text).not.toMatch(/"Inside"|larger bit has been|Wall, pass|Clearing, pass/);
     expect(pockets.screens).toEqual([{
@@ -580,7 +729,10 @@ describe('the horse board cut with BenchPilot', () => {
       ['Clean run', 'Outside', '0', '0.278 inch', 3, 'screen'],
     ]);
     // Each run is checked and made in full: the passes, the preview, the start with the spindle on, and the spindle off after it.
-    expect(pieces.actions!.filter((a) => a.includes('"Preview Cuts"'))).toHaveLength(2);
+    expect(pieces.actions!.filter((a) => a.startsWith('Press the green button on the right handle for "Preview Cuts" and look at every path'))).toHaveLength(2);
+    expect(pieces.actions!.filter((a) => a.startsWith('Check that BenchPilot is still fastened down'))).toHaveLength(2);
+    // What to do with a run that stops is said once, for both: wood for the pieces that has moved is not found again, and is started afresh.
+    expect(pieces.actions!.filter((a) => a.startsWith('If a run stops before its end'))).toEqual([expect.stringContaining('If the wood has moved at all, the cuts already made no longer lie where the file has them: start again with fresh wood.')]);
     expect(pieces.actions!.filter((a) => a.startsWith('Switch the dust extractor and the spindle on, tap "Start Cut"') && a.endsWith('Then switch the spindle off.'))).toHaveLength(2);
     // The way is tried by hand once, before the first run: the second run follows the same paths.
     expect(pieces.actions!.filter((a) => a.startsWith('With the spindle off, push the Origin by hand'))).toHaveLength(1);
@@ -606,13 +758,16 @@ describe('the horse board cut with BenchPilot', () => {
     expect(said(fit)).toContain('leave "Depth" at 5.78 mm, which the file sets');
     expect(fit.screens![0]).toMatchObject({ name: 'Fit run', type: 'Inside', offset: '−0.001 inch', pilot: { depthFrom: 'file', paths: 'One outline: the tight piece\'s' } });
     // The step stands on its own: its run is set, chosen, counted, made and switched off by its own actions, and it sends the reader to no other step.
-    const order = ['If you cut a test pocket and found the offset that fits, cut every wall to it before any piece is tried', 'Clean the dust out of the pockets', 'Fit run, for a piece that will not start', 'Choose that outline alone',
-      'it should count 3 passes', 'Switch the dust extractor and the spindle on, tap "Start Cut"', 'Then switch the spindle off.', 'Try the piece.', 'When every piece starts in its pocket'];
+    const order = ['If you cut a test pocket and found the offset that fits, cut every wall to it before any piece is tried', 'Clean the dust out of the pockets', 'Fit run, for a piece that will not start',
+      'With the spindle off, push the Origin by hand right round that outline', 'Check that BenchPilot is still fastened down', 'Choose that outline alone',
+      'it should count 3 passes', 'Switch the dust extractor and the spindle on, tap "Start Cut"', 'Then switch the spindle off.', 'If a run stops before its end', 'Try the piece.', 'When every piece starts in its pocket'];
     const found = order.map((words) => text.indexOf(words));
     expect(found.every((n) => n >= 0), JSON.stringify(found)).toBe(true);
     expect([...found].sort((a, b) => a - b)).toEqual(found);
     expect(text).not.toMatch(/as the pockets were|the last step|the step before/);
     expect(text).toContain('tap "Select All" where the run below chooses one outline');
+    // A fit run takes the bit further out than the cut before it. With nothing measured, the way is tried by hand before each wider one.
+    expect(text).toContain('a fit run takes the bit further out than any cut before it, by its offset, and the bit must still get to every part of the cut line. Do this before every fit run at an offset bigger than the last.');
     // The Origin comes out of BenchPilot when the fitting is done.
     expect(fit.actions![fit.actions!.length - 1]).toMatch(/^When every piece starts in its pocket, lift the latches/);
   });
@@ -695,6 +850,159 @@ describe('the horse board cut with BenchPilot', () => {
     // The hint that these steps are from Shaper's guides and untried is on each step BenchPilot cuts, and names no side either.
     for (const s of cutting.filter((c) => c.title !== 'Inlay: fit the pieces')) expect(hintsFor(s, stages)[0], s.title).toMatch(/^The steps for BenchPilot are written from Shaper's guides and have not been tried at a bench\./);
     expect(hintsFor(inlayStages[2], stages)[0]).toContain('"horse - test pockets for BenchPilot.svg"');
+  });
+
+  it('checks BenchPilot before every run, and says once in each step what to do with a run that stops: the pieces\' two runs, the pockets, the fit and the groove', () => {
+    const cutting = [...inlayStages, ...grooveStages].filter((s) => s.screens);
+    expect(cutting).toHaveLength(4);
+    for (const s of cutting) {
+      /** Where in the step's actions those that start with some words are. */
+      const places = (words: string) => s.actions!.map((a, i) => (a.startsWith(words) ? i : -1)).filter((i) => i >= 0);
+      const starts = places('Switch the dust extractor and the spindle on, tap "Start Cut"'), checks = places('Check that BenchPilot is still fastened down');
+      // One run for each screen, and one check before each: after the run before it, so the clean run of the pieces has its own.
+      expect(starts, s.title).toHaveLength(s.screens!.length);
+      expect(checks, s.title).toHaveLength(starts.length);
+      starts.forEach((at, n) => {
+        expect(checks[n], s.title).toBeLessThan(at);
+        if (n) expect(checks[n], s.title).toBeGreaterThan(starts[n - 1]);
+      });
+      // As Shaper's safety guide has it: fastened down, and the Origin powered through the Emergency Stop Box.
+      expect(s.actions![checks[0]], s.title).toBe('Check that BenchPilot is still fastened down, by its mounting hardware or by clamps, and cannot rock or slide: driven far toward you, one that is loose can tip. '
+        + 'Check that the Origin\'s power cord is plugged into the outlet on the Emergency Stop Box, and not into the wall or a dust extractor: only then does the Emergency Stop cut the power to the Origin.');
+      // A run that stops: the spindle off and the cause found, once, after the last run. Going on is a second action, and ends with the spindle switched off as every run does.
+      const stops = places('If a run stops before its end, switch the spindle off and find out why before anything else is done.'), resumes = places('To go on with a run that stopped, once nothing is loose and nothing has moved:');
+      expect(stops, s.title).toHaveLength(1);
+      expect(resumes, s.title).toEqual([stops[0] + 1]);
+      expect(stops[0], s.title).toBeGreaterThan(starts[starts.length - 1]);
+      expect(s.actions![resumes[0]], s.title).toMatch(/check that what is already cut still shows in blue on the screen\. .* Stay beside it until it stops, within reach of the Emergency Stop, .* Then switch the spindle off\.$/);
+      // No action switches the spindle on that does not also watch the run and switch it off: nothing sends a stopped run straight back to cutting.
+      for (const a of s.actions!) if (/switch the (dust extractor and the )?spindle on/i.test(a)) expect(a, s.title).toMatch(/Stay beside it until it stops.* Then switch the spindle off\.$/);
+    }
+    // On a bench it is the clamps and the tape that may have moved.
+    const bench = run(design, names, originFor({ ...PILOT_SHOP, shaper: { ...PILOT_SHOP.shaper, workstation: false } }));
+    expect(bench.find((s) => s.title === 'Inlay: cut the pockets with BenchPilot')!.actions!.join('\n')).toContain('If the board, a clamp or the tape has moved at all, the Origin no longer knows where the board is');
+  });
+
+  it('gives "Pass Depth" as a setting of the Origin, never brought onto the board\'s rounding, and counts the passes from the figures as they are entered', () => {
+    const { built: _measured, ...asDesigned } = design;
+    /** The horse board as designed, its pockets 3/16″ deep in 1/4″ wood, written in a notation at a rounding. */
+    const written = (notation: 'fraction' | 'metric', rounding: number): Design =>
+      ({ ...asDesigned, dimensions: { ...asDesigned.dimensions!, notation, rounding }, finish: { ...finishOf(design), inlay: { ...finishOf(design).inlay, depth: 0.1875, stock: 0.25 } } });
+    /** A shop whose "Pilot pass depth" is `pass`, its Origin read in `measure`. */
+    const shopAt = (pass: number, measure: Tools['tools']['shaperOrigin']['measure']): Tools =>
+      ({ ...PILOT_SHOP, tools: { ...PILOT_SHOP.tools, shaperOrigin: { have: true, measure } }, shaper: { ...PILOT_SHOP.shaper, pilot: { ...PILOT_SHOP.shaper.pilot, pass } } });
+    /** The steps BenchPilot cuts of a board in a shop, each with its words as the Origin is read. */
+    const cutsOf = (board: Design, tools: Tools) => {
+      const by = writeWith(tools, unitsOf(board));
+      return run(board, names, originFor(tools, unitsOf(board))).filter((s) => s.finish === 'inlay' && s.screens)
+        .map((s) => ({ s, words: [s.summary, ...s.actions!].map((t) => showStep(t, s.job, by, s.exact)).join('\n') }));
+    };
+    // 3/32″ on a board written in sixteenths, the Origin read as the board is written: the setting is 0.0938 inch, not the 1/8″ the board's rounding would make of it.
+    const sixteenths = cutsOf(written('fraction', 1 / 16), shopAt(0.09375, 'board'));
+    expect(sixteenths.map((c) => c.s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: fit the pieces']);
+    for (const { s, words } of sixteenths) {
+      if (s.title !== 'Inlay: fit the pieces') expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.0938 inch.');
+      expect(words, s.title).toMatch(/it should count \d+ pass(es)?, none deeper than 0\.0938 inch\./);
+      expect(words, s.title).not.toMatch(/Pass Depth" on and set it to 1\/8″|none deeper than 1\/8″/);
+      for (const screen of s.screens!) expect(screen.pilot!.pass, s.title).toBe('0.0938 inch');
+    }
+    // A pocket 3/16″ deep at 0.0938 inch a pass is two passes.
+    expect(sixteenths[1].words).toContain('it should count 2 passes, none deeper than 0.0938 inch.');
+    expect(sixteenths[1].s.screens![0].pilot!.passes).toBe(2);
+    // The same shop with the Origin read in millimetres enters that pass as 2.38 mm, a hair less: 4.76 mm of depth is then three passes, and the step counts three.
+    const inMm = cutsOf(written('fraction', 1 / 16), shopAt(0.09375, 'metric'));
+    expect(inMm[1].words).toContain('Switch "Pass Depth" on and set it to 2.38 mm.');
+    expect(inMm[1].words).toContain('it should count 3 passes, none deeper than 2.38 mm.');
+    expect(inMm[1].s.screens![0].pilot!.passes).toBe(3);
+    // 1/64″ on a board written to the millimetre: 0.4 mm, not the 0 mm the rounding would make of it, and the count is that of 0.4 mm passes.
+    const wholeMm = cutsOf(written('metric', 1 / 25.4), shopAt(0.015625, 'board'));
+    for (const { s, words } of wholeMm) {
+      if (s.title !== 'Inlay: fit the pieces') expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.4 mm.');
+      expect(words, s.title).toMatch(/it should count \d+ passes, none deeper than 0\.4 mm\./);
+      expect(words, s.title).not.toMatch(/set it to 0 mm|none deeper than 0 mm/);
+    }
+    expect(wholeMm[1].words).toContain('it should count 12 passes, none deeper than 0.4 mm.');
+    // The juice groove's pass is a setting too: 2 mm on an Origin read in millimetres, and 0.0787 inch on one read in inches, whatever the board is rounded to.
+    const grooveOf = (board: Design, tools: Tools) => {
+      const s = run(board, names, originFor(tools, unitsOf(board))).find((x) => x.title === 'Juice groove: cut the groove with BenchPilot')!;
+      return [s.summary, ...s.actions!].map((t) => showStep(t, s.job, writeWith(tools, unitsOf(board)), s.exact)).join('\n');
+    };
+    expect(grooveOf(written('fraction', 1 / 16), shopAt(0.1, 'board'))).toContain('Switch "Pass Depth" on and set it to 0.0787 inch.');
+    // Written to the millimetre the groove is 6 mm deep: three passes of 2 mm.
+    expect(grooveOf(written('metric', 1 / 25.4), shopAt(0.1, 'board'))).toContain('it should count 3 passes, none deeper than 2 mm.');
+  });
+
+  it('keeps "Pass Depth" to the width of a bit narrower than the shop\'s figure, in every run of the pieces, the pockets and the fit, and says why', () => {
+    // A 1/16″ detail bit in a shop whose Pilot pass depth is 0.1″, set for a 1/8″ bit. The horse is too fine in places for neither: a plain pocket is cut here.
+    const tools: Tools = { ...PILOT_SHOP, tools: { ...PILOT_SHOP.tools, shaperOrigin: { have: true, measure: 'decimal' } }, shaper: { ...PILOT_SHOP.shaper, detailBit: 0.0625 } };
+    const { built: _measured, ...asDesigned } = design;
+    const board: Design = { ...asDesigned, finish: { ...finishOf(design), inlay: { ...finishOf(design).inlay, depth: 0.2, stock: 0.25 } } };
+    const cuts = run(board, names, originFor(tools, unitsOf(board))).filter((s) => s.finish === 'inlay' && s.screens);
+    expect(cuts.map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: fit the pieces']);
+    for (const s of cuts) {
+      const words = s.actions!.join('\n');
+      // Every run is set to the bit's width, on the screen's table and in the count.
+      for (const screen of s.screens!) expect(screen.pilot!.pass, `${s.title}: ${screen.name}`).toBe('0.0625 inch');
+      expect(words, s.title).toMatch(/none deeper than 0\.0625 inch\./);
+      expect(words, s.title).not.toMatch(/none deeper than 0\.1 inch|set it to 0\.1 inch/);
+      // Where the setting is made, the step says why it is not the figure under Tools.
+      if (s.title !== 'Inlay: fit the pieces') {
+        expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.0625 inch, the width of this bit, which is where the Origin itself starts it: the 0.1 inch set under Tools is more than the bit is wide.');
+      }
+    }
+    // A pocket 0.2″ deep at 1/16″ a pass is four passes, where the shop's 0.1″ would have made it two.
+    expect(cuts[1].screens![0].pilot!.passes).toBe(4);
+    expect(cuts[2].screens![0].pilot!.passes).toBe(4);
+    // A bit as wide as the shop's figure or wider is given that figure, and nothing is said of the bit.
+    expect(inlayStages[5].actions!.join('\n')).toContain('Switch "Pass Depth" on and set it to 0.1 inch. Switch "Adaptive Speed"');
+    // The juice groove's pass is kept to its own bit the same way: a groove pass of 3/4″ set for a 1/2″ bit is cut at 1/2″.
+    const deep: Tools = { ...tools, shaper: { ...PILOT_SHOP.shaper, groovePass: 0.75 } };
+    const groove = run(design, names, originFor(deep, unitsOf(design))).find((s) => s.title === 'Juice groove: cut the groove with BenchPilot')!;
+    expect(groove.actions!.join('\n')).toContain('Switch "Pass Depth" on and set it to 0.5 inch, the width of this bit, which is where the Origin itself starts it: the 0.75 inch set under Tools is more than the bit is wide.');
+    expect(groove.screens![0].pilot).toMatchObject({ pass: '0.5 inch', passes: 1 });
+    expect(grooveStages[3].actions!.join('\n')).not.toContain('the width of this bit');
+    // Cutting by hand keeps its own deepest pass: nothing of this is said there.
+    const byHand = run(board, names, originFor(withPilot(tools, false), unitsOf(board))).filter((s) => s.finish === 'inlay');
+    expect(byHand.map((s) => (s.actions ?? []).join('\n')).join('\n')).not.toContain('the width of this bit');
+  });
+
+  it('says of a down-spiral bit in Pilot Mode to stop a run that packs with dust, since its passes follow each other with no stop between them', () => {
+    const down: Tools = { ...PILOT_SHOP, shaper: { ...PILOT_SHOP.shaper, detailFlute: 'down' } };
+    const made = run(design, names, originFor(down)).filter((s) => s.finish === 'inlay');
+    const pieces = made.find((s) => s.title === 'Inlay: rout the Yellowheart pieces with BenchPilot')!, pockets = made.find((s) => s.title === 'Inlay: cut the pockets with BenchPilot')!;
+    for (const s of [pieces, pockets]) {
+      // Nothing is vacuumed between passes: there is no moment between them with the Origin stopped.
+      expect(s.summary, s.title).not.toContain('between passes');
+      expect(s.summary, s.title).toContain('Pilot Mode makes the passes of a run one after another with no stop between them.');
+      expect(s.summary, s.title).toMatch(/If dust is packing the (cut|pocket), stop the run, switch the spindle off and wait for the bit to stop turning, vacuum, and go on with the run as a run that stopped is gone on with\./);
+    }
+    // The pieces are two runs, and are vacuumed between those. The pockets are one.
+    expect(pieces.summary).toContain('keep the dust extractor on, and vacuum the cut out between the runs, with the spindle off.');
+    expect(pockets.summary).toContain('A down-spiral bit presses its dust down into the pocket: keep the dust extractor on. Pilot Mode makes');
+    // A bit that lifts its dust has nothing of this said.
+    expect(inlayStages[5].summary).not.toContain('dust is packing');
+    // Cut by hand a pass ends with the Origin in the hand and the bit lifted, and the pocket is vacuumed between passes as before.
+    const byHand = run(design, names, originFor(withPilot(down, false))).filter((s) => s.finish === 'inlay');
+    expect(byHand.map((s) => s.summary).join('\n')).toContain('out between passes');
+  });
+
+  it('says in the fit step how far an offset can go when measured limits leave little room, and nothing of it when they leave plenty', () => {
+    /** The fit step's actions with limits measured on the Workstation and the board at a place. */
+    const fitWith = (limits: TypedLimits, board: PilotPlace['board']) => run(design, names, originFor(measured(limits, board))).find((s) => s.title === 'Inlay: fit the pieces')!.actions!.map((a) => showStep(a, 'inlay', write, true));
+    const plan = inlayPilot(inlay, size, originFor(measured({ left: 0, right: 18, rear: 0, front: 11 })))!.pockets;
+    // A limit toward the person 0.02″ past where the middle of the bit goes for the pockets, which is 0.51 mm: an offset is said to go as far as the
+    // thousandth of an inch below that, 0.019″, which the Origin read in millimetres has as 0.48 mm.
+    const tight = { left: 0, right: 18, rear: 0, front: plan.span.y1 + 0.02 };
+    const little = fitWith(tight, [0, 0]);
+    expect(little.filter((a) => a.startsWith('Where the board lies, the limits measured on this BenchPilot leave room for an offset as far as'))).toEqual([
+      'Where the board lies, the limits measured on this BenchPilot leave room for an offset as far as −0.48 mm and no further: the least room is on the side toward you. Set no offset beyond that.',
+    ]);
+    expect(little.some((a) => a.startsWith('With the spindle off, push the Origin by hand right round that outline'))).toBe(false);
+    // With inches of room nothing is said of it: no fit offset comes near.
+    const plenty = fitWith({ left: 0, right: 18, rear: 0, front: 11 }, [0, 0]);
+    expect(plenty.some((a) => /leave room for an offset|push the Origin by hand right round that outline/.test(a))).toBe(false);
+    // Limits measured and the board not placed: the reach is not known where the board lies, so the way is tried by hand, as with nothing measured.
+    expect(fitWith({ left: 0, right: 18, rear: 0, front: 11 }, [null, null]).some((a) => a.startsWith('With the spindle off, push the Origin by hand right round that outline'))).toBe(true);
   });
 
   it('levels the larger shelf of the Shelf Upgrade Kit with its leg, and the Workstation\'s own shelf without one', () => {

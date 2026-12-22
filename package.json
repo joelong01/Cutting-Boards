@@ -4,6 +4,7 @@
   "version": "0.23.0",
   "description": "Design a cutting board before you cut any wood: every stage in 3D, with a cut list and instructions.",
   "author": "Joe Long",
+  "license": "MIT",
   "homepage": "https://boards.longshotsw.com",
   "repository": {
     "type": "git",

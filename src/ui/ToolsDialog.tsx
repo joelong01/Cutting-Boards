@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BEST_SHAPER, FLUTES, JOB_LIST, MEASURES, NO_PILOT, TOOL_LIST, hasReach, mountOf, pilotInUse, resetTools, toolFor, toolsFor, withMeasured, withPilot, withPilotJob, type Flute, type Job, type Measure, type PilotLimits, type PilotSetup, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
+import { BEST_SHAPER, FLUTES, JOB_LIST, MEASURES, NO_PILOT, TOOL_LIST, measuring, mountOf, pilotInUse, resetTools, toolFor, toolsFor, withMeasured, withPilot, withPilotJob, type Flute, type Job, type Measure, type PilotLimits, type PilotSetup, type ShaperSetup, type ToolId, type Tools } from '../model/tools';
 import { Len } from './inputs';
 
 interface Props {
@@ -55,10 +55,12 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
   const setPilot = (patch: Partial<PilotSetup>) => setShaper({ pilot: { ...pilot, ...patch } });
   /** Change what was measured for the way the BenchPilot is mounted now: each mounting keeps its own. */
   const setPlace = (patch: Partial<typeof place>) => setPilot({ places: { ...pilot.places, [mount]: { ...place, ...patch } } });
-  /** A field for one of the four limits measured: how far the middle of the bit can go. */
+  /** A field for one of the four limits measured: how far the middle of the bit can go. It is empty until it is typed into, and emptied it is unmeasured again. */
   const limit = (label: string, key: keyof PilotLimits, title: string) => (
-    <Len label={label} value={place.limits![key]} min={0} max={100} title={title} onChange={(v) => setPlace({ limits: { ...place.limits!, [key]: v } })} />
+    <Len label={label} value={place.limits![key]} min={0} max={100} title={title} onChange={(v) => setPlace({ limits: { ...place.limits!, [key]: v } })} onClear={() => setPlace({ limits: { ...place.limits!, [key]: null } })} />
   );
+  // How far the measuring has got: what is still to be typed is said under the boxes.
+  const state = measuring(place);
   // What the Origin stands on, the extensions it has and its BenchPilot are the shop's, not a practice: Best practice leaves them alone.
   const best = JSON.stringify({ ...tools.shaper, workstation: false, autoPass: false, pilot: NO_PILOT }) === JSON.stringify(BEST_SHAPER);
   /** The choices of measurement, as a select's options. */
@@ -192,7 +194,7 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
               </select>
             </label>
           )}
-          <Len label="Pilot pass depth" value={pilot.pass} min={0.015625} max={1} title='The most the bit is taken down in one pass in Pilot Mode: "Pass Depth" on the Origin. The pieces and pockets of an inlay use it; a juice groove uses the groove pass above. Cutting by hand keeps its own deepest pass.' onChange={(pass) => setPilot({ pass })} />
+          <Len label="Pilot pass depth" value={pilot.pass} min={0.015625} max={1} title='The most the bit is taken down in one pass in Pilot Mode: "Pass Depth" on the Origin. The pieces and pockets of an inlay use it, and never more than the detail bit is wide; a juice groove uses the groove pass above, kept to the width of its bit the same way. Cutting by hand keeps its own deepest pass.' onChange={(pass) => setPilot({ pass })} />
           <label className="shaper-workstation" title='"Adaptive Speed" slows the feed where a cut needs it. Shaper added it in a later release of the software: the steps say to switch it on only if the Origin has it.'>
             <input type="checkbox" aria-label="BenchPilot: Adaptive Speed" checked={pilot.adaptive} onChange={(e) => setPilot({ adaptive: e.target.checked })} />
             <span>Adaptive Speed on</span>
@@ -212,14 +214,26 @@ export function ToolsDialog({ tools, onChange, onClose }: Props) {
             {limit('Bit goes right to', 'right', 'How far to the right of your fixed point the middle of the bit is when BenchPilot is as far to your right as it goes.')}
             {limit('Bit goes away to', 'rear', 'How far toward you from your fixed point the middle of the bit is when BenchPilot is as far away from you as it goes.')}
             {limit('Bit comes near to', 'front', 'How far toward you from your fixed point the middle of the bit is when BenchPilot is as near to you as it goes.')}
-            <Len label="Board, from the left" value={place.board[0]} min={0} max={100} title="How far to the right of your fixed point you put the corner of the board that is away from you on your left." onChange={(v) => setPlace({ board: [v, place.board[1]] })} />
-            <Len label="Board, toward you" value={place.board[1]} min={0} max={100} title="How far toward you from your fixed point you put the corner of the board that is away from you on your left." onChange={(v) => setPlace({ board: [place.board[0], v] })} />
+            <Len label="Board, from the left" value={place.board[0]} min={0} max={100} title="How far to the right of your fixed point you put the corner of the board that is away from you on your left. Type 0 for a corner on the point." onChange={(v) => setPlace({ board: [v, place.board[1]] })} onClear={() => setPlace({ board: [null, place.board[1]] })} />
+            <Len label="Board, toward you" value={place.board[1]} min={0} max={100} title="How far toward you from your fixed point you put the corner of the board that is away from you on your left. Type 0 for a corner on the point." onChange={(v) => setPlace({ board: [place.board[0], v] })} onClear={() => setPlace({ board: [place.board[0], null] })} />
           </div>
         )}
-        {place.limits && !hasReach(place.limits) && (
+        {state === 'part' && (
           <p className="note pilot-unfinished">
-            These limits give the bit nowhere to go yet, so they are not used: "Bit goes right to" has to be more than "Bit goes left to", and
+            Not all four limits are typed yet, so none of them is used: until they are, a cut is checked against Shaper's range only.
+            An empty box is not a limit of 0. Where the bit does reach the point you measure from, type the 0.
+          </p>
+        )}
+        {state === 'slip' && (
+          <p className="note pilot-unfinished">
+            These limits give the bit nowhere to go, so they are not used: "Bit goes right to" has to be more than "Bit goes left to", and
             "Bit comes near to" more than "Bit goes away to". Until they are, a cut is checked against Shaper's range only.
+          </p>
+        )}
+        {state === 'unplaced' && (
+          <p className="note pilot-unfinished">
+            The limits are measured. Until both "Board" boxes are typed, nothing says where the board lies under them, and a cut in the board
+            is marked "Check on tool". Type 0 for a corner put on the point you measure from.
           </p>
         )}
         <p className="note">
