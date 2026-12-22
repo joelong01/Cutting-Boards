@@ -718,7 +718,7 @@ const checks = [
     // One file of pockets, one of the same pockets alone for a trial cut in scrap, one of pieces for each wood, and the list.
     if (!/^pockets\.svg\|test pockets\.svg\|.*Padauk pieces\.svg.*\|inlay pieces\.csv$/.test(r.files) || r.files.split('|').length !== 5) throw new Error(JSON.stringify(r));
     // Export offers the same files while the board has an inlay, and only then (the Export check finds two items on a board without one).
-    if (r.exported !== 'PDF of the instructions…|SVG files for the Shaper Origin…|Export for sharing…' || !/5 files: the pockets, the same pockets alone for a trial cut in scrap/.test(r.exportNote) || !/asked for one name/.test(r.exportNote)) throw new Error(JSON.stringify(r));
+    if (r.exported !== 'PDF of the instructions…|Movie of the build…|SVG files for the Shaper Origin…|Export for sharing…' || !/5 files: the pockets, the same pockets alone for a trial cut in scrap/.test(r.exportNote) || !/asked for one name/.test(r.exportNote)) throw new Error(JSON.stringify(r));
     // One Save box for them all: it was asked once, and the files are beside the name it gave, each called that name and what it is.
     if (r.asked.length !== 1 || !/ - .*\.svg$/.test(r.asked[0] ?? '') && !/\.svg$/.test(r.asked[0] ?? '') || r.menuOpen) throw new Error(JSON.stringify(r));
     // Each file is the name chosen and then what it is, and always beside the one chosen: a suffix cannot name another folder.
@@ -1001,9 +1001,9 @@ const checks = [
     const r = await probe('preset=brick', `(async () => { try { ${PILOT_PAGE} const exp = () => [...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Export')); const menu = async () => { exp().click(); await wait(300); return { items: [...document.querySelectorAll('.export-menu strong')].map((e) => e.textContent).join('|'), note: (q('.export-menu .export-origin small') || {}).textContent || '' }; }; const shut = async () => { exp().click(); await wait(200); }; const save = async () => { q('.export-menu .export-origin').click(); await wait(900); return (q('.overlay.toast') || {}).textContent || ''; }; const card = () => [...document.querySelectorAll('.steps .step.touch')].find((c) => c.querySelector('strong').textContent === 'Juice groove'); const offered = () => [...card().querySelectorAll('.origin-files button')].map((b) => b.textContent).join(); const align = () => [...card().querySelectorAll('label.check')].find((l) => /Line the groove up/.test(l.textContent)).querySelector('input'); const out = {}; out.none = await menu(); await shut(); q('input[aria-label="Cut the groove with the Shaper Origin"]').click(); await wait(500); out.aligned = align().checked; out.card = offered(); out.groove = await menu(); out.grooveSaid = await save(); align().click(); await wait(600); out.plainCard = offered(); out.plain = await menu(); await shut(); align().click(); await wait(600); const inlay = () => q('.inlay-card'); inlay().querySelector('input[type=checkbox]').click(); await wait(300); const input = inlay().querySelector('input[type=file]'); const dt = new DataTransfer(); dt.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" width="2in" height="2in" viewBox="0 0 2 2"><rect width="2" height="2"/></svg>'], 'square.svg', { type: 'image/svg+xml' })); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true })); await wait(900); [...document.querySelectorAll('.inlay-editor button')].find((b) => b.textContent === 'Done').click(); await wait(300); out.inlayFiles = [...inlay().querySelectorAll('.origin-files button')].map((b) => b.textContent).join('|'); out.both = await menu(); out.bothSaid = await save(); out.asked = (await window.boards.boxes()).filter((b) => b.extensions.join() === 'svg').length; return out; } catch (e) { return { error: String((e && e.stack) || e) }; } })()`);
     if (r.error) throw new Error(r.error);
     // A board with nothing for the Origin has nothing of the Origin's under Export.
-    if (r.none.items !== 'PDF of the instructions…|Export for sharing…') throw new Error(JSON.stringify(r.none));
+    if (r.none.items !== 'PDF of the instructions…|Movie of the build…|Export for sharing…') throw new Error(JSON.stringify(r.none));
     // The groove given to the Origin and lined up with the pattern is cut from a file, which its card offers. Export offers it too, though the board has no inlay.
-    if (!r.aligned || r.card !== 'juice groove.svg' || r.groove.items !== 'PDF of the instructions…|SVG files for the Shaper Origin…|Export for sharing…') throw new Error(JSON.stringify([r.aligned, r.card, r.groove]));
+    if (!r.aligned || r.card !== 'juice groove.svg' || r.groove.items !== 'PDF of the instructions…|Movie of the build…|SVG files for the Shaper Origin…|Export for sharing…') throw new Error(JSON.stringify([r.aligned, r.card, r.groove]));
     if (!/^1 file: the juice groove, as the line the middle of the bit follows\. You are asked for one name, and each file is that name and what it is: "name - juice groove\.svg"\./.test(r.groove.note) || !/^Saved 1 file to /.test(r.grooveSaid)) throw new Error(JSON.stringify([r.groove.note, r.grooveSaid]));
     // Not lined up, the groove is cut by hand inside a rectangle drawn on the Origin: no file on the card, and none under Export.
     if (r.plainCard || r.plain.items !== r.none.items) throw new Error(JSON.stringify([r.plainCard, r.plain]));
@@ -1117,10 +1117,10 @@ const checks = [
     if (r.before.face !== 'top' || !/in the top/.test(r.before.text)) throw new Error(JSON.stringify(r));
     if (r.after.face !== 'bottom' || !/With the board bottom face up, rout a juice groove in the bottom face/.test(r.after.text) || r.after.warnings) throw new Error(JSON.stringify(r));
   }],
-  ['Export offers a PDF of the instructions as they are shown, and the board as a .board file to share, which Open brings back', async () => {
+  ['Export offers a PDF of the instructions as they are shown, a movie of the build, and the board as a .board file to share, which Open brings back', async () => {
     const r = await probe('preset=brick', later(`[...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Export')).click()`,
       `({ items: [...document.querySelectorAll('.export-menu strong')].map((e) => e.textContent), note: document.querySelector('.export-menu button:last-child small').textContent, accept: document.querySelector('input[type=file]').accept })`));
-    if (r.items.length !== 2 || !/^PDF of the instructions/.test(r.items[0]) || r.items[1] !== 'Export for sharing…' || !/\.board file/.test(r.note) || /json/i.test(r.note)) throw new Error(JSON.stringify(r));
+    if (r.items.length !== 3 || !/^PDF of the instructions/.test(r.items[0]) || r.items[1] !== 'Movie of the build…' || r.items[2] !== 'Export for sharing…' || !/\.board file/.test(r.note) || /json/i.test(r.note)) throw new Error(JSON.stringify(r));
     // Open offers every file, since a phone may not know what a .board file is and would grey it out; what is not a design is refused when read.
     if (r.accept !== '') throw new Error(JSON.stringify(r));
     const open = await probe('preset=brick', later(`[...document.querySelectorAll('.top button')].find((b) => b.textContent.startsWith('Open')).click()`,
@@ -1325,6 +1325,83 @@ const checks = [
     // The keyboard starts on the tick, which does not scroll with the words: Page Down there scrolls them all the same.
     if (!(first.paged > 100) || first.on !== 'tick') throw new Error(JSON.stringify(first));
     if (!first.title || first.buttons !== 'OK:true' || first.tick !== true || first.accept !== true || first.lastBefore || !first.lastAfter || first.buttonsAfter !== first.buttons || !/^Steps written for a named tool/.test(first.words)) throw new Error(JSON.stringify(first));
+  }],
+  ['Export → Movie of the build asks how long each step stays up, with the speed Play runs at chosen to begin with, and says how long each movie is, keeps the keyboard from the board behind it, and a recording can be stopped and thrown away', async () => {
+    const r = await probe('preset=brick', `(async () => { try { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const box = () => document.querySelector('.modal.movie'); const play = () => [...document.querySelectorAll('.stage button')].find((b) => /Play|Pause/.test(b.textContent)).textContent; const open = async () => { [...document.querySelectorAll('.top .rb')].find((b) => b.textContent.trim().startsWith('Export')).click(); await wait(200); document.querySelector('.export-movie').click(); await wait(300); };
+      [...document.querySelectorAll('.top .rb')].find((b) => b.textContent.trim().startsWith('Export')).click(); await wait(200); const out = { menu: [...document.querySelectorAll('.export-menu button strong')].map((s) => s.textContent).join('|') }; document.querySelector('.export-movie').click(); await wait(300);
+      out.open = !!box() && !document.querySelector('.export-menu'); out.says = box().querySelector('p').textContent.replace(/\\s+/g, ' '); out.paces = [...box().querySelectorAll('.movie-paces label')].map((l) => (l.querySelector('input').checked ? '*' : '') + l.textContent); out.note = box().querySelector('.note').textContent.replace(/\\s+/g, ' '); out.record = box().querySelector('.movie-record').disabled; out.focus = box().contains(document.activeElement);
+      const secs = (t) => { const m = /about (?:(\\d+) min)? ?(?:(\\d+) s)?/.exec(t); return Number(m[1] || 0) * 60 + Number(m[2] || 0); }; out.lengths = out.paces.map(secs); out.noted = secs(out.note);
+      box().querySelectorAll('.movie-paces input')[2].click(); await wait(200); out.read = { paces: [...box().querySelectorAll('.movie-paces label')].map((l) => l.querySelector('input').checked), noted: secs(box().querySelector('.note').textContent) };
+      const before = play(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await wait(300); out.keys = [before, play(), document.querySelector('.overlay.info strong').textContent];
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(300); out.escaped = !box();
+      await open(); box().querySelector('.movie-record').click(); await wait(900); const c = box().querySelector('canvas.movie-frame'); const px = c.getContext('2d').getImageData(1300, 60, 500, 120).data; let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] < 300) dark++;
+      out.recording = { cls: box().className, size: [c.width, c.height], dark, close: [...box().querySelectorAll('button')].map((b) => b.textContent).join('|'), status: box().querySelector('.movie-progress').textContent };
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelector('.modal-back').click(); await wait(300); out.held = !!box() && /recording/.test(box().className);
+      box().querySelector('.movie-stop-button').click(); await wait(400); out.stopped = !box(); out.video = !!document.querySelector('video');
+      return out; } catch (e) { return { error: String((e && e.stack) || e) }; } })()`);
+    if (r.error) throw new Error(r.error);
+    // The movie is offered under Export, straight after the PDF of the same instructions, and its box opens in the menu's place.
+    if (!/^PDF of the instructions…\|Movie of the build…\|/.test(r.menu) || !r.open || !r.focus) throw new Error(JSON.stringify(r));
+    // It says what the movie is, and offers three paces, each with its length. The one chosen to begin with is the speed Play runs at:
+    // a title, 16 steps of a second and a half, and the finished board held, 29 seconds in all. Quick is longer and Read along longer
+    // still, and the note says how long the one chosen takes to make, which is as long as it takes to watch.
+    if (!/^Every step of Hard maple brick as the 3D view plays it, with the step's instructions beside it: 16 steps in a 1920 × 1080 movie, saved as an MP4 file\.$/.test(r.says)) throw new Error(JSON.stringify(r.says));
+    if (r.paces.length !== 3 || r.paces[0] !== '*Play speed, about 29 s: the build as Play runs it, a step every second and a half. For showing the board off: there is no time to read a step.') throw new Error(JSON.stringify(r.paces));
+    if (!/^Quick, about .*: each step stays up long enough to see what it is\. Pause the movie to read a step\.$/.test(r.paces[1]) || !/^Read along, about .*: each step stays up long enough to read its instructions\.$/.test(r.paces[2])) throw new Error(JSON.stringify(r.paces));
+    if (r.lengths[0] !== 29 || !(r.lengths[1] > 40) || !(r.lengths[2] > r.lengths[1] * 1.5) || r.noted !== 29 || r.record) throw new Error(JSON.stringify([r.lengths, r.noted, r.record]));
+    if (!/^The movie is recorded as it plays, so making it takes as long as watching it: about .*\. Keep this window in view until it is done\. Recording waits while the window is hidden or minimised\.$/.test(r.note)) throw new Error(JSON.stringify(r.note));
+    if (r.read.paces.join() !== 'false,false,true' || r.read.noted !== r.lengths[2]) throw new Error(JSON.stringify(r.read));
+    // Space and the arrows are the box's while it is up: the board behind does not start to play or change step. Escape closes the box.
+    if (r.keys[0] !== '▶ Play' || r.keys[1] !== '▶ Play' || !/^16\. /.test(r.keys[2]) || !r.escaped) throw new Error(JSON.stringify([r.keys, r.escaped]));
+    // Recording, the frame is shown as it is drawn, at the movie's size and with words on it, and the box says where it has got to.
+    // Nothing closes it but Stop, which leaves no movie behind.
+    const rec = r.recording;
+    if (!/recording/.test(rec.cls) || rec.size.join() !== '1920,1080' || !(rec.dark > 200) || rec.close !== 'Stop and discard' || !/ of 29 s$/.test(rec.status)) throw new Error(JSON.stringify(rec));
+    if (!r.held || !r.stopped || r.video) throw new Error(JSON.stringify([r.held, r.stopped, r.video]));
+  }],
+  ['a movie of the build is recorded as a real 1920 × 1080 MP4 that plays: the finished board and the board\'s name first, then each step\'s board with its number, title and instructions beside it, a bar along the bottom that fills as it goes, and a link to save it under the board\'s name; until it is saved, Escape and a click beside the box do not lose it', async () => {
+    const r = await probe('preset=brick&movie=check', `(async () => { try { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const until = async (f, ms) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error('timed out: ' + f); await wait(50); } }; const box = () => document.querySelector('.modal.movie');
+      [...document.querySelectorAll('.top .rb')].find((b) => b.textContent.trim().startsWith('Export')).click(); await wait(200); document.querySelector('.export-movie').click(); await wait(300);
+      const out = { paces: box().querySelectorAll('.movie-paces label').length }; box().querySelector('.movie-record').click(); await until(() => /done|failed/.test(box().className), 30000); if (/failed/.test(box().className)) return { error: box().innerText };
+      const v = box().querySelector('video'), a = box().querySelector('a.movie-save'); await until(() => v.readyState >= 1, 8000);
+      const blob = await (await fetch(a.href)).blob(); out.head = String.fromCharCode(...new Uint8Array(await blob.slice(4, 8).arrayBuffer())); out.type = blob.type; out.bytes = blob.size; out.file = a.download; out.href = a.href.slice(0, 5); out.said = box().querySelector('.movie-made').textContent; out.buttons = [...box().querySelectorAll('footer > *')].map((b) => b.textContent).join('|');
+      if (v.duration === Infinity) { v.currentTime = 1e9; await wait(500); } out.video = [v.videoWidth, v.videoHeight, v.duration];
+      // A frame of the movie as it plays back, measured: how much of the picture is wood, how much of the panel is ink, where the bar has got to, and the colour of the panel.
+      const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; const g = c.getContext('2d', { willReadFrequently: true });
+      const frame = async (f) => { v.currentTime = f * v.duration; await new Promise((r) => { v.onseeked = r; setTimeout(r, 3000); }); await wait(150); g.drawImage(v, 0, 0);
+        const count = (x, y, w, h, is) => { const d = g.getImageData(x, y, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (is(d[i], d[i + 1], d[i + 2])) n++; return n; };
+        const wood = count(200, 250, 800, 500, (r, gr, b) => r > 180 && gr > 150 && b < 215 && r - b > 28); const ink = (x, y, w, h) => count(x, y, w, h, (r, gr, b) => r + gr + b < 330);
+        const blue = (r, gr, b) => b > 150 && r < 110 && b - r > 80; let bar = 0; for (let x = 4; x < 1920; x += 4) { const d = g.getImageData(x, 1026, 1, 1).data; if (blue(d[0], d[1], d[2])) bar = x; }
+        const p = g.getImageData(1800, 1000, 1, 1).data;
+        // How sharp the board is: the places along rows of the picture where one pixel is much darker or lighter than the next, as at a glue line or an edge.
+        const row = g.getImageData(200, 250, 800, 500).data; let sharp = 0; for (let i = 0; i + 4 < row.length; i += 4) if (Math.abs(row[i] + row[i + 1] + row[i + 2] - row[i + 4] - row[i + 5] - row[i + 6]) > 60) sharp++;
+        return { sharp, wood, over: count(1224, 44, 400, 34, blue), title: ink(1224, 78, 660, 52), words: ink(1224, 188, 660, 800), name: ink(40, 1034, 600, 40), bar, panel: [p[0], p[1], p[2]] }; };
+      out.first = await frame(0.01); out.mid = await frame(0.5); out.late = await frame(0.97);
+      // Not yet saved: Escape and a click beside the box leave it up. The link is then clicked, with the download itself held back so that no file is written, and Escape closes the box.
+      const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); esc(); document.querySelector('.modal-back').click(); await wait(300); out.kept = !!box() && !!box().querySelector('video');
+      a.addEventListener('click', (e) => e.preventDefault()); a.click(); await wait(200); esc(); await wait(300); out.closed = !box();
+      return out; } catch (e) { return { error: String((e && e.stack) || e) }; } })()`);
+    if (r.error) throw new Error(r.error);
+    // The checks' own pace is not offered as a choice. What comes out is an MP4 file the page holds, to be saved under the board's name.
+    if (r.paces !== 0 || r.head !== 'ftyp' || r.type !== 'video/mp4' || !(r.bytes > 50000) || r.file !== 'Hard-maple-brick - build.mp4' || r.href !== 'blob:') throw new Error(JSON.stringify(r));
+    if (!/^The movie is ready: \d+ s, [\d.]+ (KB|MB)\. It is kept only until this box is closed, so save it first\.$/.test(r.said) || r.buttons !== 'Close|Save the movie…') throw new Error(JSON.stringify([r.said, r.buttons]));
+    // It plays, at the size of a frame, for about as long as its shots add up to at the checks' pace: 17 shots of a fraction of a second.
+    if (r.video[0] !== 1920 || r.video[1] !== 1080 || !(r.video[2] > 1 && r.video[2] < 8)) throw new Error(JSON.stringify(r.video));
+    // Every frame has the board on the left, a title and words in the panel on the right, which is the app's own paper colour, and
+    // the board's name along the bottom.
+    for (const f of [r.first, r.mid, r.late]) {
+      // The title's one line under the name is in the lighter grey, so less of it counts as ink than of a step's instructions.
+      if (!(f.wood > 40000) || !(f.title > 400) || !(f.words > (f === r.first ? 100 : 400)) || !(f.name > 300) || Math.abs(f.panel[0] - 251) > 12 || Math.abs(f.panel[2] - 243) > 12) throw new Error(JSON.stringify(f));
+    }
+    // The board is drawn at the size of its part of the frame, a pixel to a pixel, so its glue lines and edges are sharp: a small
+    // picture stretched to fit would have the wood and none of the lines.
+    for (const f of [r.first, r.mid, r.late]) if (!(f.sharp > 5000)) throw new Error(JSON.stringify(['sharp', r.first.sharp, r.mid.sharp, r.late.sharp]));
+    // The title has no "Step n of N" over it; a step has. The bar along the bottom has hardly started on the title, is about half way
+    // across in the middle of the movie, and is nearly across at the end.
+    if (r.first.over > 40 || !(r.mid.over > 150) || !(r.late.over > 150)) throw new Error(JSON.stringify([r.first.over, r.mid.over, r.late.over]));
+    if (!(r.first.bar < 300) || !(r.mid.bar > 700 && r.mid.bar < 1250) || !(r.late.bar > 1700)) throw new Error(JSON.stringify([r.first.bar, r.mid.bar, r.late.bar]));
+    // A movie that is made and not saved is not thrown away by Escape or a click beside the box; once it has been handed over to be saved, Escape closes the box.
+    if (!r.kept || !r.closed) throw new Error(JSON.stringify([r.kept, r.closed]));
   }],
   ['the app icon files exist', async () => {
     const missing = ['assets/icon.ico', 'assets/icon.png', 'public/icon.png'].filter((f) => !existsSync(join(root, f)));

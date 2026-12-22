@@ -20,6 +20,8 @@ import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } 
 import { exactly, originFor, showStep, toolFor, writeWith, type Tools } from './model/tools';
 import { About } from './ui/About';
 import { ToolsDialog } from './ui/ToolsDialog';
+import { MovieDialog } from './ui/MovieDialog';
+import { PLAY_STEP } from './model/movie';
 import { acknowledgeSafety, safetyAcknowledged } from './model/safety';
 import { BoardWizard } from './ui/BoardWizard';
 import { CutListPanel, Entered } from './ui/CutListPanel';
@@ -206,6 +208,8 @@ export function App() {
   const wizardParam = params.get('wizard');
   const [wizard, setWizard] = useState(wizardParam !== null);
   const [about, setAbout] = useState(false);
+  // Export → Movie of the build, open or not. `movie=check` in the address is for the automated checks: the movie is then made in seconds.
+  const [movie, setMovie] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   // Whether the About box is still to be acknowledged on this machine: it is put up over the app the first time the app is opened, in a
   // browser or on the desktop, and stays until it is. A window the automated checks open has none over it, unless the check asks with `safety=ask`.
@@ -306,7 +310,7 @@ export function App() {
       setPlaying(false);
       return;
     }
-    const t = setTimeout(() => setSelected(index + 1), 1500);
+    const t = setTimeout(() => setSelected(index + 1), PLAY_STEP);
     return () => clearTimeout(t);
   }, [playing, index, stages.length]);
 
@@ -391,6 +395,20 @@ export function App() {
     () => (sel && sel.mode !== 'all' && stage.kind === 'slices' ? stage.slices.map((_, i) => i).filter((i) => matches(sel, i)) : []),
     [sel, stage],
   );
+  /**
+   * For the movie of the build, what the view shows of a stage while its step is the one selected: the slices the step picks out, to
+   * be outlined, and whether its sides are named, as a Trim step's are.
+   */
+  const marksFor = useCallback((i: number) => {
+    const of = stages[i].step === undefined ? undefined : design.steps[stages[i].step!];
+    const picks: Selector | null = of && 'sel' in of ? of.sel : null;
+    return {
+      highlights: picks && picks.mode !== 'all' && stages[i].kind === 'slices' ? stages[i].slices.map((_, k) => k).filter((k) => matches(picks, k)) : [],
+      edges: of?.type === 'trim',
+    };
+  }, [stages, design.steps]);
+  /** Close the movie's box. It is one function for as long as the page lives, so the box's listeners are not set up again each time the page draws. */
+  const closeMovie = useCallback(() => setMovie(false), []);
   /** Toggle a clicked slice in the selected step's selection, switching that step to hand-picked. */
   const onPick = (slice: number) => {
     // Held on the finished board there are no slices of the step picked to click.
@@ -763,6 +781,14 @@ export function App() {
               <button onClick={exportPdf}>
                 <strong>PDF of the instructions…</strong><small>The cut list and steps as Instructions shows them, with step pictures and piece tables if those are on.</small>
               </button>
+              <button
+                className="export-movie"
+                onClick={() => {
+                  setMenu(null);
+                  setPlaying(false);
+                  setMovie(true);
+                }}
+              ><strong>Movie of the build…</strong><small>Every step as the 3D view plays it, with its instructions beside it, as a video file to watch or to send.</small></button>
               {originFiles.length > 0 && (
                 <>
                   <hr />
@@ -1289,6 +1315,12 @@ export function App() {
 
       {about && !safetyDue && <About onClose={() => setAbout(false)} />}
       {toolsOpen && <ToolsDialog tools={tools} onChange={setTools} onClose={() => setToolsOpen(false)} />}
+      {movie && (
+        <MovieDialog
+          name={design.name} stages={stages} species={species} units={units} write={write} gap={gap} lines={lines} marks={marksFor}
+          check={params.get('movie') === 'check'} onClose={closeMovie}
+        />
+      )}
       {safetyDue && (
         <About
           first

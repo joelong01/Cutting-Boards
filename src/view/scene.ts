@@ -177,6 +177,8 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) /
 export class BoardScene {
   onHover: (info: HoverInfo | null) => void = () => {};
   onPick: (slice: number) => void = () => {};
+  /** Called after every frame is drawn, while it is still in the canvas to be copied: the movie of a build takes its picture of the board here. */
+  onDraw: () => void = () => {};
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -204,13 +206,17 @@ export class BoardScene {
   private pointer: { x: number; y: number; dirty: boolean; inside: boolean } = { x: 0, y: 0, dirty: false, inside: false };
   private down: { x: number; y: number } | null = null;
   private raycaster = new THREE.Raycaster();
-  private observer: ResizeObserver;
+  private observer: ResizeObserver | null = null;
   private disposed = false;
 
-  /** Set up the renderer, lights, camera, orbit controls and pointer handlers on a canvas, and start the render loop. */
-  constructor(private canvas: HTMLCanvasElement) {
+  /**
+   * Set up the renderer, lights, camera, orbit controls and pointer handlers on a canvas, and start the render loop. With `fixed`
+   * (width, height in pixels) the picture is always that size, a pixel to a pixel, whatever the canvas is in or whether it is in the
+   * page at all: a movie's frames must not change size with the window.
+   */
+  constructor(private canvas: HTMLCanvasElement, private fixed?: [number, number]) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(fixed ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.scene.add(this.root);
     this.tagGroup.add(...Object.values(this.tags));
     this.tagGroup.visible = false;
@@ -236,8 +242,10 @@ export class BoardScene {
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointerup', this.onPointerUp);
 
-    this.observer = new ResizeObserver(() => this.resize());
-    this.observer.observe(canvas.parentElement ?? canvas);
+    if (!fixed) {
+      this.observer = new ResizeObserver(() => this.resize());
+      this.observer.observe(canvas.parentElement ?? canvas);
+    }
     this.resize();
     this.frame = this.frame.bind(this);
     this.raf = requestAnimationFrame(this.frame);
@@ -247,7 +255,7 @@ export class BoardScene {
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
-    this.observer.disconnect();
+    this.observer?.disconnect();
     this.canvas.removeEventListener('pointermove', this.onPointerMove);
     this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
@@ -675,17 +683,17 @@ export class BoardScene {
     if (k >= 1 || Math.abs(d - this.fitGoal.dist) < 0.01) this.fitGoal = null;
   }
 
-  /** Match the drawing buffer and camera to the size of the canvas container. */
+  /** Match the drawing buffer and camera to the size of the canvas container, or to the fixed size the scene was made with. */
   private resize() {
     const el = this.canvas.parentElement ?? this.canvas;
-    const w = Math.max(50, el.clientWidth), h = Math.max(50, el.clientHeight);
+    const [w, h] = this.fixed ?? [Math.max(50, el.clientWidth), Math.max(50, el.clientHeight)];
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.fit(false);
   }
 
-  /** One animation frame: advance the animation, ease the camera, position slices, draw, and report what is under the pointer. */
+  /** One animation frame: advance the animation, ease the camera, position slices, draw, say it is drawn, and report what is under the pointer. */
   private frame(now: number) {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
@@ -702,6 +710,7 @@ export class BoardScene {
     this.applyTransforms();
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+    this.onDraw();
     if (this.pointer.dirty) {
       this.pointer.dirty = false;
       const hit = this.pick(this.pointer.x, this.pointer.y);

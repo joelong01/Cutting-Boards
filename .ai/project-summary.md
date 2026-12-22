@@ -11,10 +11,20 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.22.0**. The working branch `ui/benchpilot` (epic #36) is pull request 37, not
-  merged: its merge would release 0.23.0 (a `model:` or `ui:` change is a minor one; the workflow works the
-  number out from the last tag). On
-  Electron 45. 839 tests (`npm test`) and 102 checks of the real window (`npm run smoke`) pass.
+- `main` is at **0.24.0** (pull requests 37 and 38 are merged). The working branch
+  `ui/movie-export` adds Export → Movie of the build: its merge would release 0.25.0 (a `model:`
+  or `ui:` change is a minor one; the workflow works the number out from the last tag). On
+  Electron 45. 851 tests (`npm test`) and 104 checks of the real window (`npm run smoke`) pass.
+- The movie of a build is laid out in `src/model/movie.ts` as shots (`shotsOf`): the stage on
+  screen, the words beside it fitted to the panel (`pagesOf`, with a measure of text passed in so
+  the model draws nothing), and how long each lasts at a pace (`PACES`: Play speed, the default,
+  is `PLAY_STEP`, which Play under the board uses too). `src/view/movie.ts` records it as it
+  plays: a second `BoardScene` at a fixed size, out of the page, is copied into each frame
+  (`onDraw`) beside the words, and the browser's `MediaRecorder` keeps the frames, MP4 first
+  (`MOVIE_TYPES`). `src/ui/MovieDialog.tsx` asks the pace, shows the frames, and offers the file
+  as a link. Recording is in real time: faster would need an encoder and a file writer of our own.
+  `movie=check` in the address makes every shot a fraction of a second (`CHECK_PACE`), for the
+  window checks only.
 - The About box (`src/ui/About.tsx`, its words in `src/model/safety.ts`) holds shop safety and
   the terms of use under the credits: Norm Abram's words, quoted and not to be reworded, a line
   on hearing and dust protection after the quotation, and the terms the app is used on
