@@ -197,6 +197,24 @@ Step 1, **Rip the strips**, is the first glue-up: the strips laid side by side.
   it is drawn as the step you pick leaves it. With Show finished it stays the finished board
   whichever step you pick or change, so you see what every change does to the board you will have;
   Play still runs through the steps, and a button under the board goes back to Show step.
+- **Export → Movie of the build…** records the build as a video to watch or to send: the
+  finished board under the board's name, then every step as the 3D view plays it, with its
+  number, title, size and instructions beside it and a bar along the bottom that fills as the
+  movie goes. It is 1920 × 1080, an MP4 file where the browser can record one (the desktop app
+  can) and WebM where it cannot. Choose how long each step stays up:
+  - **Play speed**, chosen to begin with, is the build as Play runs it, a step every second and
+    a half. It is the one for showing a board off: about half a minute for a board of 16 steps.
+    A step with more instructions than the panel holds shows as many as fit.
+  - **Quick** keeps each step up long enough to see what it is; pause the movie to read one.
+  - **Read along** keeps each step up for as long as its instructions take to read, and gives a
+    step with more than the panel holds a second page.
+
+  The box says how long each would be. The movie is recorded as it plays, so making it takes as
+  long as watching it; the frames are shown as they are recorded, and **Stop and discard** gives
+  it up. Keep the window in view: recording waits while it is hidden or minimised. When it is
+  done the movie plays in the box, and **Save the movie…** saves it. It is kept only until the
+  box is closed, so until it has been saved only **Close** and the ✕ close the box, not Escape or
+  a click beside it.
 
   ![The 3D board part-way through: slices stood on end, before they are slid together](docs/3d-board-step.png)
 
@@ -408,6 +426,7 @@ To get it on paper:
   printer set to another paper size breaks
   them elsewhere.
 - **Export → PDF of the instructions…** saves the same sheet.
+- **Export → Movie of the build…** saves the build as a video: see [Watch the build](#watch-the-build).
 - **Picture** saves the view of the board as a PNG image.
 
 ## Save, open and share designs
@@ -682,7 +701,8 @@ The sections above are the directions. This is the full list, for looking things
 - **Print preview.** **Print** shows the instructions as they will print: exactly what the
   Instructions panel shows, with the buy list, step pictures and piece tables
   that are turned on in the toolbar. Print it or save it as a PDF from there. **Picture** saves the current 3D view as a PNG.
-- **Export.** A PDF of the instructions as they are shown, or
+- **Export.** A PDF of the instructions as they are shown, a movie of the build (every step as
+  the 3D view plays it with its instructions beside it, at Play's speed or slower), or
   **Export for sharing**: the design itself as a `.board` file, which **Open → Open a shared board** brings back.
 
 **New ▸ Board wizard** has two pages. The first asks for the finished size, or for the wood you
@@ -1235,6 +1255,10 @@ described in one long instruction.
 - **The 3D board** is tumbling blocks only. The other 3D illusions (the "woven tube" look) are
   not here. Its trim off the ragged block comes out in odd decimals; the size it trims to is
   what matters.
+- **A movie of the build is recorded as it plays**, so a five-minute movie takes five minutes
+  to make, with the window in view. It shows the wood, as Play does, not the tools: a finishing
+  step, such as a cut with the router, changes the board from one picture to the next with nothing moving.
+  The pictures of the Origin's screen and the hints are in the printed instructions, not the movie.
 - **Auto trim** squares the two long edges only. Ends are trimmed by the amounts you enter.
 - With rounding on, a held board finishes near its target, not on it: the fit finds the exact
   sizes and rounds them, with stock long enough for every slice at its rounded width, and does
@@ -1325,8 +1349,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 839 tests: shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 102 checks of the real window: the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 851 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 104 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```
