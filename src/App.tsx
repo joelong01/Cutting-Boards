@@ -6,18 +6,16 @@ import { fitToTarget, squareOf, withAutoFit, withCounts, withSquare } from './mo
 import { convertGrain, grainOf, withGrain, type Grain } from './model/grain';
 import { withAutoName } from './model/naming';
 import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, sizingOf, withAlong, withLayup, woodSetsThickness } from './model/design';
-import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, builtDiffers, canBatch, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, pieceCount, run, stepFits, stepNeeds, wholeSteps } from './model/pipeline';
+import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, builtDiffers, canBatch, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, originFilesOf, pieceCount, run, stepFits, stepNeeds, wholeSteps, withAnchors } from './model/pipeline';
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
-import { finishOf } from './model/finish';
-import { fileBase, filesForOrigin, filesForOriginNote, grooveFileFor, shaperFiles } from './model/shaper';
+import { fileBase, filesForOriginNote } from './model/shaper';
 import { hintsFor } from './model/hints';
-import { inlayAsBuilt } from './model/inlay';
 import {
-  desktop, download, exportDesign, exportFiles, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadTools, saveCurrent, saveTools, validateDesign, type LibraryEntry,
+  desktop, download, exportDesign, exportFiles, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadSavedAs, loadTools, saveCurrent, saveSavedAs, saveTools, validateDesign, type LibraryEntry,
 } from './model/storage';
 import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } from './model/types';
-import { exactly, originFor, showStep, toolFor, writeWith, type Tools } from './model/tools';
+import { BEST_SHAPER, exactly, originFor, showStep, toolFor, writeWith, type Tools } from './model/tools';
 import { About } from './ui/About';
 import { ToolsDialog } from './ui/ToolsDialog';
 import { MovieDialog } from './ui/MovieDialog';
@@ -33,12 +31,11 @@ import { UnitsContext } from './ui/show';
 import { Icon } from './ui/icons';
 import { LayupEditor } from './ui/LayupEditor';
 import { ADDABLE, StepList } from './ui/StepList';
-import { Int, Len, toggle } from './ui/inputs';
+import { Int, Len, takeUpTyping, toggle } from './ui/inputs';
 import { Viewport, type ViewportHandle } from './view/Viewport';
 
 const params = new URLSearchParams(location.search);
 
-/** The design to open with: the preset named in the URL, else the one left open last time, else the default. */
 /**
  * A design as it should open: with dimension settings (the usual ones, if it was saved before
  * there were any), fitted to its target when it holds its board size, and named from its woods
@@ -50,13 +47,19 @@ const held = (d: Design): Design => {
   return withAutoName(set.autoFit === false ? withCounts(set) : fitToTarget(set), allSpecies(set));
 };
 
-function initialDesign(): Design {
+/**
+ * The design to open with: the preset named in the URL, else the one left open last time, else the
+ * default. `reopened` says it is the one the app was closed with, and not a starter design the
+ * address asked for or the first board of all.
+ */
+function initialDesign(): { design: Design; reopened: boolean } {
   const key = params.get('preset');
   const preset = key && PRESETS.find((p) => p.key === key);
-  const made = preset ? preset.make() : loadCurrent() ?? defaultDesign();
+  const kept = preset ? null : loadCurrent();
+  const made = preset ? preset.make() : kept ?? defaultDesign();
   // `rounding=0` opens the board with exact sizes, for checks of the fit itself.
   const rounding = params.get('rounding');
-  return held(rounding === null ? made : { ...made, dimensions: { ...DEFAULT_DIMENSIONS, ...made.dimensions, rounding: Number(rounding) || 0 } });
+  return { design: held(rounding === null ? made : { ...made, dimensions: { ...DEFAULT_DIMENSIONS, ...made.dimensions, rounding: Number(rounding) || 0 } }), reopened: !!kept };
 }
 
 const SIDE_KEY = 'cutting-boards.side-width.v1';
@@ -127,17 +130,25 @@ interface History {
 
 /** The whole app: owns the design and its undo history, runs the recipe, and lays out the header, editors, 3D view and print sheet. */
 export function App() {
-  const [history, setHistory] = useState<History>(() => ({ past: [], now: initialDesign(), future: [] }));
+  // What the app started with. Kept with the rest of what the app holds, so it is still known when the page's code is swapped under a
+  // running app, as it is while the app is being worked on.
+  const [started] = useState(initialDesign);
+  const [history, setHistory] = useState<History>(() => ({ past: [], now: started.design, future: [] }));
   const design = history.now;
   // The open design under a second name, for functions whose own `design` parameter hides it.
   const current = design;
-  // The open design's name, for the keyboard handler, which is set up once and would otherwise see an old one.
+  // The open design as it is now, for Save, which waits for a figure being typed to be taken up and must then save the design with it in.
+  const latest = useRef(design);
+  latest.current = design;
+  // The bit an inlay's outlines are cut with, for `setDesign`, which is set up once: an anchored drawing's distances are measured to its outlines as that bit cuts them.
+  const detailBit = useRef(BEST_SHAPER.detailBit);
   /** Replace the design, pushing the old one onto the undo stack and clearing redo. */
   const setDesign = useCallback((next: Design) => {
     setHistory((h) => {
       if (next === h.now) return h;
       // Fit first, then name: the name describes the design as it ends up.
-      return { past: [...h.past.slice(-99), h.now], now: withAutoName(withAutoFit(h.now, next), allSpecies(next)), future: [] };
+      // And an inlay's anchored drawings go with what they are anchored to, when the edit moved the juice groove or the board's edges.
+      return { past: [...h.past.slice(-99), h.now], now: withAutoName(withAnchors(h.now, withAutoFit(h.now, next), detailBit.current), allSpecies(next)), future: [] };
     });
   }, []);
   /** Step back to the previous design, if there is one. */
@@ -150,6 +161,7 @@ export function App() {
   const species = useMemo(() => allSpecies(design), [design.customSpecies]); // eslint-disable-line react-hooks/exhaustive-deps
   // The tools of the shop: the app's, not the design's, and kept on this machine.
   const [tools, setToolsState] = useState<Tools>(loadTools);
+  detailBit.current = tools.shaper.detailBit;
   // The Origin as this shop uses it: the same object until its setup or the juice groove's tool changes, or the Origin goes in or out of
   // the shop, which is what decides whether its BenchPilot does anything. So the recipe is not built again for nothing.
   // And until the way the Origin is read changes, with the board's own notation when it is read as the board is written: a run's passes are counted
@@ -293,7 +305,8 @@ export function App() {
   useEffect(() => saveCurrent(design), [design]);
   useEffect(() => {
     if (!message) return;
-    const t = setTimeout(() => setMessage(null), 4000);
+    // Word that something went wrong stays long enough to be read and acted on.
+    const t = setTimeout(() => setMessage(null), /could not|failed/i.test(message) ? 20000 : 4000);
     return () => clearTimeout(t);
   }, [message]);
 
@@ -425,10 +438,46 @@ export function App() {
   const savedAs = useRef<string | null>(null);
   // On the desktop, the file the open design was opened from or last saved to: Save writes it again without asking where.
   const savedPath = useRef<string | null>(null);
+  // Whether where the open design is saved has been said since the app started: by a design opened, saved, or started new.
+  const savedSaid = useRef(false);
+  /** Note where the open design is saved, the name and on the desktop the file, or with a null name that it is not: here, and for the next launch, which reopens the design. */
+  const keepSaved = (name: string | null, file: string | null = null) => {
+    savedSaid.current = true;
+    savedAs.current = name;
+    savedPath.current = name === null ? null : file;
+    // A mark of this noting, kept with the design here and with its file by the desktop program: the file kept there is then this design's.
+    const mark = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    saveSavedAs(name === null ? null : { name, mark });
+    void desktop?.keep(name === null ? null : file, mark).catch(() => undefined);
+  };
+  // The design the app starts with is the one it was closed with. If that one was saved, Save goes on writing where it was saved, as it would
+  // have had the app stayed open: in a browser under its name, on the desktop to its file, which the desktop program kept and hands back.
+  useEffect(() => {
+    // Once a design has been opened, saved or started new in this run, the start has nothing to add. This runs again when the page's code
+    // is swapped under a running app, and must not then undo what was said since.
+    if (savedSaid.current) return;
+    if (!started.reopened) {
+      // A starter design, or the first board of all, was never saved: what was kept is another design's.
+      saveSavedAs(null);
+      void desktop?.keep(null).catch(() => undefined);
+      return;
+    }
+    const kept = loadSavedAs();
+    if (!kept) return;
+    if (!desktop) {
+      savedAs.current = kept.name;
+      return;
+    }
+    void desktop.resume(kept.mark).then((file) => {
+      // Not when a design was opened, saved or started new while the answer was on its way: that one's place is the one to keep.
+      if (!file || savedSaid.current) return;
+      savedAs.current = kept.name;
+      savedPath.current = file;
+    }, () => undefined);
+  }, [started]);
   /** Open a design, discarding undo history and showing its finished stage. fromLibrary marks it as already saved under its name, and `file` is the file it came from on the desktop. */
   const load = (d: Design, fromLibrary = false, file: string | null = null) => {
-    savedAs.current = fromLibrary ? d.name : null;
-    savedPath.current = file;
+    keepSaved(fromLibrary ? d.name : null, file);
     // A board started here keeps the notation, rounding and minimum already in use; one opened from a file keeps its own.
     setHistory({ past: [], now: held(fromLibrary || d.dimensions ? d : { ...d, dimensions: design.dimensions }), future: [] });
     setSelected(9999);
@@ -439,23 +488,44 @@ export function App() {
   /**
    * Save a design, the open one unless another is given. On the desktop it is written to the file
    * it came from; with no file yet, or with `ask` (Save as), the system's Save box says where, asks
-   * before replacing a file, and the design takes the name of the file chosen. In a browser it is
-   * saved under its name, asking before replacing a different saved design of the same name.
+   * before replacing a file, and the design takes the name of the file chosen. The files its steps
+   * give the Shaper Origin are then written beside it, and what could not be written is named. In a
+   * browser it is saved under its name, asking before replacing a different saved design of the
+   * same name.
+   *
+   * The open design is saved as the screen shows it: a figure typed in a length field and not yet
+   * taken up is taken first (`takeUpTyping`). Ctrl+S does not leave a field by itself.
    */
-  const save = async (design = current, ask = false) => {
+  const save = async (given?: Design, ask = false) => {
     try {
+      let design = given ?? current;
+      if (!given) {
+        takeUpTyping();
+        // The design with the figure in it is there once the page has drawn again.
+        await new Promise<void>((r) => setTimeout(r, 0));
+        design = latest.current;
+      }
       if (desktop) {
         const known = ask ? null : savedPath.current;
         const file = known ?? (await desktop.pickSave(offeredName(design)));
         if (!file) return;
         // A file just chosen names the design; a design saved back to its file keeps the name it has.
         const name = known ? design.name : nameOfFile(file);
-        const where = await desktop.writeAt(file, serialize({ ...design, name, autoName: false }));
-        savedPath.current = where;
-        savedAs.current = name;
+        const named = { ...design, name, autoName: false };
+        const where = await desktop.writeAt(file, serialize(named));
+        keepSaved(name, where);
         // Not a step to undo: the name and that it no longer follows the woods.
         setHistory((h) => ({ ...h, now: { ...h.now, name, autoName: false } }));
-        setMessage(`Saved to ${where}`);
+        // The files its steps name for the Origin go beside it, called after it as the steps call them: a board saved is a board that can be cut.
+        const naming = (id: string) => speciesById(allSpecies(named), id).name;
+        const files = originFilesOf(named, run(named, naming, origin), origin, naming).all;
+        const beside = files.length ? await desktop.writeBeside(where, files).catch(() => ({ written: [] as string[], failed: files.map((f) => f.name) })) : { written: [], failed: [] };
+        // What happened is said either way. A file that could not be written is named: one of that name already there is from an earlier
+        // save, and is not the board as it is now.
+        const count = (n: number) => (n === 1 ? 'the file' : `the ${n} files`);
+        setMessage(beside.failed.length
+          ? `Saved to ${where}, but ${beside.failed.length === 1 ? 'a file' : `${beside.failed.length} files`} for the Shaper Origin could not be written beside it, and any there by that name ${beside.failed.length === 1 ? 'is' : 'are'} from an earlier save: ${beside.failed.join(', ')}`
+          : `Saved to ${where}${beside.written.length ? `, with ${count(beside.written.length)} for the Shaper Origin beside it` : ''}`);
         await refreshLibrary();
         return;
       }
@@ -464,7 +534,7 @@ export function App() {
       if (savedAs.current !== design.name && (await store.exists(design))
         && !confirm(`A saved design named “${design.name}” already exists. Replace it?`)) return;
       const where = await store.save(design);
-      savedAs.current = design.name;
+      keepSaved(design.name);
       // A saved design keeps its name: renaming it later would leave the old file behind.
       if (design.autoName !== false) setHistory((h) => ({ ...h, now: { ...h.now, autoName: false } }));
       setMessage(`Saved to ${where}`);
@@ -477,7 +547,7 @@ export function App() {
   saveRef.current = save;
 
   /** Save as: the system's Save box on the desktop, the name box in a browser. */
-  const askSaveAs = () => (desktop ? void save(current, true) : setSaveAs(current.name));
+  const askSaveAs = () => (desktop ? void save(undefined, true) : setSaveAs(current.name));
   const saveAsRef = useRef(askSaveAs);
   saveAsRef.current = askSaveAs;
 
@@ -578,12 +648,9 @@ export function App() {
   };
 
   const final = finishedBoard(stages);
-  // Every file the steps give the Origin, offered under Export when there is one: an inlay's, and the juice groove's when the groove is cut from a file.
-  // The board the inlay is cut into is the one measured: the last of the inlay's steps has it, where the first, milling the wood, comes before the measuring.
-  const inlayAt = [...stages].reverse().find((s) => s.finish === 'inlay');
-  const inlayFiles = inlayAt ? shaperFiles(inlayAsBuilt(finishOf(design).inlay, design.built?.inlay), [inlayAt.size[0], inlayAt.size[2]], origin, (id) => speciesById(species, id).name, fileBase(design.name)) : [];
-  const grooveSaved = grooveFileFor(stages, finishOf(design).groove.align, origin, fileBase(design.name));
-  const originFiles = filesForOrigin(inlayFiles, grooveSaved);
+  // Every file the steps give the Origin: an inlay's, and the juice groove's when the groove is cut from a file. The desktop app writes them beside
+  // the design when it is saved; a browser, which has no folder to save into, is offered them under Export.
+  const { inlay: inlayFiles, groove: grooveSaved, all: originFiles } = originFilesOf(design, stages, origin, (id) => speciesById(species, id).name);
   const errors = stages.filter((s) => s.error).length;
   // Every length in the window is written the way the design's Dimensions say.
   const units = unitsOf(design);
@@ -790,20 +857,21 @@ export function App() {
                   setMovie(true);
                 }}
               ><strong>Movie of the build…</strong><small>Every step as the 3D view plays it, with its instructions beside it, as a video file to watch or to send.</small></button>
-              {originFiles.length > 0 && (
+              {/* A browser has no folder to save a design into, so it is handed the Origin's files here; the desktop app writes them beside the design on Save. */}
+              {originFiles.length > 0 && !desktop && (
                 <>
                   <hr />
                   <button
                     className="export-origin"
                     onClick={() => {
                       setMenu(null);
-                      // What happened is said either way: a file that could not be written must not pass in silence.
+                      // What happened is said either way: a file that could not be made must not pass in silence.
                       exportFiles(fileBase(design.name), originFiles).then(
-                        (saved) => saved && setMessage(saved.dir ? `Saved ${saved.files.length} ${saved.files.length === 1 ? 'file' : 'files'} to ${saved.dir}` : `Downloaded ${saved.files[0]}`),
+                        (saved) => setMessage(`Downloaded ${saved.files[0]}`),
                         (e) => setMessage(`Could not save the Shaper Origin files: ${String(e)}`),
                       );
                     }}
-                  ><strong>SVG files for the Shaper Origin…</strong><small>{filesForOriginNote(inlayFiles, grooveSaved)} {desktop ? `You are asked for one name, and each file is that name and what it is: "name${originFiles[0].name.slice(fileBase(design.name).length)}".` : 'They come as one zip.'} Keep the name offered and they are called what the instructions call them.</small></button>
+                  ><strong>SVG files for the Shaper Origin…</strong><small>{filesForOriginNote(inlayFiles, grooveSaved)} They come as one zip, called what the instructions call them.</small></button>
                 </>
               )}
               <hr />

@@ -383,7 +383,7 @@ export interface ShaperFile { name: string; text: string; type: string }
 /** A board's name as the start of a file name: what is not a letter, a digit, a dot or a dash becomes a dash, the rule a design's own file is named by. */
 export const fileBase = (name: string) => name.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'board';
 
-/** What the pockets file is called, after the board: the instructions name the same files the export writes. */
+/** What the pockets file is called, after the board: the instructions name the same files that are saved with the board. */
 export const pocketsName = (board: string) => `${board} - pockets.svg`;
 /** What the steps of a trial in scrap lead their titles with (`Inlay.test`), as an inlay's own lead with "Inlay". */
 export const TEST_INLAY = 'Test Inlay';
@@ -1031,14 +1031,14 @@ export function grooveFileFor(stages: Stage[], aligned: boolean, setup: OriginUs
 }
 
 /**
- * Every file a design gives the Origin, as Export writes them together: the inlay's files
+ * Every file a design gives the Origin, as they are saved together with the board: the inlay's files
  * (`shaperFiles`) and then the juice groove's, when the groove is cut from one. They are every
  * file the steps name, so nothing the instructions ask for has to be fetched from somewhere else.
  */
 export const filesForOrigin = (inlay: ShaperFile[], groove: ShaperFile | undefined): ShaperFile[] => [...inlay, ...(groove ? [groove] : [])];
 
 /**
- * What that set of files is, in a sentence or two for the Export menu: how many, what each is
+ * What that set of files is, in a sentence or two for a browser's Export menu: how many, what each is
  * for, and that the inlay's are BenchPilot's own when they are (`pilotName`). Nothing when there
  * is no file.
  */

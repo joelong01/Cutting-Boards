@@ -25,12 +25,28 @@ interface BoardsApi {
   pathOf(file: string): Promise<string>;
   /** Write a design to a path that an Open or Save box, or `pathOf`, gave. */
   writeAt(path: string, text: string): Promise<string>;
+  /**
+   * Note the file the open design was opened from or saved to, a path `writeAt` may write, under
+   * a mark kept with the design (`SavedAs.mark`), or with null that it has none: the next run of
+   * the app asks for it with `resume`.
+   */
+  keep(path: string | null, mark?: string): Promise<void>;
+  /**
+   * The file noted with `keep` under `mark` in the run before, for the design the app reopened at
+   * its start: its path, which `writeAt` may then write, or null when none was noted under that
+   * mark or the file has gone.
+   */
+  resume(mark: string): Promise<string | null>;
   /** For the automated checks: the boxes asked for so far, and the file name the next Save box is answered with. */
   boxes(next?: string): Promise<{ kind: 'save' | 'open'; defaultPath: string; extensions: string[] }[]>;
   /** Ask where to save the print sheet as a PDF and write it there. Resolves to the path, or null if cancelled. */
   savePdf(defaultName: string): Promise<string | null>;
-  /** Ask once where to save several files and write them all there: each is the name chosen followed by its `suffix`. Resolves to the folder and the names written, or null if cancelled. */
-  saveSet(defaultName: string, files: { suffix: string; text: string }[]): Promise<{ dir: string; files: string[] } | null>;
+  /**
+   * Write the files that go with a design beside it: `path` is the design's, as `writeAt` gave it.
+   * Only drawings and lists are written. Every file is tried; resolves to the names written, and
+   * the names that could not be.
+   */
+  writeBeside(path: string, files: { name: string; text: string }[]): Promise<{ written: string[]; failed: string[] }>;
 }
 
 declare global {
@@ -42,6 +58,7 @@ declare global {
 const LIBRARY_KEY = 'cutting-boards.library.v1';
 const CURRENT_KEY = 'cutting-boards.current.v1';
 const TOOLS_KEY = 'cutting-boards.tools.v1';
+const SAVED_KEY = 'cutting-boards.saved-as.v1';
 
 export const desktop: BoardsApi | undefined = typeof window !== 'undefined' ? window.boards : undefined;
 
@@ -254,6 +271,40 @@ export function saveCurrent(design: Design) {
   }
 }
 
+/**
+ * Where the design being worked on is saved: the name it was saved under, and a mark made when
+ * that was noted. On the desktop the file itself is kept by the desktop program under the same
+ * mark (`BoardsApi.keep`), which alone may say what the page can write: the mark is what says the
+ * file kept there is this design's.
+ */
+export interface SavedAs { name: string; mark: string }
+
+/**
+ * Where the design being worked on was saved, kept between launches beside the design itself
+ * (`loadCurrent`): the app starts with the design it closed with, and Save should go on saving it
+ * where it was, not ask as it does for a new one. Null for a design never saved, and for anything
+ * kept that is not understood.
+ */
+export function loadSavedAs(): SavedAs | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null') as Partial<SavedAs> | null;
+    if (!kept || typeof kept.name !== 'string' || !kept.name) return null;
+    return { name: kept.name, mark: typeof kept.mark === 'string' ? kept.mark : '' };
+  } catch {
+    return null;
+  }
+}
+
+/** Remember where the design being worked on is saved, or with null that it is not. Failure is ignored: the next launch then asks where to save. */
+export function saveSavedAs(saved: SavedAs | null) {
+  try {
+    if (saved) localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+    else localStorage.removeItem(SAVED_KEY);
+  } catch {
+    // Storage full or blocked.
+  }
+}
+
 /** Hand a file to the browser or the desktop shell to save, by clicking a temporary link. */
 export function download(filename: string, href: string) {
   const a = document.createElement('a');
@@ -268,13 +319,12 @@ export function download(filename: string, href: string) {
 export const zipName = (base: string) => `${base} - Shaper Origin files.zip`;
 
 /**
- * Save several files that go together, each named `base` and then what it is, asking only once.
- * The desktop app shows one Save box: the name chosen there starts every file, in the folder
- * chosen. A browser is handed them as one zip. Resolves to the names of what was saved and, on
- * the desktop, the folder they are in; or null if cancelled.
+ * Hand a browser several files that go together as one zip, called after the name they share
+ * (`base`). It is how a browser, which has no folder to save a design into, is given the files
+ * for the Shaper Origin; the desktop app writes them beside the design when it is saved
+ * (`BoardsApi.writeBeside`). Resolves to the name of the zip.
  */
-export async function exportFiles(base: string, files: { name: string; text: string }[]): Promise<{ files: string[]; dir?: string } | null> {
-  if (desktop) return desktop.saveSet(base, files.map((f) => ({ suffix: f.name.startsWith(base) ? f.name.slice(base.length) : ` - ${f.name}`, text: f.text })));
+export async function exportFiles(base: string, files: { name: string; text: string }[]): Promise<{ files: string[] }> {
   // The bytes are copied into a buffer of their own, which is what a Blob takes.
   const url = URL.createObjectURL(new Blob([zipOf(files).slice().buffer], { type: 'application/zip' }));
   download(zipName(base), url);

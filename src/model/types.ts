@@ -543,8 +543,31 @@ export interface InlayArt {
   scale: number;
   /** Quarter turns clockwise seen from above, 0 to 3. Absent is none. */
   turn?: number;
+  /**
+   * What the drawing keeps its distance from when the board or its juice groove changes: the
+   * inside of a groove in the top of the board, or the board's edges (see `anchored`). `x` and
+   * `y` are still where it is: they are moved when what it is anchored to moves. Absent is
+   * nothing: it stays where it is from the board's middle.
+   */
+  anchor?: Anchor;
+  /**
+   * How an anchored drawing is held by what it is anchored to, along the board and across it:
+   * written when it is anchored or moved, and what puts it back when the board or the groove
+   * changes. Absent while there is nothing to measure it from, a groove not in the top.
+   */
+  held?: { along: Hold; across: Hold };
   shapes: InlayShape[];
 }
+
+/** What a drawing of an inlay is anchored to: see `InlayArt.anchor`. */
+export type Anchor = 'groove' | 'edges';
+
+/**
+ * How an anchored drawing is held in one direction (`InlayArt.held`): its outlines `by` from the
+ * side of what it is anchored to that it was nearer, `low` being end A or edge A and `high` end B
+ * or edge B, or in the middle between the two, where `by` says nothing.
+ */
+export interface Hold { from: 'low' | 'high' | 'middle'; by: number }
 
 /**
  * Inlays cut with a Shaper Origin: pockets routed `depth` deep in the top of the board and a

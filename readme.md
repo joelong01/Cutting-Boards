@@ -283,6 +283,9 @@ a numbered step with its own picture and instruction:
   every step after: 18.9 in stays 18.9 in, whatever the design rounds to. A side left as the
   recipe makes it is not a measurement, and goes on following the recipe. The recipe and the cut list are not changed, and
   the board is drawn stretched evenly to the measured size. **As designed** puts it back.
+  A measurement is taken up on Enter or on leaving its field, never at a pause in typing: the 314
+  of `314mm`, in a design in inches, is not read as 314 inches while its `mm` is still to come.
+  A size over the 120 in a design keeps is marked in its field and changes nothing.
 - The finishing steps are done in the order of their cards, and the **↑** and **↓** on a card move
   it: the juice groove can be cut first, while the board is still square, and the top edge before
   the bottom. The corners always come before the two edge details, which follow them round, and
@@ -318,8 +321,8 @@ a numbered step with its own picture and instruction:
   face of the board with the middle of the groove drawn on it. It is two steps. The first fixes
   the board down: it is taped and scanned, or attached to the Workstation, and the grid is set.
   The second places that file with its corner on the grid's zero and routs along its line, with
-  no offset: the Origin gives a cut on the line none. **Export → SVG files for the Shaper
-  Origin** saves that file too. One
+  no offset: the Origin gives a cut on the line none. Saving the board saves that file beside it
+  too. One
   whose margin is the value typed needs no file. Its second step
   draws a rectangle on the Origin the size of the board with its corner on the grid's zero, and
   routs inside it with the distance from the edge as the offset: a pass at a time (the **Groove
@@ -462,10 +465,19 @@ To get it on paper:
   asks where to put the file, starting in `Documents\Cutting Boards` (the project's `designs`
   folder when run from the source) with the design's name, and you can save anywhere; the design
   takes the name of the file. The folder a design is saved to or opened from is remembered, from
-  one run of the app to the next: Save as, Open, **Export → SVG files for the Shaper Origin** and
+  one run of the app to the next: Save as, Open and
   **Export → PDF** all start there from then on, and in the designs folder again if that folder
   has gone. **Save** writes that file again without asking, and asks where
-  the first time. **Open → Open a file…** (Ctrl+O) opens a `.board` file from anywhere. The Open
+  the first time. A board with files for the Shaper Origin has them written beside it by every
+  Save and Save as (see the inlay, below). They are the board as it was last saved: save again
+  after a change to the board, or to the Origin's bits under Tools. A file that could not be
+  written is named in the message, which then stays up longer, and one of that name already there
+  is from an earlier save. Save saves what the screen shows: a size still being typed is taken up
+  first, so Ctrl+S with the cursor in a field does not save the board without it.
+  The app starts with the board it was closed with, and **Save** then goes on writing that
+  board's file without asking where, as it would have had the app stayed open. It asks again
+  if the file has gone, or the board was never saved. In a browser the board keeps the name it was
+  saved under in the same way. **Open → Open a file…** (Ctrl+O) opens a `.board` file from anywhere. The Open
   menu still lists the designs in that folder, and **Open → Show the designs folder…** opens it.
 
 ## On a phone or tablet
@@ -921,6 +933,20 @@ board's edges are square to set the Origin's grid from.
   the lines and a drag start out **Measured from** the inside edge of the groove, which is the
   boundary the eye sees: 1 in From end A is then an inch inside the groove. Choose **The board's
   edges** to measure from those instead. A groove in the bottom face is drawn faint and dashed.
+- Tick **Anchor to the juice groove** under the distances and the drawing goes with the groove: when a
+  wider bit or another margin moves the groove, the drawing keeps its distance from the groove at the
+  nearer end and the nearer edge, and one in the middle stays in the middle. With **The board's
+  edges** chosen the tick is **Anchor to the board's edges**, for a board measured as built or a
+  recipe changed. Each drawing has its own tick. Not ticked, a drawing stays where it is from the
+  middle of the board, as designs saved before there were anchors do.
+- An anchored drawing keeps which end and which edge it is held from, and how far. Moved, turned or
+  made another size, it is held from where it was put. A groove taken off the top leaves it where it
+  is; when the top has a groove again it goes back to its distance, unless it was moved meanwhile.
+  So a groove's width typed in two halves ends where the same width typed at once does.
+- Round the plan are the sizes of what it shows. Above it and beside end A, the board's length and
+  width, each marked **as built** when it was typed in under **Design meets reality**; a size not
+  typed is the recipe's. Nearer the board, the length and width inside the juice groove. Under the
+  plan, in words, how wide the groove is and how far its outer edge is in from the board's edges.
 - Click an outline to pick it, Shift or Ctrl click for more, or drag a box on the board to pick
   all it touches. The buttons pick every outline of one wood, one group or one size. The wood
   chosen is given to all that are picked.
@@ -1014,7 +1040,7 @@ board's edges are square to set the Origin's grid from.
   same all round. No board's groove is so today, its margin being one distance on all four sides,
   but a line that differs from end to end is drawn the right way round, which a test holds it to.
   The file, BenchPilot's picture and the distances the step has you
-  measure are one line, turned once, so they cannot disagree. Export the files again after
+  measure are one line, turned once, so they cannot disagree. Save the board again after
   changing which edge is at the top at the Origin: a file saved before is the other way round.
 - A groove in the bottom is another face, so the board is fixed down again for it. On a
   Workstation it is not scanned again: the Workstation's tape has not changed, so the step goes
@@ -1101,13 +1127,17 @@ board's edges are square to set the Origin's grid from.
   guides. Shaper publishes no written method for inlays: the depth, the corners, the glue and
   making flush are ordinary practice. A negative offset moves an inside cut outward, which
   widens a pocket: the step that inserts the inlay says so.
-- **Export → SVG files for the Shaper Origin** saves every file the steps name for the Origin,
-  asking only once: the inlay's, which are the ones the buttons on its card save, and the juice
-  groove's when that is cut from a file. The menu says how many files there are and what they
-  are. The desktop app shows one Save box, and each file is the name chosen there followed by
-  what it is ("name - pockets.svg"); a browser is given them as one zip. It is in the menu only
-  while the board has such a file. The app says what it saved and where. If any of the files is
-  already in the folder, the desktop app asks before replacing them.
+- **Saving the board saves its files for the Origin.** In the desktop app, **Save** and **Save
+  as** write every file the steps name beside the `.board` file: the inlay's, which are the ones
+  the buttons on its card save one at a time, and the juice groove's when that is cut from a file.
+  Each is called what the steps and the cards call it, the board's name and what it is
+  ("Hard-maple-brick - pockets.svg"), and the app says how many it wrote. A file of the same name is
+  replaced without asking, as the board's own file is: it is made from the board, and one left as
+  it was would not be the board that was saved. A file the board no longer has, an inlay taken
+  off say, is left where it is: the app deletes nothing beside a board.
+- A browser has no folder to save a board into, so there **Export → SVG files for the Shaper
+  Origin** gives the same files as one zip, and says how many there are and what they are. It is
+  in the menu only in a browser, and only while the board has such a file.
 - A wood's name goes into its file's name with anything a file name cannot hold made a dash, and
   two woods that would share a name get a number. An outline the small bit cannot cut is left out
   of the files, the list and the steps, and the card says how many there are.

@@ -718,6 +718,12 @@ p.tip b { font-style: normal; }
 .inlay-plan .plan-groove { fill: none; stroke: rgba(50, 30, 15, 0.38); stroke-linejoin: round; pointer-events: none; }
 .inlay-plan .plan-groove.under { stroke: rgba(50, 30, 15, 0.14); }
 .inlay-side .measured-from { display: flex; margin-bottom: 6px; }
+.inlay-side .check.anchor { cursor: pointer; margin-top: 6px; }
+.inlay-plan .plan-sizes { pointer-events: none; }
+.inlay-plan .plan-sizes path { fill: none; stroke: var(--dim); opacity: 0.8; }
+/* A figure sits on its line, which the colour of the plan's ground breaks behind it. */
+.inlay-plan .plan-sizes text { fill: var(--ink); stroke: #f3efe8; stroke-width: 0.8em; paint-order: stroke; stroke-linejoin: round; dominant-baseline: middle; }
+.inlay-plan .plan-sizes text.plan-groove-says { fill: var(--dim); stroke: none; }
 .inlay-plan .plan-guides { pointer-events: none; }
 .inlay-plan .plan-guides line { stroke: #1f6fd0; opacity: 0.8; }
 .inlay-plan .plan-guides text { fill: #fff; stroke: rgba(20, 14, 10, 0.75); stroke-width: 0.35em; paint-order: stroke; stroke-linejoin: round; font-weight: 600; dominant-baseline: middle; }

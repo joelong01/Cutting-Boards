@@ -16,9 +16,12 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   feeds). The working branch `ui/groove-margin-and-flowed-steps` gives
   a juice groove one margin on all four sides, takes the groove out of the pockets' run, and
   flows the printed steps round their pictures with the Origin's screens at the head of each:
-  its merge would release 0.27.0 (a `model:`
+  it also takes the as-built sizes when their field is left, writes the sizes of the board and the
+  groove round the plan that places an inlay, anchors a drawing to the groove or the edges, has
+  Save write the Origin's files beside the board, and keeps a reopened board's file.
+  Its merge would release 0.27.0 (a `model:`
   or `ui:` change is a minor one; the workflow works the number out from the last tag). On
-  Electron 45. 867 tests (`npm test`) and 111 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 878 tests (`npm test`) and 115 checks of the real window (`npm run smoke`) pass.
 - The movie of a build is laid out in `src/model/movie.ts` as shots (`shotsOf`): the stage on
   screen, the words beside it fitted to the panel (`pagesOf`, with a measure of text passed in so
   the model draws nothing), and how long each lasts at a pace (`PACES`: Play speed, the default,
@@ -71,8 +74,29 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   `OriginUse.metric` from `originFor(tools, board)`); every run is preceded by `PILOT_SECURE`
   and followed in its step by `pilotStopped`; an inlay with nothing cuttable has one step and no
   files. Shaper's pages, read again that day, do not name the control that stops a run.
-- Export's "SVG files for the Shaper Origin" is every file the steps name (`filesForOrigin`): the
-  inlay's and, when it is cut from a file, the juice groove's (`grooveFileFor`).
+- Every file the steps name for the Origin (`originFilesOf` in `src/model/pipeline.ts`: the inlay's
+  and, when it is cut from a file, the juice groove's) is written beside the design by Save in the
+  desktop app (`designs:writeBeside` in `electron/main.cts`, which writes only a drawing or a list,
+  only beside a design the person chose a place for, and deletes nothing). A browser is given them
+  as a zip under Export, where alone that item is.
+- The design the app reopens at the start keeps the file it was saved to. The page says which file
+  the open design has, or that it has none (`designs:keep` in `electron/main.cts`, which notes it
+  only when it is a file the person chose); at the next start the desktop program hands that file
+  back if it is still there (`designs:resume`, which takes no path from the page). The page keeps
+  the name and a mark (`loadSavedAs` in `src/model/storage.ts`), and the file is handed back only
+  under that mark: a copy of the app with its own designs cannot save over another copy's file.
+  What the app started with is state (`started` in `src/App.tsx`), so hot reload does not lose it. A window check that starts the app more
+  than once names the profile the runs share (`launch` in `scripts/smoke.mjs`).
+- Save saves the design the screen shows: the length fields hand over text typed and not yet taken
+  up (`takeUpTyping` in `src/ui/inputs.tsx`), which a field that waits to be left would otherwise
+  still hold at Ctrl+S. A file for the Origin that could not be written is named, and word of
+  anything that went wrong stays up longer than word that all went well.
+- A drawing of an inlay can be anchored to the juice groove or to the board's edges
+  (`InlayArt.anchor`), and carries how it is held (`InlayArt.held`: the nearer side and how far, or
+  the middle). `withAnchors` in `src/model/pipeline.ts`, called where the app takes an edit
+  (`setDesign`), runs the recipe once and has `anchored` in `src/model/inlay.ts` put a drawing the
+  edit left alone where its hold says, and write the hold again for one the edit moved. The hold
+  is kept through a groove that is for a moment not there. Its place is still `x` and `y`.
 - Board feet are never converted (`showBoardFeet`). In print and in the preview the last row of a
   table does not start a page alone (`KEEPS` in `src/ui/paginate.ts`, and the print styles).
 - An inlay's outlines are fitted to the Origin's small bit unless `Inlay.round` is false

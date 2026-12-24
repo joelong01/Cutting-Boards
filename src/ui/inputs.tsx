@@ -33,6 +33,19 @@ interface LenProps {
 /** How long after the last keystroke a typed length is taken up, without waiting for Enter or a click elsewhere. */
 const TYPING_PAUSE = 600;
 
+/** The length fields on screen, each as what takes up its own typed text: see `takeUpTyping`. */
+const fields = new Set<() => void>();
+
+/**
+ * Take up what has been typed in every length field and not yet taken, as leaving each field
+ * would: for Save, which must save the design the screen shows. A figure typed in a field that
+ * waits to be left is otherwise not in the design when Ctrl+S is pressed with the cursor still in
+ * it. Text that is not a length is marked and left, as it is when the field is left.
+ */
+export function takeUpTyping() {
+  for (const take of [...fields]) take();
+}
+
 /**
  * Length field, in the units of the `UnitsContext` it is under, which are the open design's unless
  * a part of the window provides others (the Origin's fields under Tools): fractions or decimals of
@@ -123,6 +136,15 @@ export function Len({ value, onChange, onClear, min = 0, max = Infinity, label, 
   const box = useRef<HTMLSpanElement>(null);
   const leave = useRef(commit);
   leave.current = commit;
+  // While it is on screen the field can be asked for what was typed in it (`takeUpTyping`).
+  useEffect(() => {
+    /** Take up this field's typed text as it is now. */
+    const take = () => leave.current();
+    fields.add(take);
+    return () => {
+      fields.delete(take);
+    };
+  }, []);
   useEffect(() => {
     if (!onLeave) return undefined;
     /** Take up the typed text when the press is outside this field. */

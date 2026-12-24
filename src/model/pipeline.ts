@@ -4,8 +4,8 @@ import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, typ
 import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
 import { newId } from './ids';
-import { ATTACH_TITLE, INLAY_MILL_TITLE, INLAY_THROUGH, TAPE_TITLE, fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages, pocketDepthWords } from './shaper';
-import { inlayAsBuilt } from './inlay';
+import { ATTACH_TITLE, INLAY_MILL_TITLE, INLAY_THROUGH, TAPE_TITLE, fileBase, filesForOrigin, grooveCrossesInlay, grooveFileFor, grooveName, grooveStages, inlayStages, pocketDepthWords, shaperFiles, type ShaperFile } from './shaper';
+import { anchored, inlayAsBuilt, type Ground } from './inlay';
 import { BEST_SHAPER, pilots, type OriginUse } from './tools';
 import type { AccentStrip, Design, Finish, FinishPart, Inlay, PatternStrip, Slice, Stage, Step, StripSpec } from './types';
 
@@ -695,6 +695,56 @@ function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut
 export function run(design: Design, names: Names = (id) => id, shaper?: OriginUse): Stage[] {
   const built = build(design, names, shaper);
   return [...built.parts.flat(), ...built.finishing];
+}
+
+/**
+ * Every file a design's steps give the Shaper Origin, called after the design as the steps call
+ * them: an inlay's (`shaperFiles`), made for the board as it was measured, and the juice groove's
+ * when the groove is cut from a file (`grooveFileFor`). `stages` are the design's own, from `run`
+ * with the same `setup`. They are what Save writes beside the design. The inlay's and the groove's
+ * cards offer the same files one at a time, and make them the same way, from `shaperFiles` and
+ * `grooveFileFor`.
+ */
+export function originFilesOf(design: Design, stages: Stage[], setup: OriginUse, names: Names): { inlay: ShaperFile[]; groove: ShaperFile | undefined; all: ShaperFile[] } {
+  // The board the inlay is cut into is the one measured: the last of the inlay's steps has it, where the first, milling the wood, comes before the measuring.
+  const at = [...stages].reverse().find((s) => s.finish === 'inlay');
+  const inlay = at ? shaperFiles(inlayAsBuilt(finishOf(design).inlay, design.built?.inlay), [at.size[0], at.size[2]], setup, names, fileBase(design.name)) : [];
+  const groove = grooveFileFor(stages, finishOf(design).groove.align, setup, fileBase(design.name));
+  return { inlay, groove, all: filesForOrigin(inlay, groove) };
+}
+
+/**
+ * The board a design's inlay is on, seen from above: the size the recipe ends in, as measured
+ * when that was typed in, and the juice groove where one is cut. It is what the window that
+ * places an inlay draws. Null when the recipe does not end in a board.
+ */
+export function groundOf(design: Design): Ground | null {
+  const stages = run(design);
+  const at = stages.find((s) => s.finish === 'built') ?? stages[stages.length - 1];
+  if (!at || at.kind !== 'panel' || at.error) return null;
+  const groove = finishOf(design).groove.on ? stages.find((s) => s.finish !== undefined && s.groovePath)?.groovePath : undefined;
+  return { size: [at.size[0], at.size[2]], ...(groove ? { groove } : {}) };
+}
+
+/**
+ * A design after an edit, with the anchored drawings of its inlay (`InlayArt.anchor`) kept as
+ * far as they are held from what they are anchored to: `prev` is the design before the edit and
+ * `next` the design after it. A wider bit for the juice groove moves the groove in, and a board
+ * measured longer than its recipe moves its edges out; a drawing anchored to either goes with it
+ * (`anchored`), where one that is not would be left to be cut through or to sit off its place. A
+ * drawing the edit itself moved is held where it was put. `bit` is the bit the outlines are cut
+ * with, to which the distances are measured.
+ *
+ * A design with no anchored drawing is passed through. One with an anchored drawing has its recipe
+ * run once for every edit, whatever the edit: that is what says where the board and its groove are.
+ */
+export function withAnchors(prev: Design, next: Design, bit = 0): Design {
+  if (!next.finish?.inlay?.art?.some((a) => a.anchor)) return next;
+  const ground = groundOf(next);
+  if (!ground) return next;
+  const inlay = finishOf(next).inlay;
+  const kept = anchored(inlay, finishOf(prev).inlay, ground, bit);
+  return kept === inlay ? next : { ...next, finish: { ...next.finish, inlay: kept } };
 }
 
 /**

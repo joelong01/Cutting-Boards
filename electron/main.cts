@@ -28,7 +28,7 @@ const designsDir = (): string => {
 const lastFolderFile = (): string => path.join(app.getPath('userData'), 'last-folder.json');
 
 /**
- * The folder a Save, Open or Export box starts in: the one a design was last saved to or opened
+ * The folder a Save or Open box starts in: the one a design was last saved to or opened
  * from, with Save as or Open, if it is still there; the designs folder until then, and whenever
  * that folder has gone (a drive not plugged in, a folder renamed).
  */
@@ -51,6 +51,9 @@ async function rememberFolder(file: string): Promise<void> {
     // The next box starts where this one did.
   }
 }
+
+/** Where the file of the design that is open is kept, between one run of the app and the next: see `designs:keep`. */
+const lastFileFile = (): string => path.join(app.getPath('userData'), 'last-file.json');
 
 /** What a design file's name ends in. */
 const SUFFIX = '.board';
@@ -97,14 +100,14 @@ async function writeSheetPdf(contents: Electron.WebContents, file: string): Prom
   return file;
 }
 
-/** Register the handlers behind the page API in preload.cts. Every file name from the page goes through designPath. */
 /** The kinds of file the system's Open and Save boxes offer for a design. */
 const DESIGN_FILTERS = [{ name: 'Cutting board design', extensions: ['board'] }];
 
 /**
  * The files the page may read and write by their full path: only those the person chose in a
- * system Open or Save box, or opened from the designs folder, in this run. The page never names
- * a path of its own.
+ * system Open or Save box, or opened from the designs folder, in this run; and the one file the
+ * design that was open at the end of the last run was saved to, which was chosen so then
+ * (`designs:resume`). The page never names a path of its own.
  */
 const chosen = new Set<string>();
 
@@ -117,11 +120,21 @@ const chosen = new Set<string>();
  */
 const boxes: { next: string | null; asked: { kind: 'save' | 'open'; defaultPath: string; extensions: string[] }[] } = { next: null, asked: [] };
 
-/** Write a design file whole: beside the target first, then renamed over it, so a crash cannot leave half a design. */
+/**
+ * Write a file whole, a design or one of the files that go with it: beside the target first, then
+ * renamed over it, so a crash cannot leave half a file. When it cannot be written (a file open in
+ * another program, a folder that cannot be written to) the copy beside it is taken away again, and
+ * the target is as it was.
+ */
 async function writeWhole(full: string, text: string): Promise<void> {
   const tmp = `${full}.tmp`;
-  await fs.writeFile(tmp, text, 'utf8');
-  await fs.rename(tmp, full);
+  try {
+    await fs.writeFile(tmp, text, 'utf8');
+    await fs.rename(tmp, full);
+  } catch (e) {
+    await fs.rm(tmp, { force: true }).catch(() => undefined);
+    throw e;
+  }
 }
 
 /**
@@ -172,6 +185,7 @@ async function pickOpen(win: BrowserWindow): Promise<{ path: string; text: strin
   return { path: file, text: await fs.readFile(file, 'utf8') };
 }
 
+/** Register the handlers behind the page API in preload.cts. A design's file name goes through designPath, and a full path is taken only when it is one the person chose (`chosen`). */
 function registerIpc() {
   ipcMain.handle('designs:pickSave', (e, defaultName: string) => {
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -186,6 +200,35 @@ function registerIpc() {
     const full = designPath(file);
     chosen.add(full);
     return full;
+  });
+  // The design the app reopens when it starts is the one that was open when it was closed: if it had a file, Save goes on writing that file.
+  // The page says, each time the open design gets a file or stops having one (opened, saved, a new board started), which file that is: it is
+  // noted here only when it is one the person chose, so the note can never be a path of the page's own. With it goes a mark of the page's
+  // making, which the page keeps beside the design it will reopen: the note is that design's and no other's. A note that cannot be written
+  // is not worth stopping for: the next run then asks where to save, as it would for a new design.
+  ipcMain.handle('designs:keep', async (_e, full: string | null, mark?: string) => {
+    try {
+      if (typeof full === 'string' && chosen.has(full) && typeof mark === 'string' && mark) await fs.writeFile(lastFileFile(), JSON.stringify({ file: full, mark }), 'utf8');
+      else if (full === null) await fs.rm(lastFileFile(), { force: true });
+    } catch {
+      // The next run asks where to save.
+    }
+  });
+  // And at the start of the next run the page asks for it back: the file noted, if it is still there, which may then be written again. The
+  // page gives no path here, only the mark kept with the design it has reopened: it is handed the file noted under that mark, or nothing.
+  // So a design reopened by another copy of the app, which keeps its designs apart and its notes here, is not saved over this one's file.
+  ipcMain.handle('designs:resume', async (_e, mark: string) => {
+    try {
+      const note = JSON.parse(await fs.readFile(lastFileFile(), 'utf8')) as { file?: unknown; mark?: unknown };
+      const kept = note.file;
+      if (typeof mark !== 'string' || !mark || note.mark !== mark) return null;
+      if (typeof kept !== 'string' || !path.isAbsolute(kept) || !suffixOf(path.basename(kept)) || !(await fs.stat(kept)).isFile()) return null;
+      chosen.add(kept);
+      return kept;
+    } catch {
+      // Nothing kept, or the file has gone: Save asks where.
+      return null;
+    }
   });
   ipcMain.handle('designs:writeAt', async (_e, full: string, text: string) => {
     if (!chosen.has(full)) throw new Error('Not a file chosen in an Open or Save box.');
@@ -236,42 +279,27 @@ function registerIpc() {
     await fs.mkdir(designsDir(), { recursive: true });
     return shell.openPath(designsDir());
   });
-  // Several files saved from one Save box, which starts in the folder last used: the name chosen starts each of them, and `suffix` says what each is (" - pockets.svg").
-  ipcMain.handle('files:saveSet', async (e, defaultName: string, files: { suffix: string; text: string }[]) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win || !Array.isArray(files)) return null;
-    const defaultPath = path.join(await startDir(), `${path.basename(String(defaultName))}.svg`);
-    let file: string | undefined;
-    if (TEST_RUN) {
-      // A test run shows no box: it takes the name the box would have offered.
-      boxes.asked.push({ kind: 'save', defaultPath, extensions: ['svg'] });
-      file = defaultPath;
-    } else {
-      const pick = await dialog.showSaveDialog(win, { title: 'Save the Shaper Origin files as', defaultPath, filters: [{ name: 'SVG', extensions: ['svg'] }] });
-      file = pick.canceled ? undefined : pick.filePath;
+  // The files that go with a design, written beside it when it is saved: the drawings and the list its steps name for the Shaper Origin.
+  // Only beside a design the person chose a place for, only under a bare name, and only a drawing or a list: the page cannot have any other
+  // kind of file written, or one anywhere else. A name with a character no file name holds is left out: on Windows a colon would write a
+  // stream hidden behind another file. A file of the same name is replaced without asking, as the design itself is: they are made
+  // from it, and one left as it was would no longer be the board that was saved. Every file is tried, so that one which cannot be
+  // written (open in another program, say) does not stop the rest: the answer says which were written and which were not.
+  ipcMain.handle('designs:writeBeside', async (_e, full: string, files: { name: string; text: string }[]) => {
+    if (!chosen.has(full)) throw new Error('Not a file chosen in an Open or Save box.');
+    const written: string[] = [], failed: string[] = [];
+    for (const f of Array.isArray(files) ? files : []) {
+      const name = path.basename(String(f?.name ?? ''));
+      // eslint-disable-next-line no-control-regex
+      if (!/\.(svg|csv)$/i.test(name) || /[<>:"/\\|?*\u0000-\u001f]/.test(name)) continue;
+      try {
+        await writeWhole(path.join(path.dirname(full), name), String(f?.text ?? ''));
+        written.push(name);
+      } catch {
+        failed.push(name);
+      }
     }
-    if (!file) return null;
-    const dir = path.dirname(file), base = path.basename(file).replace(/\.svg$/i, '');
-    // Only ever a file beside the one chosen: nothing in a suffix can name another folder. And only a drawing or a list: the page cannot have any other kind of file written.
-    const wanted = files
-      .map((f) => ({ name: path.basename(`${base}${String(f?.suffix ?? '')}`), text: String(f?.text ?? '') }))
-      .filter((f) => /\.(svg|csv)$/i.test(f.name));
-    // The Save box asked about the one name typed, which is not itself written: the files that are, and are already there, are asked about here.
-    const there: string[] = [];
-    for (const f of wanted) if (await fs.stat(path.join(dir, f.name)).then(() => true, () => false)) there.push(f.name);
-    if (there.length && !TEST_RUN) {
-      const answer = await dialog.showMessageBox(win, {
-        type: 'question', buttons: ['Replace', 'Cancel'], defaultId: 1, cancelId: 1,
-        message: there.length === 1 ? 'Replace the file that is already there?' : `Replace the ${there.length} files that are already there?`, detail: there.join('\n'),
-      });
-      if (answer.response !== 0) return null;
-    }
-    const written: string[] = [];
-    for (const f of wanted) {
-      await fs.writeFile(path.join(dir, f.name), f.text, 'utf8');
-      written.push(f.name);
-    }
-    return { dir, files: written };
+    return { written, failed };
   });
   // The PDF's Save box starts in the folder last used, as the others do.
   ipcMain.handle('pdf:save', async (e, defaultName: string) => {

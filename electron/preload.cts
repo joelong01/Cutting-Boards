@@ -14,7 +14,9 @@ contextBridge.exposeInMainWorld('boards', {
   pickOpen: () => ipcRenderer.invoke('designs:pickOpen'),
   pathOf: (file: string) => ipcRenderer.invoke('designs:pathOf', file),
   writeAt: (full: string, text: string) => ipcRenderer.invoke('designs:writeAt', full, text),
+  keep: (full: string | null, mark?: string) => ipcRenderer.invoke('designs:keep', full, mark),
+  resume: (mark: string) => ipcRenderer.invoke('designs:resume', mark),
   boxes: (next?: string) => ipcRenderer.invoke('designs:boxes', next),
   savePdf: (defaultName: string) => ipcRenderer.invoke('pdf:save', defaultName),
-  saveSet: (defaultName: string, files: { suffix: string; text: string }[]) => ipcRenderer.invoke('files:saveSet', defaultName, files),
+  writeBeside: (full: string, files: { name: string; text: string }[]) => ipcRenderer.invoke('designs:writeBeside', full, files),
 });

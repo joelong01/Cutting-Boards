@@ -1,6 +1,6 @@
 import { fitToBit, type FitMark } from './bitfit';
 import { after, boxOf, movedPath, type Matrix, type SvgDrawing } from './svg';
-import type { GroovePath, Inlay, InlayArt, InlayShape } from './types';
+import type { Anchor, GroovePath, Hold, Inlay, InlayArt, InlayShape } from './types';
 
 /**
  * Inlays: drawings brought in as SVG files, placed on the top of the board, each outline given a
@@ -42,18 +42,28 @@ export function inlayOf(raw: unknown): Inlay {
       .map((s) => ({ id: s.id, d: s.d, wood: s.wood, ...(typeof s.role === 'string' && s.role ? { role: s.role } : {}) }));
     if (!shapes.length || !(num(a.width, 0) > 0) || !(num(a.height, 0) > 0)) continue;
     const turn = ((Math.round(num(a.turn, 0)) % 4) + 4) % 4;
+    // How an anchored drawing is held is kept whole or not at all.
+    const along = holdIn(a.held?.along), across = holdIn(a.held?.across);
     art.push({
       id: typeof a.id === 'string' && a.id ? a.id : `art-${art.length + 1}`,
       name: typeof a.name === 'string' ? a.name : 'Drawing',
       width: a.width, height: a.height, x: num(a.x, 0), y: num(a.y, 0),
       scale: Math.max(LEAST_SCALE, Math.min(MOST_SCALE, num(a.scale, 1) || 1)),
       ...(turn ? { turn } : {}),
+      ...(a.anchor === 'groove' || a.anchor === 'edges' ? { anchor: a.anchor, ...(along && across ? { held: { along, across } } : {}) } : {}),
       shapes,
     });
   }
   const depth = num(r.depth, INLAY_DEPTH), stock = num(r.stock, INLAY_STOCK);
   return { on: r.on === true, depth: depth > 0 ? depth : INLAY_DEPTH, stock: stock > 0 ? stock : INLAY_STOCK, art, ...(r.round === false ? { round: false } : {}), ...(r.turned === true ? { turned: true } : {}), ...(r.test === true ? { test: true } : {}) };
 }
+
+/** A hold as a saved design wrote it (`Hold`), or null for anything else found there. */
+const holdIn = (h: unknown): Hold | null => {
+  const r = (h && typeof h === 'object' ? h : {}) as Partial<Hold>;
+  if (r.from !== 'low' && r.from !== 'high' && r.from !== 'middle') return null;
+  return typeof r.by === 'number' && Number.isFinite(r.by) ? { from: r.from, by: r.by } : null;
+};
 
 /** A name for a wood as a file may write it ("Black Walnut", "walnut"), in a form to compare: lower case, letters and digits only. */
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -166,6 +176,106 @@ export function grooveFrame(path: GroovePath | undefined): Frame | null {
   if (!path || path.bottom) return null;
   const a = path.width / 2;
   return { x0: path.x0 + a, y0: path.z0 + a, x1: path.x1 - a, y1: path.z1 - a };
+}
+
+/** The board an inlay is on, seen from above: its length and width, and its juice groove when it has one. */
+export interface Ground { size: [number, number]; groove?: GroovePath }
+
+/** What a drawing anchored to `anchor` is measured from on a board: the inside of its groove, which is null when the top has none, or its edges. */
+export const anchorFrame = (ground: Ground, anchor: Anchor): Frame | null => (anchor === 'groove' ? grooveFrame(ground.groove) : boardFrame(ground.size));
+
+/**
+ * An inlay with one drawing anchored to something, or with `undefined` to nothing. Where the
+ * drawing is does not change. How it was held goes with the old anchor: `anchored` writes how the
+ * new one holds it.
+ */
+export function withAnchor(inlay: Inlay, id: string, anchor: Anchor | undefined): Inlay {
+  return {
+    ...inlay,
+    art: inlay.art.map((a) => {
+      if (a.id !== id) return a;
+      const { anchor: _was, held: _held, ...rest } = a;
+      return anchor ? { ...rest, anchor } : rest;
+    }),
+  };
+}
+
+/**
+ * How near two distances from the two sides must be for a drawing to count as in the middle. A
+ * drawing's outlines are written to four decimal places, so one centred exactly reads up to that
+ * far off: this is wider than that, and far finer than anything cut.
+ */
+const MIDDLE = 0.001;
+
+/** How a box `length` long that starts at `start` is held between the two sides `of`: by the nearer, or in the middle. */
+const holdOf = (start: number, length: number, of: [number, number]): Hold => {
+  const low = start - of[0], high = of[1] - start - length;
+  if (Math.abs(low - high) < MIDDLE) return { from: 'middle', by: 0 };
+  return low < high ? { from: 'low', by: low } : { from: 'high', by: high };
+};
+
+/** Where a box `length` long starts when it is held as `hold` says between the two sides `of`. */
+const startOf = (hold: Hold, length: number, of: [number, number]) => (hold.from === 'middle' ? (of[0] + of[1] - length) / 2 : hold.from === 'low' ? of[0] + hold.by : of[1] - hold.by - length);
+
+/** Whether two drawings are the same in all but how they are held: the same place, size, turn, anchor and outlines. */
+const sameDrawing = (a: InlayArt, b: InlayArt) => {
+  const { held: _a, shapes: mine, ...one } = a, { held: _b, shapes: theirs, ...two } = b;
+  const plain = (x: Record<string, unknown>, y: Record<string, unknown>) => Object.keys({ ...x, ...y }).every((k) => x[k] === y[k]);
+  return plain(one, two) && mine.length === theirs.length && mine.every((s, i) => plain({ ...s }, { ...theirs[i] }));
+};
+
+/**
+ * An inlay after an edit, with its anchored drawings (`InlayArt.anchor`) kept as far as they are
+ * held from what they are anchored to. `was` is the inlay before the edit and `ground` the board
+ * after it. Each anchored drawing carries how it is held (`InlayArt.held`): the distance from the
+ * nearer end and the nearer edge of the groove's inside or of the board, the one a person set it
+ * by as `snappedMove` takes it, or that it is in the middle. The distances are to the drawing's
+ * outlines as the bit `bit` wide cuts them, which is how the window that places it gives them.
+ *
+ * - A drawing the edit itself changed, moved or turned or just anchored, is held where the edit
+ *   put it: its hold is written again, and it is not moved.
+ * - A drawing the edit left alone is put where its hold says. A wider bit moved the groove in, and
+ *   the drawing 1/2 inch inside it at end B is still 1/2 inch inside it; one in the middle is
+ *   still in the middle.
+ * - With nothing to measure from, a groove taken away or cut in the bottom, a drawing stays where
+ *   it is and keeps its hold, so that it goes back to its distance when the groove comes back:
+ *   a width half typed, which no groove can have, does not lose it. Moved meanwhile, it loses its
+ *   hold, and is held where it is when the groove comes back.
+ *
+ * Because the hold is kept and not worked out again from where the drawing was, an edit made in
+ * two halves ends where the same edit made at once does. When nothing changes, the same inlay is
+ * given back.
+ */
+export function anchored(inlay: Inlay, was: Inlay, ground: Ground, bit = 0): Inlay {
+  /** A drawing moved less than this is where it should be: the rounding of its outlines, not a move. */
+  const SETTLED = MIDDLE / 2;
+  let changed = false;
+  const art = inlay.art.map((a) => {
+    if (!a.anchor) return a;
+    const before = was.art.find((b) => b.id === a.id);
+    const edited = !before || !sameDrawing(before, a);
+    const frame = anchorFrame(ground, a.anchor);
+    const box = frame && outlinesBox(placedShapes({ ...inlay, art: [a] }, ground.size, bit), a.id);
+    if (!frame || !box) {
+      if (!edited || !a.held) return a;
+      changed = true;
+      const { held: _held, ...rest } = a;
+      return rest;
+    }
+    const along: [number, number] = [frame.x0, frame.x1], across: [number, number] = [frame.y0, frame.y1];
+    if (edited || !a.held) {
+      const held = { along: holdOf(box.x, box.width, along), across: holdOf(box.y, box.height, across) };
+      const same = (p: Hold, q: Hold) => p.from === q.from && Math.abs(p.by - q.by) < 1e-9;
+      if (a.held && same(a.held.along, held.along) && same(a.held.across, held.across)) return a;
+      changed = true;
+      return { ...a, held };
+    }
+    const dx = startOf(a.held.along, box.width, along) - box.x, dy = startOf(a.held.across, box.height, across) - box.y;
+    if (Math.abs(dx) < SETTLED && Math.abs(dy) < SETTLED) return a;
+    changed = true;
+    return { ...a, x: a.x + dx, y: a.y + dy };
+  });
+  return changed ? { ...inlay, art } : inlay;
 }
 
 /**
