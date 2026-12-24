@@ -459,7 +459,7 @@ describe('primitive actions', () => {
       for (const v of lengths) expect(Math.abs(v * 8 - Math.round(v * 8)), `${key}: ${said}`).toBeLessThan(1e-9);
       // Each stays within 1/16 of the 3/4 asked for plus the nudge to the pattern, and off the edge.
       for (const v of lengths) expect(v, key).toBeGreaterThanOrEqual(0.375);
-      expect(groove.summary, key).toMatch(/evenly on the pattern, to the nearest 1\/8″/);
+      expect(groove.summary, key).toMatch(/That distance is taken from the pattern, on the nearest 1\/8″\./);
     }
   });
 
@@ -481,7 +481,7 @@ describe('primitive actions', () => {
     // Nothing is cut: the board under it is the board the roundover left.
     const board = stages[at].slices[0].pieces.filter((p) => p.species !== 'template');
     expect(board.reduce((v, p) => v + volume(p), 0)).toBeCloseTo(vol(stages[at - 1]), 9);
-    expect(stages[at].summary).toMatch(/^Make a template for the router to rest on and run round: a frame .* of strips 2″ wide and 1\/2″ thick, two .* long and two .* long between them, its outside corners left square\. Stick it to the top of the board with double-sided tape, its outside edge 1 1\/4″ in from the two ends and 1 1\/4″ in from the two long sides\./);
+    expect(stages[at].summary).toMatch(/^Make a template for the router to rest on and run round: a frame .* of strips 2″ wide and 1\/2″ thick, two .* long and two .* long between them, its outside corners left square\. Stick it to the top of the board with double-sided tape, its outside edge 1 1\/4″ in from the edge of the board all round\./);
     // The template is gone from the groove step, which is cut round it: the bearing rolls round the square corners.
     expect(stages[at + 1].slices[0].pieces.some((p) => p.species === 'template')).toBe(false);
     expect(stages[at + 1].summary).toMatch(/Keep the router flat on the template/);

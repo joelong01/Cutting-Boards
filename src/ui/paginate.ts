@@ -5,7 +5,7 @@
  * a list item, a table row and a step's picture are never split, a heading or a table's header
  * row stays with what follows it, a table's last row is not left to start a page alone, and a
  * step starts on the page that has room for its picture,
- * its heading and its first paragraph together. Whatever would cross the foot of a page is
+ * its heading and the head of its text together: its first paragraph, or the first of the Origin's screens. Whatever would cross the foot of a page is
  * pushed down to the top of the next one, and the window draws the paper behind (`pageTop`).
  * The paper is US Letter, as the PDF is; a printer set to another size breaks elsewhere.
  */
@@ -21,7 +21,7 @@ const CONTENT = PAGE.height - PAGE.top - PAGE.bottom;
 /** What is never split across two pages: each is moved whole. One inside another is part of the outer one. */
 const UNIT = 'h1, h3, h4, p, li, tr';
 
-/** A step with its picture: it starts where its picture and the head of its text fit, and its text may run over the page. */
+/** A step with its picture: it starts where its picture and the head of its text fit, and its text, which flows round the picture, may run over the page. */
 const STEP = 'figure';
 
 /**
@@ -48,8 +48,8 @@ export function unpaginate(sheet: HTMLElement): void {
 /**
  * Lay the sheet out as pages and return how many there are. Each piece that would cross the foot
  * of its page is marked (`data-page-push`) and given the distance to the top of the next page
- * (`--page-push`), which the preview's styles turn into space above it: a margin, or for a table
- * row padding in its cells. A piece taller than a page starts a page and runs over. A step is
+ * (`--page-push`), which the preview's styles turn into space above it: a margin, or for a row
+ * laid out as a table row (marked `row`) padding in its cells. A piece taller than a page starts a page and runs over. A step is
  * moved whole when its picture or the head of its text would cross; the rest of its text is
  * pieces like any other. Doing it again starts from the plain column, so it can be run after
  * every change.
@@ -64,10 +64,17 @@ export function paginate(sheet: HTMLElement): number {
   };
   /** Where a page's content starts and ends. */
   const first = (page: number) => pageTop(page) + PAGE.top, last = (page: number) => first(page) + CONTENT;
-  /** How far down a piece has to fit on the page it starts on: all of it, or for a step its picture and its text down to the end of its first paragraph. */
+  /**
+   * How far down a piece has to fit on the page it starts on: all of it, or for a step its picture and the head of its text, which is
+   * its first paragraph, or the first of the Origin's screens where those come before it, with any screen that one stays with.
+   */
   const foot = (el: HTMLElement): number => {
     if (!el.matches(STEP)) return span(el).bottom;
-    const head = [el.querySelector<HTMLElement>(':scope > img, :scope > .no-picture'), el.querySelector<HTMLElement>('figcaption > p')].filter((e): e is HTMLElement => !!e);
+    let text = el.querySelector<HTMLElement>('figcaption > p, figcaption > .origin-screens tbody tr');
+    // A screen that stays with the one after it (KEEPS: the row before a table's last) takes that one into the head. Without it the
+    // step would stay, and the table's header, which stays with both, would go on alone and leave the picture and title behind.
+    while (text?.matches(KEEPS) && text.nextElementSibling instanceof HTMLElement) text = text.nextElementSibling;
+    const head = [el.querySelector<HTMLElement>(':scope > img, :scope > .no-picture'), text].filter((e): e is HTMLElement => !!e);
     return Math.max(span(el).top, ...head.map((e) => span(e).bottom));
   };
   let page = 0;
@@ -98,13 +105,16 @@ export function paginate(sheet: HTMLElement): number {
  * ordinary piece is a margin, which can merge with the margin of the piece before it, so the
  * result is measured and put right until it lands. A table row has no margin: its cells are
  * padded, which makes the row taller and leaves its top where it was, so the distance is set
- * once and not measured again (measuring again would add it over and over).
+ * once and not measured again (measuring again would add it over and over). That is a row laid
+ * out as one: a row of the Origin's screens on the sheet is a grid of its own (styles.css), which
+ * takes a margin like any other piece, and padded as well it would be moved twice. So a table
+ * row is marked `row`, for the styles to pad that one alone.
  */
 function push(el: HTMLElement, to: number, span: (el: HTMLElement) => { top: number }): void {
-  const row = el.tagName === 'TR';
+  const row = getComputedStyle(el).display === 'table-row';
   const base = parseFloat(getComputedStyle(row ? el.firstElementChild ?? el : el)[row ? 'paddingTop' : 'marginTop']) || 0;
   let space = base;
-  el.setAttribute('data-page-push', '');
+  el.setAttribute('data-page-push', row ? 'row' : '');
   if (row) {
     el.style.setProperty('--page-push', `${base + to - span(el).top}px`);
     return;

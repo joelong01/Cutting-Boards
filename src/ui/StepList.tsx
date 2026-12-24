@@ -3,7 +3,7 @@ import { useContext, useState, type ReactNode } from 'react';
 import { accentStrips, patternPeriod, withAccentStrips } from '../model/accent';
 import { dimensionsOf, layupOf, sizingOf, withLayup } from '../model/design';
 import { BUILT_TITLE, FEET_TITLE, FINISH_STEPS, SAND_TITLE, builtDiffers, stepTitle } from '../model/pipeline';
-import { JIG_RADII, finishOf, moved } from '../model/finish';
+import { JIG_RADII, finishOf, grooveMarginNote, moved } from '../model/finish';
 import { roundTo } from '../model/fractions';
 import { grainOf } from '../model/grain';
 import { speciesById } from '../model/species';
@@ -136,8 +136,11 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   const grooveByPilot = pilots(origin, 'groove'), inlayByPilot = pilots(origin, 'inlay');
   // The file of a groove lined up with the pattern, or cut with BenchPilot, which the Origin's steps load: the same one Export writes with the inlay's.
   const grooveSaved = grooveFileFor(stages, finish.groove.align, origin, fileBase(design.name));
+  // What to say under the groove's two choices of margin when the pattern sets it: the margin it gave, from the step that cuts the groove.
+  const grooveStep = stages.find((st) => st.finish === 'groove' && st.groovePath);
+  const grooveMargins = grooveStep ? grooveMarginNote(grooveStep.groovePath!, finish.groove) : undefined;
   // The step that cuts that groove, which says where it goes.
-  const grooveCut = grooveSaved ? stages.find((st) => st.finish === 'groove' && st.groovePath) : undefined;
+  const grooveCut = grooveSaved ? grooveStep : undefined;
   // The groove as BenchPilot is to cut it: the same plan its steps are written from.
   const groovePilot = grooveCut && grooveByPilot ? groovePlan(grooveCut.groovePath!, [grooveCut.size[0], grooveCut.size[2]], origin, grooveCut.lies === 'turned') : undefined;
   // A groove the Origin cuts in the face the inlay is in is cut while the board is fixed down for the inlay, wherever its card is: the step
@@ -818,10 +821,21 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
       ), grooved),
       groove: touchCard('groove', (
         <>
-          <label className="check" title="Moves each side of the groove to the nearest place that sits evenly on the pattern: centred in a row of blocks or on an accent line.">
-            <input type="checkbox" checked={finish.groove.align} onChange={(e) => setFinish({ groove: { ...finish.groove, align: e.target.checked } })} />
-            Line the groove up with the pattern
-          </label>
+          <div className="groove-margin" role="radiogroup" aria-label="How the juice groove's margin is set">
+            <div>
+              <label className="check" title="The groove's outer edge is exactly this far in from every edge of the board.">
+                <input type="radio" name="groove-margin" checked={!finish.groove.align} onChange={() => setFinish({ groove: { ...finish.groove, align: false } })} />
+                Set the juice groove margin to this value:
+              </label>
+              <Len name="Juice groove margin" value={finish.groove.inset} title="How far the groove's outer edge is in from every edge of the board. With the margin based on the board pattern, it is where the groove aims." onChange={(inset) => setFinish({ groove: { ...finish.groove, inset } })} />
+            </div>
+            <label className="check" title="Moves the groove to the nearest place to that value that sits evenly on the pattern: centred in a row of blocks or on an accent line. All four sides move together, so the margin is the same all round.">
+              <input type="radio" name="groove-margin" checked={finish.groove.align} onChange={() => setFinish({ groove: { ...finish.groove, align: true } })} />
+              Set the juice groove margin based on the board pattern
+            </label>
+            {/* In the units the field beside it is in, which are the groove's tool's and not always the design's. */}
+            {grooveMargins && <small className="hint groove-margins">{sayFor('groove')(grooveMargins)}</small>}
+          </div>
           <div className="row">
             <label className="field" title="The face the groove is cut in. The bottom keeps it clear of an inlay in the top, and leaves a plain face to turn up."><span>Face</span>
               <select aria-label="Juice groove face" value={finish.groove.side ?? 'top'} onChange={(e) => setFinish({ groove: { ...finish.groove, side: e.target.value as GrooveSide } })}>
@@ -829,7 +843,6 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                 <option value="bottom">Bottom</option>
               </select>
             </label>
-            <Len label={finish.groove.align ? 'About, from edge' : 'In from edge'} value={finish.groove.inset} onChange={(inset) => setFinish({ groove: { ...finish.groove, inset } })} />
             <Len label="Width (bit)" value={finish.groove.width} min={0.125} onChange={(width) => setFinish({ groove: { ...finish.groove, width } })} />
             <Len label="Depth" value={finish.groove.depth} min={0.0625} onChange={(depth) => setFinish({ groove: { ...finish.groove, depth } })} />
             <Len
@@ -851,7 +864,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           {grooveByOrigin && !grooveSaved && <small className="hint origin-groove">Cut with the Shaper Origin: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
           {grooveSaved && (
             <div className="origin-files">
-              <small className="hint origin-groove">{grooveByPilot ? 'Cut with BenchPilot from a file, whose line the Origin follows by itself' : 'Cut with the Shaper Origin from a file, because the groove is lined up with the pattern'}: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.</small>
+              <small className="hint origin-groove">{grooveByPilot ? 'Cut with BenchPilot from a file, whose line the Origin follows by itself' : 'Cut with the Shaper Origin from a file, because the groove\'s margin is based on the board pattern'}: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.</small>
               <button onClick={() => saveFile(grooveSaved)} title={`Save ${grooveSaved.name}`}>{grooveSaved.name.slice(fileBase(design.name).length + 3)}</button>
             </div>
           )}

@@ -139,6 +139,10 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 }
 .int { width: 64px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
+/* The two ways a juice groove's margin is set, one under the other, the value typed beside the first. */
+.groove-margin { display: grid; gap: 6px; justify-items: start; }
+.groove-margin > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.groove-margin .check { cursor: pointer; }
 /* The finishing touches: a card each, ticked on or off. One that is off is a quiet line. */
 .steps h3.finishing { margin: 14px 0 6px; }
 .step.touch header .check { font-size: inherit; cursor: pointer; }
@@ -298,29 +302,34 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .sheet-page span { position: absolute; left: 0; right: 0; bottom: 5mm; text-align: center; font: 9pt system-ui, sans-serif; color: #555; }
 @media screen {
   .preview.open .print-sheet [data-page-push] { margin-top: var(--page-push) !important; }
-  .preview.open .print-sheet tr[data-page-push] > * { padding-top: var(--page-push) !important; }
+  .preview.open .print-sheet tr[data-page-push="row"] > * { padding-top: var(--page-push) !important; }
 }
 .print-sheet h1 { font-size: 18pt; margin: 0 0 6pt; }
 .print-sheet h3 { color: #444; }
 .print-sheet .note, .print-sheet .dim, .print-sheet .cutlist thead th { color: #444; }
 .print-sheet .cutlist th, .print-sheet .cutlist td, .print-sheet .cutlist ol { font-size: 10.5pt; }
-/* The illustrated order of operations: each step's picture beside what to do. A step may be
-   longer than a page (an inlay's, with a table of the Origin's screens), so a step is not held
-   whole: its picture sits at its top, beside its heading, and its text runs on over the page.
-   Held whole, a step taller than a page printed after an empty page. */
+/* The illustrated order of operations: each step's picture at its head, on the left, with what to
+   do flowing round it and then across the whole page under it. No column is kept for pictures: a
+   step's words take the full width once they are past its picture. A step may be
+   longer than a page (an inlay's, with the Origin's screens), so a step is not held
+   whole: its text runs on over the page. Held whole, a step taller than a page printed after an empty page.
+   The picture's right margin is the width a numbered action hangs its number in. */
 .print-steps h3 { margin-bottom: 4pt; }
-.print-steps figure {
-  display: grid; grid-template-columns: 2.6in 1fr; gap: 12pt; align-items: start;
-  margin: 0; padding: 6pt 0; border-top: 1px solid #ddd;
-}
-.print-steps img, .print-steps .no-picture { width: 2.6in; height: 1.62in; object-fit: contain; }
+.print-steps figure { display: flow-root; margin: 0; padding: 6pt 0; border-top: 1px solid #ddd; }
+.print-steps img, .print-steps .no-picture { float: left; width: 2.6in; height: 1.62in; object-fit: contain; margin: 0 18pt 4pt 0; }
+/* A step's actions flow round its picture as its paragraphs do, each with its number hanging: beside the picture the number
+   stands in the picture's margin, and under it at the page's own. A list laid out as a column would stay as narrow as the
+   space beside the picture all the way down. */
+.print-steps figcaption ol.actions { display: block; list-style: none; padding-left: 0; counter-reset: action; }
+.print-steps figcaption ol.actions > li { counter-increment: action; padding-left: 16pt; text-indent: -16pt; margin-top: 2pt; }
+.print-steps figcaption ol.actions > li::before { content: counter(action) "."; display: inline-block; width: 16pt; text-indent: 0; }
 .print-steps figcaption { font-size: 10.5pt; line-height: 1.35; }
 .print-steps figcaption strong { display: block; font-size: 11.5pt; }
 .print-steps figcaption .dim { display: block; color: #444; font-size: 9.5pt; }
 .print-steps figcaption p { margin: 3pt 0 0; }
 /* In the side panel the instructions are narrow: each picture sits above its step. */
 .side .print-steps figure { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
-.side .print-steps img, .side .print-steps .no-picture { width: 100%; height: auto; aspect-ratio: 900 / 560; }
+.side .print-steps img, .side .print-steps .no-picture { float: none; margin: 0; width: 100%; height: auto; aspect-ratio: 900 / 560; }
 .side .print-steps figcaption { font-size: 13px; }
 .side .print-steps figcaption strong { font-size: 14px; }
 .side .cutlist .piece-table th, .side .cutlist .piece-table td, .side .print-steps .piece-table th, .side .print-steps .piece-table td { font-size: 12px; border-color: var(--line); }
@@ -329,7 +338,7 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 /* Said for both places a table sits, the written list and a picture's caption, so it looks the same in each. */
 .cutlist .piece-table th, .cutlist .piece-table td, .print-steps .piece-table th, .print-steps .piece-table td { text-align: left; padding: 2pt 5pt; border: 1px solid #999; font-size: 9.5pt; font-weight: 400; color: inherit; }
 .cutlist .piece-table thead th, .print-steps .piece-table thead th { font-weight: 600; background: #f0f0f0; color: inherit; }
-/* The Origin's screen for each cut of a step, as a table under its instruction: the drawing on the left, the settings in words on the right. */
+/* The Origin's screen for each cut of a step, as a table at the head of its instruction: the drawing on the left, the settings in words on the right. */
 .origin-screens { width: 100%; border-collapse: collapse; margin: 4pt 0 6pt; }
 .origin-screens tr { break-inside: avoid; }
 .cutlist .origin-screens th, .cutlist .origin-screens td, .print-steps .origin-screens th, .print-steps .origin-screens td { text-align: left; vertical-align: middle; padding: 3pt 5pt; border: 1px solid #999; font-size: 9.5pt; font-weight: 400; color: inherit; }
@@ -341,6 +350,12 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .origin-screen { display: block; width: 100%; height: auto; }
 /* The pass settings of a cut, under the drawing of its screen. */
 .origin-screen.origin-passes { margin-top: 3pt; }
+/* On the sheet the screens come at the head of a step, beside its picture: each cut is a row of its own, laid out by itself, so
+   the first sits beside the picture and those after it, past the picture, run the width of the page. The drawing keeps one size. */
+.print-sheet .print-steps .origin-screens, .print-sheet .print-steps .origin-screens :is(thead, tbody) { display: block; width: auto; }
+.print-sheet .print-steps .origin-screens tr { display: grid; grid-template-columns: 2.2in 1fr; }
+.print-sheet .print-steps .origin-screens tr + tr, .print-sheet .print-steps .origin-screens tbody tr:first-child { margin-top: -1px; }
+.print-sheet .print-steps .origin-screens :is(td, th):first-child { width: auto; border-right: 0; }
 .export-menu { min-width: 340px; }
 
 @media print {
@@ -360,6 +375,11 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
      its pages out by these same rules (UNIT and KEEPS in ui/paginate.ts): change both together. */
   .print-sheet :is(h1, h3, h4, p, li, tr, figure > img, figure > .no-picture) { break-inside: avoid; }
   .print-sheet :is(h1, h3, h4, thead tr, tr.buy, tbody tr:nth-last-child(2), figcaption > strong, figcaption > .dim) { break-after: avoid; }
+  /* A floated picture that does not fit what is left of a page goes to the next by itself, and leaves its step's title behind without it.
+     So the head of the step's text is held together for the height of the picture, by a piece that tall which takes up no room: the
+     step then starts where its picture fits, as the preview has it (`foot` in ui/paginate.ts). It stays with the title after it, or a
+     head too tall for what is left of the page would go on and leave the picture, which did fit, behind. */
+  .print-sheet .print-steps figcaption::before { content: ""; display: block; height: 1.62in; margin-bottom: -1.62in; break-inside: avoid; break-after: avoid; }
   /* A table's header row is printed once, not again at the top of each page, as in the preview. */
   .print-sheet thead { display: table-row-group; }
   /* Keep swatch colours; browsers drop backgrounds in print by default. */

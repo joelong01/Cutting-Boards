@@ -629,15 +629,15 @@ export function App() {
   const offers = catalog(design.target);
   const offer = offerOf(design);
 
-  /**
-   * The instructions: the cut list and the order of operations, with a picture beside each step
-   * and a table of its pieces under it when those are turned on in the toolbar. The side panel
-   * and the print sheet both show exactly this, so what is seen is what is printed or exported.
-   * `onChange` is given on screen, where the rough extra can be edited.
-   */
   // The size the recipe makes, when the board was measured at another: the last stage of the recipe, before any finishing step.
   const gluedStage = stages.some((s) => s.finish === 'built') ? stages[stages.findIndex((s) => s.finish) - 1] : undefined;
   const recipeSize: [number, number] | undefined = gluedStage && builtDiffers(gluedStage.size, design.built) ? [gluedStage.size[0], gluedStage.size[2]] : undefined;
+  /**
+   * The instructions: the cut list and the order of operations, with a picture at the head of each step,
+   * the Origin's screens for its cuts at the head of its words (beside that picture on paper), and a table of its pieces under it, when those
+   * are turned on in the toolbar. The side panel and the print sheet both show exactly this, so what is seen is what is printed or exported.
+   * `onChange` is given on screen, where the rough extra can be edited.
+   */
   const sheetBody = (onChange?: (d: Design) => void) => (
     <>
     <CutListPanel design={design} cutList={cutList} breakdown={breakdown} species={species} onChange={onChange} steps={!withPictures} buy={withBuy} tables={withTables ? operationPieces(stages) : undefined} hints={withHints ? operationHints(stages) : undefined} recipe={recipeSize} write={write} />
@@ -650,13 +650,14 @@ export function App() {
             <figcaption>
               <strong>{i + 1}. {s.title}</strong>
               <span className="dim">{showSize([s.size[0], s.size[2], s.size[1]], s.exact ? exactly(write()) : write())} thick{s.kind === 'slices' ? `, ${s.slices.length} slices` : ''}</span>
+              {/* What the Origin is set to comes at the head of the step, with its picture: it is looked at before the words are read. */}
+              {withTables && s.screens && <OriginScreens screens={s.screens} show={(text) => showStep(text, s.job, write, s.exact)} />}
               <p>{showStep(s.summary, s.job, write, s.exact)}</p>
               {s.actions && s.actions.length > 0 && <ol className="actions">{s.actions.map((a, n) => <li key={n}>{showStep(a, s.job, write, s.exact)}</li>)}</ol>}
               {s.entered && <Entered entered={s.entered} show={(text) => showStep(text, s.job, write, s.exact)} />}
               {(s.error ?? s.warning) && <p className="warning">Check: {showStep(s.error ?? s.warning ?? '', s.job, write, s.exact)}</p>}
               {withHints && hintsFor(s, stages).map((h, n) => <p key={n} className="tip"><b>Hint:</b> {showStep(h, s.job, write, s.exact)}</p>)}
               {withTables && <PieceTable pieces={piecesOf(s, stages[i - 1])} species={species} write={write} />}
-              {withTables && s.screens && <OriginScreens screens={s.screens} show={(text) => showStep(text, s.job, write, s.exact)} />}
             </figcaption>
           </figure>
         ))}
@@ -866,7 +867,7 @@ export function App() {
         <button
           className="rb toggle" aria-pressed={withPictures}
           onClick={() => showWith(() => setWithPictures(!withPictures))}
-          title={withPictures ? 'Take the picture of each step out of the instructions' : 'Show a picture of each step beside its instruction. Print and Export give the instructions as they are shown.'}
+          title={withPictures ? 'Take the picture of each step out of the instructions' : 'Show a picture of each step at the head of its instruction. Print and Export give the instructions as they are shown.'}
         ><Icon name="pictures" /><span>Step pictures</span></button>
         <button
           className="rb toggle" aria-pressed={withTables}

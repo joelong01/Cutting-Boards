@@ -17,8 +17,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "12 Glue up | panel 1 | 13.250000 x 1.375000 x 15.750000 | 55424e5dbfe5b9c6",
   "13 Make flat | panel 1 | 13.250000 x 1.250000 x 15.750000 | 3811383164f7f783",
   "14 Trim | panel 1 | 12.500000 x 1.250000 x 10.000000 | 2a8cce68edb8ad13",
-  "15 Finish | panel 1 | 12.500000 x 1.250000 x 10.000000 | 411563b1fd4efda8",
-  "cut list | 7 lines | 2.589952 bf | yield 0.406065 | 77f9884da5764845",
+  "15 Finish | panel 1 | 12.500000 x 1.250000 x 10.000000 | 64f7644e7d440ffc",
+  "cut list | 7 lines | 2.589952 bf | yield 0.405946 | ad730d71c1abc906",
 ]
 `;
 
@@ -41,8 +41,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "14 Trim | panel 1 | 19.500000 x 1.625000 x 9.750000 | 07af9d421996a065",
   "15 Add a border | panel 1 | 23.750000 x 1.625000 x 14.000000 | 37ef9379b56f7bc4",
   "16 Make flat | panel 1 | 23.750000 x 1.500000 x 14.000000 | 43e6c6082936d1df",
-  "17 Finish | panel 1 | 23.750000 x 1.500000 x 14.000000 | 58343e1c88dffb1f",
-  "cut list | 11 lines | 8.073351 bf | yield 0.421418 | f2898720068de4df",
+  "17 Finish | panel 1 | 23.750000 x 1.500000 x 14.000000 | c50485b2d003e4f3",
+  "cut list | 11 lines | 8.073351 bf | yield 0.421418 | fb1a4352ae165be0",
 ]
 `;
 
@@ -65,8 +65,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "14 Trim | panel 1 | 12.500000 x 1.375000 x 10.000000 | 8be5c7d2501b3658",
   "15 Add a border | panel 1 | 15.750000 x 1.375000 x 13.250000 | 9fe5dc2681a0d5ab",
   "16 Make flat | panel 1 | 15.750000 x 1.250000 x 13.250000 | 4a3776b445e7421f",
-  "17 Finish | panel 1 | 15.750000 x 1.250000 x 13.250000 | b7ed12e0b628f31d",
-  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | a63224fa4bfa2b3b",
+  "17 Finish | panel 1 | 15.750000 x 1.250000 x 13.250000 | bb47156210e95e46",
+  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | 2a121a0e18b8cb79",
 ]
 `;
 
@@ -89,8 +89,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "14 Trim | panel 1 | 10.000000 x 0.875000 x 7.500000 | c4b5b8764538b0b7",
   "15 Add a border | panel 1 | 13.250000 x 0.875000 x 10.750000 | e265ea41a27dcb95",
   "16 Make flat | panel 1 | 13.250000 x 0.750000 x 10.750000 | 7e4e5b83479eeb48",
-  "17 Finish | panel 1 | 13.250000 x 0.750000 x 10.750000 | db00f6fccc50783f",
-  "cut list | 11 lines | 2.488498 bf | yield 0.282859 | b91c2a89acb5c3ea",
+  "17 Finish | panel 1 | 13.250000 x 0.750000 x 10.750000 | bf3a5ea24eb3f13a",
+  "cut list | 11 lines | 2.488498 bf | yield 0.282859 | adbcb8793775f33c",
 ]
 `;
 
@@ -113,8 +113,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "14 Trim | panel 1 | 12.500000 x 1.250000 x 7.500000 | 3df985e872b407b4",
   "15 Add a border | panel 1 | 15.750000 x 1.250000 x 10.750000 | 747263e1c79d9f7a",
   "16 Make flat | panel 1 | 15.750000 x 1.125000 x 10.750000 | 9d046292107154a8",
-  "17 Finish | panel 1 | 15.750000 x 1.125000 x 10.750000 | e6cebd01a0829737",
-  "cut list | 11 lines | 3.617052 bf | yield 0.353872 | 4d847c7a1f134f50",
+  "17 Finish | panel 1 | 15.750000 x 1.125000 x 10.750000 | 35f91b4b27784417",
+  "cut list | 11 lines | 3.617052 bf | yield 0.353872 | cfbb2934ea4c0a01",
 ]
 `;
 
@@ -137,8 +137,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "14 Trim | panel 1 | 15.000000 x 1.375000 x 10.000000 | 769e78ebc858d244",
   "15 Add a border | panel 1 | 18.250000 x 1.375000 x 13.250000 | 6bd6ad36bcc5f6a0",
   "16 Make flat | panel 1 | 18.250000 x 1.250000 x 13.250000 | 95dfc755371dccfb",
-  "17 Finish | panel 1 | 18.250000 x 1.250000 x 13.250000 | e28bf8e37bf47caf",
-  "cut list | 11 lines | 4.789876 bf | yield 0.427480 | 7e8877f68f2b2695",
+  "17 Finish | panel 1 | 18.250000 x 1.250000 x 13.250000 | 4bf44791892db87c",
+  "cut list | 11 lines | 4.789876 bf | yield 0.427480 | 1a270b1a708e6b28",
 ]
 `;
 
@@ -161,8 +161,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "14 Trim | panel 1 | 17.500000 x 2.125000 x 15.000000 | 1abb0c2416ad8615",
   "15 Add a border | panel 1 | 20.750000 x 2.125000 x 18.250000 | 1a9e4d2d350e9ebc",
   "16 Make flat | panel 1 | 20.750000 x 2.000000 x 18.250000 | ff797e2d5b826f6e",
-  "17 Finish | panel 1 | 20.750000 x 2.000000 x 18.250000 | ee53ec53400a3d41",
-  "cut list | 11 lines | 9.949110 bf | yield 0.522074 | 021f912826f690b7",
+  "17 Finish | panel 1 | 20.750000 x 2.000000 x 18.250000 | 0b9f427d6ff665bc",
+  "cut list | 11 lines | 9.949110 bf | yield 0.522074 | e3992da2d9893a28",
 ]
 `;
 
@@ -185,8 +185,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "14 Trim | panel 1 | 12.500000 x 1.375000 x 10.000000 | 8be5c7d2501b3658",
   "15 Add a border | panel 1 | 15.750000 x 1.375000 x 13.250000 | 9fe5dc2681a0d5ab",
   "16 Make flat | panel 1 | 15.750000 x 1.250000 x 13.250000 | 4a3776b445e7421f",
-  "17 Finish | panel 1 | 15.750000 x 1.250000 x 13.250000 | b7ed12e0b628f31d",
-  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | a63224fa4bfa2b3b",
+  "17 Finish | panel 1 | 15.750000 x 1.250000 x 13.250000 | bb47156210e95e46",
+  "cut list | 11 lines | 4.202908 bf | yield 0.419780 | 2a121a0e18b8cb79",
 ]
 `;
 
@@ -201,8 +201,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 16.250000 x 1.625000 x 15.000000 | ad8c863822f83676",
   " 7 Trim | panel 1 | 16.250000 x 1.625000 x 13.000000 | f14d03ea1aa26ee0",
   " 8 Make flat | panel 1 | 16.250000 x 1.500000 x 13.000000 | d12a860d5ac579be",
-  " 9 Finish | panel 1 | 16.250000 x 1.500000 x 13.000000 | 2429337d0929a9e6",
-  "cut list | 1 lines | 3.951172 bf | yield 0.544853 | 98077bf7392e129e",
+  " 9 Finish | panel 1 | 16.250000 x 1.500000 x 13.000000 | 696b414dd0a47265",
+  "cut list | 1 lines | 3.951172 bf | yield 0.544620 | d1a98ab3c3123741",
 ]
 `;
 
@@ -217,8 +217,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 12.000000 x 0.875000 x 11.000000 | aed6acb63101c75c",
   " 7 Trim | panel 1 | 12.000000 x 0.875000 x 9.000000 | 2d3a97b3ec6cc3c6",
   " 8 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | dbd0631f9826183b",
-  " 9 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 7b06405fc9d226c9",
-  "cut list | 1 lines | 1.230360 bf | yield 0.432975 | f5a21e93ccc5b9ab",
+  " 9 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | ca88adeef6737a0f",
+  "cut list | 1 lines | 1.230360 bf | yield 0.434472 | 2a36abb7e4df328d",
 ]
 `;
 
@@ -233,8 +233,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 14.500000 x 1.250000 x 12.113636 | 2ea79e648ea3c0dd",
   " 7 Trim | panel 1 | 14.500000 x 1.250000 x 10.250000 | 1aa30662c5495392",
   " 8 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 9654c62b455f7474",
-  " 9 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 219b50b80792ea7b",
-  "cut list | 1 lines | 2.175071 bf | yield 0.517022 | 9bff513c1a91b601",
+  " 9 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 6441a6981ea72743",
+  "cut list | 1 lines | 2.175071 bf | yield 0.517798 | 6ccaf1f711596f26",
 ]
 `;
 
@@ -249,8 +249,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 16.000000 x 1.375000 x 13.846154 | 50baeac12de52b14",
   " 7 Trim | panel 1 | 16.000000 x 1.375000 x 12.000000 | 5797f6931b03105b",
   " 8 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 78ee197957f0dd76",
-  " 9 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 91b7f3dcb07a2044",
-  "cut list | 1 lines | 2.979633 bf | yield 0.545209 | 3ae1fb661d1767d2",
+  " 9 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 9236a187b03e6b50",
+  "cut list | 1 lines | 2.979633 bf | yield 0.545930 | 4d05d6ceb27eb59a",
 ]
 `;
 
@@ -265,8 +265,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 20.000000 x 2.125000 x 17.882353 | 61c13992fdd8b3e0",
   " 7 Trim | panel 1 | 20.000000 x 2.125000 x 16.000000 | 851fd3af90b09ee2",
   " 8 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 69fdb9b1443a4f84",
-  " 9 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 5c137110fbe8a6e1",
-  "cut list | 1 lines | 7.057100 bf | yield 0.621288 | 08f010fdc0dbe868",
+  " 9 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 3edbaf8a898b5aba",
+  "cut list | 1 lines | 7.057100 bf | yield 0.621157 | 66aa117506de1595",
 ]
 `;
 
@@ -280,8 +280,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Glue up | panel 1 | 16.250000 x 1.625000 x 15.000000 | b7a22160bf4f20d5",
   " 6 Trim | panel 1 | 16.250000 x 1.625000 x 13.000000 | 925050427b2a9bbb",
   " 7 Make flat | panel 1 | 16.250000 x 1.500000 x 13.000000 | c89ee796da164667",
-  " 8 Finish | panel 1 | 16.250000 x 1.500000 x 13.000000 | a21ffb454d485994",
-  "cut list | 1 lines | 3.728434 bf | yield 0.577403 | 6848542fda3221f6",
+  " 8 Finish | panel 1 | 16.250000 x 1.500000 x 13.000000 | 5a0af1071c2f228a",
+  "cut list | 1 lines | 3.728434 bf | yield 0.577156 | 63c1f6b3761586f6",
 ]
 `;
 
@@ -296,8 +296,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 16.250000 x 1.625000 x 15.000000 | ad8c863822f83676",
   " 7 Trim | panel 1 | 16.250000 x 1.625000 x 13.000000 | f14d03ea1aa26ee0",
   " 8 Make flat | panel 1 | 16.250000 x 1.500000 x 13.000000 | d12a860d5ac579be",
-  " 9 Finish | panel 1 | 16.250000 x 1.500000 x 13.000000 | 2429337d0929a9e6",
-  "cut list | 1 lines | 3.951172 bf | yield 0.544853 | 98077bf7392e129e",
+  " 9 Finish | panel 1 | 16.250000 x 1.500000 x 13.000000 | 696b414dd0a47265",
+  "cut list | 1 lines | 3.951172 bf | yield 0.544620 | d1a98ab3c3123741",
 ]
 `;
 
@@ -313,8 +313,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 7 Glue up | panel 1 | 14.500000 x 1.625000 x 15.812500 | 1c7412210dfcb3ed",
   " 8 Trim | panel 1 | 14.500000 x 1.625000 x 13.687500 | 2720c69bf378e47d",
   " 9 Make flat | panel 1 | 14.500000 x 1.500000 x 13.687500 | 922823af203bdc24",
-  "10 Finish | panel 1 | 14.500000 x 1.500000 x 13.687500 | a5553c29099499ad",
-  "cut list | 3 lines | 3.765137 bf | yield 0.537221 | cb9b362e3f9c37f6",
+  "10 Finish | panel 1 | 14.500000 x 1.500000 x 13.687500 | 39c52d01d7674179",
+  "cut list | 3 lines | 3.765137 bf | yield 0.537303 | d617bbd66cdc603d",
 ]
 `;
 
@@ -330,8 +330,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 7 Glue up | panel 1 | 12.000000 x 0.875000 x 11.027778 | 3d870f4860cd1d08",
   " 8 Trim | panel 1 | 12.000000 x 0.875000 x 9.000000 | 1ca178fab5c1db07",
   " 9 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 3864cd0cd1b15478",
-  "10 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 43ecae927b31a3df",
-  "cut list | 3 lines | 1.237812 bf | yield 0.428881 | fcd3b0d17725b699",
+  "10 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 128d3f14138f0aa9",
+  "cut list | 3 lines | 1.237812 bf | yield 0.428881 | 8dc5c4452c40af05",
 ]
 `;
 
@@ -347,8 +347,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 7 Glue up | panel 1 | 14.500000 x 1.250000 x 12.136364 | 7aa2086d6b065329",
   " 8 Trim | panel 1 | 14.500000 x 1.250000 x 10.250000 | 062f663f3ceeacb8",
   " 9 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 30fdcf1296509cf5",
-  "10 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 5aedf32ab507966f",
-  "cut list | 3 lines | 2.183865 bf | yield 0.514167 | 0b882ff6529e4b91",
+  "10 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 72c3d8cfd4122eb5",
+  "cut list | 3 lines | 2.183865 bf | yield 0.514307 | fdb6c47a488767a8",
 ]
 `;
 
@@ -364,8 +364,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 7 Glue up | panel 1 | 16.000000 x 1.375000 x 13.865385 | 5028c6bcd8178d15",
   " 8 Trim | panel 1 | 16.000000 x 1.375000 x 12.000000 | 85a264005b582bc3",
   " 9 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 24cbee6857d785d1",
-  "10 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 833fb7d2e6e25f6e",
-  "cut list | 3 lines | 3.032522 bf | yield 0.534991 | a07d28d427845d2a",
+  "10 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | acdeb4288efd162f",
+  "cut list | 3 lines | 3.032522 bf | yield 0.534991 | e01e4b6a37db9369",
 ]
 `;
 
@@ -381,8 +381,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 7 Glue up | panel 1 | 20.000000 x 2.125000 x 17.897059 | d5440af8b88b1659",
   " 8 Trim | panel 1 | 20.000000 x 2.125000 x 16.000000 | b05833f8f8b7c3fb",
   " 9 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 12eece8ab73bdae4",
-  "10 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | a85e1df299b58de9",
-  "cut list | 3 lines | 7.180142 bf | yield 0.610770 | 3c55385ac403d4f0",
+  "10 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 6349197056d54063",
+  "cut list | 3 lines | 7.180142 bf | yield 0.610770 | 9d454f1a0181e92b",
 ]
 `;
 
@@ -397,8 +397,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 6 Glue up | panel 1 | 16.000000 x 1.625000 x 13.865385 | ca76b2b11f14eb6c",
   " 7 Trim | panel 1 | 16.000000 x 1.625000 x 12.000000 | e0ed0af4aea335ab",
   " 8 Make flat | panel 1 | 16.000000 x 1.500000 x 12.000000 | be2c40dd09765b6e",
-  " 9 Finish | panel 1 | 16.000000 x 1.500000 x 12.000000 | 0e22f6141aeb8dd7",
-  "cut list | 3 lines | 3.462432 bf | yield 0.564730 | 3529b35999a80b86",
+  " 9 Finish | panel 1 | 16.000000 x 1.500000 x 12.000000 | 7c7edb4eac9390d8",
+  "cut list | 3 lines | 3.462432 bf | yield 0.564730 | bd4a76c935f12cc2",
 ]
 `;
 
@@ -414,8 +414,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 7 Glue up | panel 1 | 14.500000 x 1.625000 x 15.812500 | 1c7412210dfcb3ed",
   " 8 Trim | panel 1 | 14.500000 x 1.625000 x 13.687500 | 2720c69bf378e47d",
   " 9 Make flat | panel 1 | 14.500000 x 1.500000 x 13.687500 | 922823af203bdc24",
-  "10 Finish | panel 1 | 14.500000 x 1.500000 x 13.687500 | a5553c29099499ad",
-  "cut list | 3 lines | 3.765137 bf | yield 0.537221 | cb9b362e3f9c37f6",
+  "10 Finish | panel 1 | 14.500000 x 1.500000 x 13.687500 | 39c52d01d7674179",
+  "cut list | 3 lines | 3.765137 bf | yield 0.537303 | d617bbd66cdc603d",
 ]
 `;
 
@@ -429,8 +429,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 12 | 18.000000 x 1.625000 x 12.000000 | 522b25969d9b0b52",
   " 6 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | c929765dfbc6cb08",
   " 7 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 9451d565f8a8f9d8",
-  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 893f59ee82912348",
-  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | a675638233a1ebc9",
+  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 6b6739f05484474a",
+  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | 80777970c45a6767",
 ]
 `;
 
@@ -444,8 +444,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 8 | 12.000000 x 0.875000 x 9.000000 | feda987436706063",
   " 6 Glue up | panel 1 | 12.000000 x 0.875000 x 9.000000 | 825aaff7158301f1",
   " 7 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 9d9898ea74e6086b",
-  " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | a34ab8078de01769",
-  "cut list | 2 lines | 1.125651 bf | yield 0.470525 | d325e43a57470169",
+  " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | d09d3e8db1ee47b5",
+  "cut list | 2 lines | 1.125651 bf | yield 0.470525 | 3f0c691846679cd5",
 ]
 `;
 
@@ -459,8 +459,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 10 | 14.500000 x 1.250000 x 10.250000 | 632397fb9ce387ca",
   " 6 Glue up | panel 1 | 14.500000 x 1.250000 x 10.250000 | 583410528cdcd8d1",
   " 7 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | ae42897f02389b02",
-  " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 989458e87ef94935",
-  "cut list | 2 lines | 2.025391 bf | yield 0.553488 | 4cd207aa7bfa19ca",
+  " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 0d1a2c8fa3d858b0",
+  "cut list | 2 lines | 2.025391 bf | yield 0.553336 | 1367056eca14a9a9",
 ]
 `;
 
@@ -474,8 +474,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 11 | 16.000000 x 1.375000 x 12.000000 | fdfd0e9d5d9c4b5a",
   " 6 Glue up | panel 1 | 16.000000 x 1.375000 x 12.000000 | 2a69852c84d23616",
   " 7 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 473a02bbc7b69ff2",
-  " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | cd4822abed91a800",
-  "cut list | 2 lines | 2.769886 bf | yield 0.585275 | 467c9d662fc0eba8",
+  " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 7bd20c39511d72f7",
+  "cut list | 2 lines | 2.769886 bf | yield 0.585275 | d2078f20f7c7a4f5",
 ]
 `;
 
@@ -489,8 +489,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 14 | 20.000000 x 2.125000 x 16.000000 | a406b521a2a854ba",
   " 6 Glue up | panel 1 | 20.000000 x 2.125000 x 16.000000 | 9c3b07c115bf6543",
   " 7 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 4e557fd0f2155ce5",
-  " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 7e1bb6967d353d54",
-  "cut list | 2 lines | 6.731771 bf | yield 0.651222 | fc1b971607846524",
+  " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 87348c5e6517a6f8",
+  "cut list | 2 lines | 6.731771 bf | yield 0.651176 | 0ebcdd424cf9024a",
 ]
 `;
 
@@ -503,8 +503,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Flip | slices 12 | 18.000000 x 1.625000 x 12.000000 | 382cd8764f47f42a",
   " 5 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | 22be105ddc17495c",
   " 6 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 5c60b982f47d2dfb",
-  " 7 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 170af800cfb84bbc",
-  "cut list | 2 lines | 3.554688 bf | yield 0.619099 | 8e9e86259a286805",
+  " 7 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 2bb9d1e6e7a1edf1",
+  "cut list | 2 lines | 3.554688 bf | yield 0.619099 | 48a3a15968b02ffc",
 ]
 `;
 
@@ -518,8 +518,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 12 | 18.000000 x 1.625000 x 12.000000 | 522b25969d9b0b52",
   " 6 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | c929765dfbc6cb08",
   " 7 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 9451d565f8a8f9d8",
-  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 893f59ee82912348",
-  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | a675638233a1ebc9",
+  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 6b6739f05484474a",
+  "cut list | 2 lines | 3.712674 bf | yield 0.592754 | 80777970c45a6767",
 ]
 `;
 
@@ -590,8 +590,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Glue up | panel 1 | 18.000000 x 0.875000 x 19.677670 | eae5fac8b16b5d39",
   " 5 Trim | panel 1 | 18.000000 x 0.875000 x 15.677670 | 8ffad15994216d09",
   " 6 Make flat | panel 1 | 18.000000 x 0.812500 x 15.677670 | 6980ae824cd3353a",
-  " 7 Finish | panel 1 | 18.000000 x 0.812500 x 15.677670 | 6ece65f8d4c2bedf",
-  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | 436226c8566045b8",
+  " 7 Finish | panel 1 | 18.000000 x 0.812500 x 15.677670 | ee9ea90a864a341a",
+  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | 31ff250a410e33b8",
 ]
 `;
 
@@ -604,8 +604,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Glue up | panel 1 | 12.000000 x 0.812500 x 16.142136 | 009f51ea5628731f",
   " 5 Trim | panel 1 | 12.000000 x 0.812500 x 12.142136 | 8531edff9e213061",
   " 6 Make flat | panel 1 | 12.000000 x 0.750000 x 12.142136 | 955233afee6c22ac",
-  " 7 Finish | panel 1 | 12.000000 x 0.750000 x 12.142136 | e4b6393dad955974",
-  "cut list | 4 lines | 2.609212 bf | yield 0.276673 | 957d975e535d0e4e",
+  " 7 Finish | panel 1 | 12.000000 x 0.750000 x 12.142136 | c6a704a3bc3ae4da",
+  "cut list | 4 lines | 2.609212 bf | yield 0.276673 | 49124bde7f3bf972",
 ]
 `;
 
@@ -618,8 +618,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Glue up | panel 1 | 16.000000 x 1.187500 x 16.142136 | 866a07962db91908",
   " 5 Trim | panel 1 | 16.000000 x 1.187500 x 12.142136 | 2db521e0df236dfd",
   " 6 Make flat | panel 1 | 16.000000 x 1.125000 x 12.142136 | 9969134ed8af213e",
-  " 7 Finish | panel 1 | 16.000000 x 1.125000 x 12.142136 | 6f56d7ea7dcea4db",
-  "cut list | 4 lines | 4.218913 bf | yield 0.349240 | 58d2d7bd2dbca8aa",
+  " 7 Finish | panel 1 | 16.000000 x 1.125000 x 12.142136 | cd5d79c0d8972860",
+  "cut list | 4 lines | 4.218913 bf | yield 0.349240 | d6e043192b697a80",
 ]
 `;
 
@@ -632,8 +632,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Glue up | panel 1 | 16.000000 x 1.312500 x 16.142136 | 9b7a06aabc579f91",
   " 5 Trim | panel 1 | 16.000000 x 1.312500 x 12.142136 | 28d7b25365bf8635",
   " 6 Make flat | panel 1 | 16.000000 x 1.250000 x 12.142136 | d873771f30777b5c",
-  " 7 Finish | panel 1 | 16.000000 x 1.250000 x 12.142136 | 8f3572392dece29d",
-  "cut list | 4 lines | 4.585775 bf | yield 0.358036 | 4bb3db0abe361cdf",
+  " 7 Finish | panel 1 | 16.000000 x 1.250000 x 12.142136 | c1f74a7f67f9493c",
+  "cut list | 4 lines | 4.585775 bf | yield 0.358036 | 2fc5c40a9c4351da",
 ]
 `;
 
@@ -646,8 +646,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Glue up | panel 1 | 20.000000 x 2.062500 x 23.213203 | aa79e1bf282849f7",
   " 5 Trim | panel 1 | 20.000000 x 2.062500 x 19.213203 | 02571e3684ff06b7",
   " 6 Make flat | panel 1 | 20.000000 x 2.000000 x 19.213203 | efdfc42900c57d1a",
-  " 7 Finish | panel 1 | 20.000000 x 2.000000 x 19.213203 | 2b10b416819517f5",
-  "cut list | 4 lines | 12.673584 bf | yield 0.416022 | e60632a90f85fb23",
+  " 7 Finish | panel 1 | 20.000000 x 2.000000 x 19.213203 | 00e193703edaa355",
+  "cut list | 4 lines | 12.673584 bf | yield 0.416022 | 4b94923b6b27b872",
 ]
 `;
 
@@ -660,8 +660,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Glue up | panel 1 | 18.000000 x 0.875000 x 19.677670 | eae5fac8b16b5d39",
   " 5 Trim | panel 1 | 18.000000 x 0.875000 x 15.677670 | 8ffad15994216d09",
   " 6 Make flat | panel 1 | 18.000000 x 0.812500 x 15.677670 | 6980ae824cd3353a",
-  " 7 Finish | panel 1 | 18.000000 x 0.812500 x 15.677670 | 6ece65f8d4c2bedf",
-  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | 436226c8566045b8",
+  " 7 Finish | panel 1 | 18.000000 x 0.812500 x 15.677670 | ee9ea90a864a341a",
+  "cut list | 4 lines | 4.829102 bf | yield 0.318678 | 31ff250a410e33b8",
 ]
 `;
 
@@ -681,8 +681,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "11 Glue up | panel 1 | 7.875000 x 1.125000 x 8.250000 | da69e88b34a6fb04",
   "12 Make flat | panel 1 | 7.875000 x 1.000000 x 8.250000 | a75d9c25e2797b75",
   "13 Trim | panel 1 | 7.875000 x 1.000000 x 7.875000 | 359705b6f64be75b",
-  "14 Finish | panel 1 | 7.875000 x 1.000000 x 7.875000 | d5a5ba04209ef254",
-  "cut list | 6 lines | 0.939738 bf | yield 0.435724 | a9b165a4b8f2d5b0",
+  "14 Finish | panel 1 | 7.875000 x 1.000000 x 7.875000 | 085acc50341db2fb",
+  "cut list | 6 lines | 0.939738 bf | yield 0.435724 | f332df84ccb3d457",
 ]
 `;
 
@@ -702,8 +702,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "11 Glue up | panel 1 | 7.625000 x 1.375000 x 11.625000 | 598c9ae6019961b7",
   "12 Make flat | panel 1 | 7.625000 x 1.250000 x 11.625000 | 644e160013a5cf37",
   "13 Trim | panel 1 | 7.625000 x 1.250000 x 11.375000 | 32e38fc73410e79c",
-  "14 Finish | panel 1 | 7.625000 x 1.250000 x 11.375000 | cf9b7036dd710b6a",
-  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | 9b7c888c3f57577c",
+  "14 Finish | panel 1 | 7.625000 x 1.250000 x 11.375000 | 8459fb14f2540787",
+  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | 9e78f860d80add7d",
 ]
 `;
 
@@ -722,8 +722,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "10 Glue up | panel 1 | 7.875000 x 1.125000 x 8.250000 | 1f4324e6846d211b",
   "11 Make flat | panel 1 | 7.875000 x 1.000000 x 8.250000 | 4422e81303c2e5bc",
   "12 Trim | panel 1 | 7.875000 x 1.000000 x 7.875000 | 3fe340ebedfb418c",
-  "13 Finish | panel 1 | 7.875000 x 1.000000 x 7.875000 | 79cb367531cb8844",
-  "cut list | 6 lines | 0.897746 bf | yield 0.456105 | f91e429c6e41bc9a",
+  "13 Finish | panel 1 | 7.875000 x 1.000000 x 7.875000 | dd341421c0729a5f",
+  "cut list | 6 lines | 0.897746 bf | yield 0.456105 | ec06ab68dc6a1bb7",
 ]
 `;
 
@@ -742,8 +742,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   "10 Glue up | panel 1 | 7.625000 x 1.375000 x 11.625000 | a9450e0a41c1f9b6",
   "11 Make flat | panel 1 | 7.625000 x 1.250000 x 11.625000 | 480aa57545bc4270",
   "12 Trim | panel 1 | 7.625000 x 1.250000 x 11.375000 | ac8105ab9449844b",
-  "13 Finish | panel 1 | 7.625000 x 1.250000 x 11.375000 | 4d4e31f6e962b4f6",
-  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | e857ed9b9c4ea06e",
+  "13 Finish | panel 1 | 7.625000 x 1.250000 x 11.375000 | 7f8a4d38178c81a8",
+  "cut list | 6 lines | 1.415582 bf | yield 0.511419 | f9194975c3a60fc2",
 ]
 `;
 
@@ -754,8 +754,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 2 Make flat | panel 1 | 14.000000 x 1.187500 x 10.000000 | c35ce48f55e4317e",
   " 3 Add a border | panel 1 | 16.000000 x 1.187500 x 12.000000 | d65977f4e5da59f5",
   " 4 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | e09a2e42ed37a927",
-  " 5 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 1dd969472a4ddabc",
-  "cut list | 4 lines | 2.220757 bf | yield 0.656135 | 875b2af8adac27fa",
+  " 5 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | c99a5366f1a87503",
+  "cut list | 4 lines | 2.220757 bf | yield 0.656688 | 7ee0edc8abca72b0",
 ]
 `;
 
@@ -766,8 +766,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 2 Make flat | panel 1 | 10.000000 x 0.812500 x 7.000000 | aae5d2480c17da9d",
   " 3 Add a border | panel 1 | 12.000000 x 0.812500 x 9.000000 | e4245f2d2f71a564",
   " 4 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 2b37f0a6ebf7b7ec",
-  " 5 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 73ee050c6bd9a8e2",
-  "cut list | 4 lines | 0.936523 bf | yield 0.568167 | 5cc441d177fab641",
+  " 5 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 4ecbae3edbb60b36",
+  "cut list | 4 lines | 0.936523 bf | yield 0.569478 | 0a07fa115816434d",
 ]
 `;
 
@@ -778,8 +778,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 2 Make flat | panel 1 | 12.500000 x 1.187500 x 8.250000 | a1c282bd5223a68a",
   " 3 Add a border | panel 1 | 14.500000 x 1.187500 x 10.250000 | 31f909743220f89c",
   " 4 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | a41284c9bd91e5d7",
-  " 5 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | ea5b46d60852ee2b",
-  "cut list | 4 lines | 1.744113 bf | yield 0.644334 | 59aa8afcaac63952",
+  " 5 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | ea21071807db3647",
+  "cut list | 4 lines | 1.744113 bf | yield 0.645038 | aeda520c695efb4c",
 ]
 `;
 
@@ -790,8 +790,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 2 Make flat | panel 1 | 14.000000 x 1.312500 x 10.000000 | c207a6c3d7b75afb",
   " 3 Add a border | panel 1 | 16.000000 x 1.312500 x 12.000000 | 8164eb238004bc43",
   " 4 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | f2f81662acc5c72c",
-  " 5 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | a1b26870511f752b",
-  "cut list | 4 lines | 2.425130 bf | yield 0.669490 | 0133c4ae071661a5",
+  " 5 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | cc111153af0901db",
+  "cut list | 4 lines | 2.425130 bf | yield 0.669996 | 5690daf259689ba6",
 ]
 `;
 
@@ -802,8 +802,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 2 Make flat | panel 1 | 18.000000 x 2.062500 x 14.000000 | c67f336e9ecca67d",
   " 3 Add a border | panel 1 | 20.000000 x 2.062500 x 16.000000 | 8933f4f5a1140d1a",
   " 4 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 7e65ee689c9b56a6",
-  " 5 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 47eb771e9689b70d",
-  "cut list | 4 lines | 5.991211 bf | yield 0.732179 | 05ca5aadcd501306",
+  " 5 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 9c460b73957148fd",
+  "cut list | 4 lines | 5.991211 bf | yield 0.732384 | 5f4a6e41f9a17aed",
 ]
 `;
 
@@ -814,8 +814,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 2 Make flat | panel 1 | 14.000000 x 1.187500 x 10.000000 | c35ce48f55e4317e",
   " 3 Add a border | panel 1 | 16.000000 x 1.187500 x 12.000000 | d65977f4e5da59f5",
   " 4 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | e09a2e42ed37a927",
-  " 5 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 1dd969472a4ddabc",
-  "cut list | 4 lines | 2.220757 bf | yield 0.656135 | 875b2af8adac27fa",
+  " 5 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | c99a5366f1a87503",
+  "cut list | 4 lines | 2.220757 bf | yield 0.656688 | 7ee0edc8abca72b0",
 ]
 `;
 
@@ -829,8 +829,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Glue up | panel 1 | 14.000000 x 1.187500 x 10.000000 | 6deb9500a632e9b7",
   " 6 Add a border | panel 1 | 16.000000 x 1.187500 x 12.000000 | 39577498d945ae22",
   " 7 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 1fd5f06a382da915",
-  " 8 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | c21abeb09a5a03bf",
-  "cut list | 4 lines | 2.674791 bf | yield 0.545333 | d7057c2d1ba67b3e",
+  " 8 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 0572e24ce9c22f3a",
+  "cut list | 4 lines | 2.674791 bf | yield 0.545218 | 5a209cfeb150cf5b",
 ]
 `;
 
@@ -839,8 +839,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | c5ed20de893b7522",
   " 1 Trim | panel 1 | 16.000000 x 1.250000 x 12.000000 | e68760fe4b8022c5",
   " 2 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 2786a4f5c9883bb3",
-  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | f145a42c20f208dd",
-  "cut list | 3 lines | 2.151421 bf | yield 0.676425 | 33f24db9d39be60d",
+  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 9c12ef9dc7474b4e",
+  "cut list | 3 lines | 2.151421 bf | yield 0.676140 | ba5eccc9f7e6f170",
 ]
 `;
 
@@ -849,8 +849,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 12.500000 x 0.875000 x 9.000000 | 50875bbc34769a44",
   " 1 Trim | panel 1 | 12.000000 x 0.875000 x 9.000000 | 797bce46d139de15",
   " 2 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | ef327b03708178d1",
-  " 3 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 86e241ab9a840e7b",
-  "cut list | 3 lines | 0.925781 bf | yield 0.574097 | 5c1ae2e219f37037",
+  " 3 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 7ea3337fff875c70",
+  "cut list | 3 lines | 0.925781 bf | yield 0.574760 | 4ad64b32748447f1",
 ]
 `;
 
@@ -859,8 +859,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 15.000000 x 1.250000 x 10.250000 | c8fdc35df05a2fb0",
   " 1 Trim | panel 1 | 14.500000 x 1.250000 x 10.250000 | 6fbd76c1dc1e4bc8",
   " 2 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 8ee46dab16daf014",
-  " 3 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | faa3aba3364ec5e1",
-  "cut list | 3 lines | 1.699653 bf | yield 0.660467 | 094118eb20d9b4aa",
+  " 3 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | f7d21e7eb3dc3c9c",
+  "cut list | 3 lines | 1.699653 bf | yield 0.661550 | 9efccd5f8c935150",
 ]
 `;
 
@@ -869,8 +869,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 16.500000 x 1.375000 x 12.000000 | 984b8bacba4ec549",
   " 1 Trim | panel 1 | 16.000000 x 1.375000 x 12.000000 | 98d2546208aed6de",
   " 2 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 8b356a6941e717d2",
-  " 3 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 987e939ce060d645",
-  "cut list | 3 lines | 2.347005 bf | yield 0.690991 | f5a373601ac2baa8",
+  " 3 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 172c078a47ec3e22",
+  "cut list | 3 lines | 2.347005 bf | yield 0.690729 | 73ed2980fb069bf7",
 ]
 `;
 
@@ -879,8 +879,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 20.500000 x 2.125000 x 16.000000 | a6a8357bc067860a",
   " 1 Trim | panel 1 | 20.000000 x 2.125000 x 16.000000 | 0f3f19067973af39",
   " 2 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | c886f55d4cc20768",
-  " 3 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 1fc9ff65cfad3b53",
-  "cut list | 3 lines | 5.836914 bf | yield 0.751481 | 643d3cf866493583",
+  " 3 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 7b2df7e28cb01eec",
+  "cut list | 3 lines | 5.836914 bf | yield 0.751639 | 159b9e2027de7494",
 ]
 `;
 
@@ -889,8 +889,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | c5ed20de893b7522",
   " 1 Trim | panel 1 | 16.000000 x 1.250000 x 12.000000 | e68760fe4b8022c5",
   " 2 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 2786a4f5c9883bb3",
-  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | f145a42c20f208dd",
-  "cut list | 3 lines | 2.151421 bf | yield 0.676425 | 33f24db9d39be60d",
+  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 9c12ef9dc7474b4e",
+  "cut list | 3 lines | 2.151421 bf | yield 0.676140 | ba5eccc9f7e6f170",
 ]
 `;
 
@@ -902,8 +902,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 3 Cross cut | slices 15 | 16.875000 x 1.066667 x 11.000000 | a8160818fd674190",
   " 4 Turn to end grain | slices 15 | 16.000000 x 1.125000 x 11.000000 | 4e94e8bba6a409d6",
   " 5 Glue up | panel 1 | 16.000000 x 1.125000 x 11.000000 | warning | 534ee3463c278916",
-  " 6 Finish | panel 1 | 16.000000 x 1.125000 x 11.000000 | 3af17fb86c345a06",
-  "cut list | 3 lines | 2.198730 bf | yield 0.606354 | cea9d8cd65299e16",
+  " 6 Finish | panel 1 | 16.000000 x 1.125000 x 11.000000 | 6f8e62cae594c327",
+  "cut list | 3 lines | 2.198730 bf | yield 0.605237 | 431d90e61e53f62d",
 ]
 `;
 
@@ -917,8 +917,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Insert accent strips | slices 27 | 15.625000 x 1.250000 x 12.250000 | 8950d40e12de9413",
   " 6 Glue up | panel 1 | 15.625000 x 1.250000 x 12.250000 | 403ab2223d721f4e",
   " 7 Make flat | panel 1 | 15.625000 x 1.125000 x 12.250000 | 4c4a1bd7d17c68f0",
-  " 8 Finish | panel 1 | 15.625000 x 1.125000 x 12.250000 | 7fb0d730d19d7c3a",
-  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | 20cad680d51c8e22",
+  " 8 Finish | panel 1 | 15.625000 x 1.125000 x 12.250000 | 4dcea2ae2d6f3334",
+  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | 47fcbcb64ce41048",
 ]
 `;
 
@@ -932,8 +932,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Insert accent strips | slices 21 | 12.000000 x 0.875000 x 9.000000 | f2e13755ec403c13",
   " 6 Glue up | panel 1 | 12.000000 x 0.875000 x 9.000000 | b95e78adc86e444b",
   " 7 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 2ddfd6f18e7145a3",
-  " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | e6d0b98c17a2856a",
-  "cut list | 3 lines | 1.165463 bf | yield 0.455505 | 2fd7557e89536fbe",
+  " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 3455c52a5f0a7fa9",
+  "cut list | 3 lines | 1.165463 bf | yield 0.455505 | 26d5274ca518d3bd",
 ]
 `;
 
@@ -947,8 +947,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Insert accent strips | slices 25 | 14.500000 x 1.250000 x 10.250000 | b41367ee0a8412b2",
   " 6 Glue up | panel 1 | 14.500000 x 1.250000 x 10.250000 | 04a0742f56461302",
   " 7 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 2305482eaa142999",
-  " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | e68dde098642c369",
-  "cut list | 3 lines | 2.082791 bf | yield 0.539118 | 3ec293560a68f2e0",
+  " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 738b343b4a7adeca",
+  "cut list | 3 lines | 2.082791 bf | yield 0.538971 | be2bc932930730f8",
 ]
 `;
 
@@ -962,8 +962,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Insert accent strips | slices 29 | 16.000000 x 1.375000 x 12.000000 | 9b6fc0154efa6c24",
   " 6 Glue up | panel 1 | 16.000000 x 1.375000 x 12.000000 | c2a6e0a7846835b9",
   " 7 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | a4a2f8ef2dc1176e",
-  " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | e7146ef8cbe47e82",
-  "cut list | 3 lines | 2.911979 bf | yield 0.557138 | 3e9cef2d97f04b27",
+  " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | d98ccb1e2fb88cae",
+  "cut list | 3 lines | 2.911979 bf | yield 0.557138 | d6ae315987c97eb2",
 ]
 `;
 
@@ -977,8 +977,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Insert accent strips | slices 35 | 20.000000 x 2.125000 x 16.000000 | 6aa53dd538eaa5fd",
   " 6 Glue up | panel 1 | 20.000000 x 2.125000 x 16.000000 | 2f50f28f7e63dd7b",
   " 7 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 44beae3371c9918b",
-  " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | a18a1fbf6a61b0ab",
-  "cut list | 3 lines | 7.045175 bf | yield 0.622470 | 6097d0f6252d5bae",
+  " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | b0439daddd42bafa",
+  "cut list | 3 lines | 7.045175 bf | yield 0.622470 | a7176d26a3fdb3ae",
 ]
 `;
 
@@ -991,8 +991,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Insert accent strips | slices 29 | 16.000000 x 1.250000 x 12.000000 | 919b977ec03ad3b3",
   " 5 Glue up | panel 1 | 16.000000 x 1.250000 x 12.000000 | ebe7d8574a817090",
   " 6 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | f8fdb678b4c3e19d",
-  " 7 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | d7054d742f7acd11",
-  "cut list | 3 lines | 2.655382 bf | yield 0.548279 | 6c51146c30638583",
+  " 7 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 602e493e9002fb64",
+  "cut list | 3 lines | 2.655382 bf | yield 0.548279 | 2872c4cca3d9c3c3",
 ]
 `;
 
@@ -1006,8 +1006,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Insert accent strips | slices 27 | 15.625000 x 1.250000 x 12.250000 | 8950d40e12de9413",
   " 6 Glue up | panel 1 | 15.625000 x 1.250000 x 12.250000 | 403ab2223d721f4e",
   " 7 Make flat | panel 1 | 15.625000 x 1.125000 x 12.250000 | 4c4a1bd7d17c68f0",
-  " 8 Finish | panel 1 | 15.625000 x 1.125000 x 12.250000 | 7fb0d730d19d7c3a",
-  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | 20cad680d51c8e22",
+  " 8 Finish | panel 1 | 15.625000 x 1.125000 x 12.250000 | 4dcea2ae2d6f3334",
+  "cut list | 3 lines | 2.748454 bf | yield 0.528325 | 47fcbcb64ce41048",
 ]
 `;
 
@@ -1016,8 +1016,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | a0c9c815009cf9b0",
   " 1 Trim | panel 1 | 16.000000 x 1.250000 x 12.000000 | 793dcb34682f3774",
   " 2 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 7300ed75d53c01bb",
-  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | eeb8ea6c55f226cd",
-  "cut list | 1 lines | 2.172309 bf | yield 0.669921 | 64b06920dab7f575",
+  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 521ca10729e8db04",
+  "cut list | 1 lines | 2.172309 bf | yield 0.669638 | de655564254613c8",
 ]
 `;
 
@@ -1026,8 +1026,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 12.500000 x 0.875000 x 9.000000 | 927877bbb43592fc",
   " 1 Trim | panel 1 | 12.000000 x 0.875000 x 9.000000 | eb34180a09b30651",
   " 2 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | 313f58adf21ad820",
-  " 3 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | cdf780c16e2d81da",
-  "cut list | 1 lines | 0.914063 bf | yield 0.580114 | 64d65f505392f6ee",
+  " 3 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 8bc90c8d6e28abe7",
+  "cut list | 1 lines | 0.914063 bf | yield 0.579442 | da006458c35c5404",
 ]
 `;
 
@@ -1036,8 +1036,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 15.000000 x 1.250000 x 10.250000 | 5d8462ec615772f5",
   " 1 Trim | panel 1 | 14.500000 x 1.250000 x 10.250000 | 415be19abc5b166a",
   " 2 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 3c7e8ff803f1a528",
-  " 3 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | d5a0e916a36e1ece",
-  "cut list | 1 lines | 1.699653 bf | yield 0.660105 | dde796afe7737d2f",
+  " 3 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | ea0cec1330a8e44d",
+  "cut list | 1 lines | 1.699653 bf | yield 0.659744 | 53a1deeff42f1389",
 ]
 `;
 
@@ -1046,8 +1046,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 16.500000 x 1.375000 x 12.000000 | 8d485c1560e90d84",
   " 1 Trim | panel 1 | 16.000000 x 1.375000 x 12.000000 | f4a670e49957d4f2",
   " 2 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 72a28e8d32b7eeb0",
-  " 3 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | ad87f3c854328ef7",
-  "cut list | 1 lines | 2.369792 bf | yield 0.684347 | 906c25695d3b90c3",
+  " 3 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | a312f5961568f336",
+  "cut list | 1 lines | 2.369792 bf | yield 0.684088 | 7503130dc63682a7",
 ]
 `;
 
@@ -1056,8 +1056,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 20.500000 x 2.125000 x 16.000000 | 1ab89a33894acc90",
   " 1 Trim | panel 1 | 20.000000 x 2.125000 x 16.000000 | 2929b9fc567a9409",
   " 2 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 3ae9774f36b12d66",
-  " 3 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 6e14f6798218cc54",
-  "cut list | 1 lines | 5.836914 bf | yield 0.751219 | 939e6c77eac697f4",
+  " 3 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | c167c637976a5b46",
+  "cut list | 1 lines | 5.836914 bf | yield 0.751113 | 76becfffde97b586",
 ]
 `;
 
@@ -1066,8 +1066,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 0 First glue-up | panel 1 | 16.500000 x 1.250000 x 12.000000 | a0c9c815009cf9b0",
   " 1 Trim | panel 1 | 16.000000 x 1.250000 x 12.000000 | 793dcb34682f3774",
   " 2 Make flat | panel 1 | 16.000000 x 1.125000 x 12.000000 | 7300ed75d53c01bb",
-  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | eeb8ea6c55f226cd",
-  "cut list | 1 lines | 2.172309 bf | yield 0.669921 | 64b06920dab7f575",
+  " 3 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 521ca10729e8db04",
+  "cut list | 1 lines | 2.172309 bf | yield 0.669638 | de655564254613c8",
 ]
 `;
 
@@ -1079,8 +1079,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 3 Cross cut | slices 15 | 16.875000 x 1.066667 x 12.000000 | 8c2988f08e94c6cd",
   " 4 Turn to end grain | slices 15 | 16.000000 x 1.125000 x 12.000000 | 6b6aee61107df497",
   " 5 Glue up | panel 1 | 16.000000 x 1.125000 x 12.000000 | warning | a364728d28ce5135",
-  " 6 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | 2a54ace6c343b058",
-  "cut list | 1 lines | 2.407031 bf | yield 0.605231 | 2344aba182d8d452",
+  " 6 Finish | panel 1 | 16.000000 x 1.125000 x 12.000000 | fadd37aa439d1e5a",
+  "cut list | 1 lines | 2.407031 bf | yield 0.606123 | 2c41c5c98ee7544b",
 ]
 `;
 
@@ -1094,8 +1094,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 12 | 18.000000 x 1.625000 x 12.000000 | 96de20c227a82bab",
   " 6 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | 9848e8311f3d8a73",
   " 7 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 981e3721f642daca",
-  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | ca71cc5a9ee61aa8",
-  "cut list | 1 lines | 3.712674 bf | yield 0.592754 | d1341a4f308a776b",
+  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 452cb814882bdba5",
+  "cut list | 1 lines | 3.712674 bf | yield 0.592754 | 2e4bdb6387c90693",
 ]
 `;
 
@@ -1109,8 +1109,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 8 | 12.000000 x 0.875000 x 9.000000 | 7bda01902521c635",
   " 6 Glue up | panel 1 | 12.000000 x 0.875000 x 9.000000 | b88ce0cb7974cc41",
   " 7 Make flat | panel 1 | 12.000000 x 0.750000 x 9.000000 | b0e35266ea67ac1e",
-  " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 071f74d7582875fd",
-  "cut list | 1 lines | 1.125651 bf | yield 0.470525 | 34497e3473531a46",
+  " 8 Finish | panel 1 | 12.000000 x 0.750000 x 9.000000 | 4bedca3dbbf5df19",
+  "cut list | 1 lines | 1.125651 bf | yield 0.470525 | c105350675085b02",
 ]
 `;
 
@@ -1124,8 +1124,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 10 | 14.500000 x 1.250000 x 10.250000 | bf1db58de943539d",
   " 6 Glue up | panel 1 | 14.500000 x 1.250000 x 10.250000 | 402e0e0aa5a2f93d",
   " 7 Make flat | panel 1 | 14.500000 x 1.125000 x 10.250000 | 5084b1e37f6252ca",
-  " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | 0ef760da18df8389",
-  "cut list | 1 lines | 2.002886 bf | yield 0.559860 | d36c09c48b79200e",
+  " 8 Finish | panel 1 | 14.500000 x 1.125000 x 10.250000 | f638069cf67c1e66",
+  "cut list | 1 lines | 2.002886 bf | yield 0.559860 | 09b659c40e83d112",
 ]
 `;
 
@@ -1139,8 +1139,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 11 | 16.000000 x 1.375000 x 12.000000 | adb458a32bf8fd64",
   " 6 Glue up | panel 1 | 16.000000 x 1.375000 x 12.000000 | f62017f665be687e",
   " 7 Make flat | panel 1 | 16.000000 x 1.250000 x 12.000000 | 3f17c5053073dd1c",
-  " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 97885e739098ef33",
-  "cut list | 1 lines | 2.769886 bf | yield 0.585275 | f6132411ce03e728",
+  " 8 Finish | panel 1 | 16.000000 x 1.250000 x 12.000000 | 986dc62549187dea",
+  "cut list | 1 lines | 2.769886 bf | yield 0.585275 | bff4c26d36cc6f21",
 ]
 `;
 
@@ -1154,8 +1154,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 14 | 20.000000 x 2.125000 x 16.000000 | f4577d777d1a5e09",
   " 6 Glue up | panel 1 | 20.000000 x 2.125000 x 16.000000 | fab198917c697b43",
   " 7 Make flat | panel 1 | 20.000000 x 2.000000 x 16.000000 | 9841b9b0d7cf2f72",
-  " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 7f88d5892c624704",
-  "cut list | 1 lines | 6.683687 bf | yield 0.655953 | d2b6380a56f7e110",
+  " 8 Finish | panel 1 | 20.000000 x 2.000000 x 16.000000 | 4a03b49f19dcadba",
+  "cut list | 1 lines | 6.683687 bf | yield 0.655953 | 5382ac8af62124d7",
 ]
 `;
 
@@ -1168,8 +1168,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 4 Flip | slices 12 | 18.000000 x 1.625000 x 12.000000 | 708eee0a1c3cc7b9",
   " 5 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | 9cc3c00104273813",
   " 6 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | ae14a2ce311f1908",
-  " 7 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 3cea8cde682d0b23",
-  "cut list | 1 lines | 3.554688 bf | yield 0.619099 | 8e31e45eeb63156b",
+  " 7 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 2a38015c6dd339f0",
+  "cut list | 1 lines | 3.554688 bf | yield 0.619099 | 1e22712034ccbc39",
 ]
 `;
 
@@ -1183,8 +1183,8 @@ exports[`reference outputs: running a design gives exactly what it gave before >
   " 5 Flip | slices 12 | 18.000000 x 1.625000 x 12.000000 | 96de20c227a82bab",
   " 6 Glue up | panel 1 | 18.000000 x 1.625000 x 12.000000 | 9848e8311f3d8a73",
   " 7 Make flat | panel 1 | 18.000000 x 1.500000 x 12.000000 | 981e3721f642daca",
-  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | ca71cc5a9ee61aa8",
-  "cut list | 1 lines | 3.712674 bf | yield 0.592754 | d1341a4f308a776b",
+  " 8 Finish | panel 1 | 18.000000 x 1.500000 x 12.000000 | 452cb814882bdba5",
+  "cut list | 1 lines | 3.712674 bf | yield 0.592754 | 2e4bdb6387c90693",
 ]
 `;
 

@@ -24,7 +24,7 @@ interface Props {
   steps?: boolean;
   /** False leaves out the buy list. */
   buy?: boolean;
-  /** Given, puts under each instruction a table of the pieces that step cuts, one list for each of the cut list's operations (`operationPieces`): an option of the instructions, on screen and on paper. */
+  /** Given, puts under each instruction a table of the pieces that step cuts, one list for each of the cut list's operations (`operationPieces`), and at the head of a step cut with the Origin, before its words, the Origin's screens for its cuts: an option of the instructions, on screen and on paper. */
   tables?: StockLine[][];
   /**
    * The length and width the recipe makes, when the board was measured at another size
@@ -61,7 +61,7 @@ export function Entered({ entered, show }: { entered: NonNullable<Stage['entered
  * thickness of lumber a row that says the board to ask for, and under it a line for each size
  * of piece cut from it (for a board not started from wood on hand: buying comes before milling, so it comes
  * first), the stock to mill, and (unless `steps` is false) the numbered
- * order of operations (with `tables`, each instruction followed by a table of the pieces it cuts), every length written the way its tool is read (`write`) and the
+ * order of operations (with `tables`, each instruction followed by a table of the pieces it cuts, and led by the Origin's screens where the Origin cuts it), every length written the way its tool is read (`write`) and the
  * buy list the way lumber is (`write('lumber')`). Under the step that measures the board is what was entered for it (`Entered`). A board started
  * from the wood on hand has a section before the stock: for each rough board, the cuts that break
  * it down into that stock, one operation a line, then what is left over. When the board as it
@@ -221,13 +221,15 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
       <ol>
         {cutList.operations.map((o, i) => (
           <li key={i}>
-            <strong>{o.title}.</strong> {showStep(o.text, o.job, write, o.exact)}
+            <strong>{o.title}.</strong>
+            {/* What the Origin is set to comes at the head of the step, before its words. */}
+            {tables && o.screens && <OriginScreens screens={o.screens} show={(text) => showStep(text, o.job, write, o.exact)} />}
+            {' '}{showStep(o.text, o.job, write, o.exact)}
             {o.actions && <ol className="actions">{o.actions.map((a, n) => <li key={n}>{showStep(a, o.job, write, o.exact)}</li>)}</ol>}
             {o.entered && <Entered entered={o.entered} show={(text) => showStep(text, o.job, write, o.exact)} />}
             {o.warning && <span className="warning"> Check: {showStep(o.warning, o.job, write, o.exact)}</span>}
             {hints?.[i]?.map((h, n) => <p key={n} className="tip"><b>Hint:</b> {showStep(h, o.job, write, o.exact)}</p>)}
             {tables?.[i] && <PieceTable pieces={tables[i]} species={species} write={write} />}
-            {tables && o.screens && <OriginScreens screens={o.screens} show={(text) => showStep(text, o.job, write, o.exact)} />}
           </li>
         ))}
       </ol>

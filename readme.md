@@ -300,24 +300,33 @@ a numbered step with its own picture and instruction:
 - **Sand and oil** names the grits in order (80, 120, 180, 220, and 320 on an end-grain board)
   and says when to pop the grain: after the last grit, with a damp cloth, before the oil.
 - A juice groove in the top: the width of the router bit, the depth, and how it turns the corners.
+  Its margin, from the edge of the board to the groove's outer edge, is set one of two ways on its
+  card: **Set the juice groove margin to this value**, or **Set the juice groove margin based on
+  the board pattern**. Either way the margin is the same on all four sides. From the pattern, the
+  groove goes to the nearest place to that value that sits evenly on the pattern, centred in a row
+  of blocks or on an accent line, and the card says what margin that gave. Where the ends and the
+  long sides would take different margins, it is the one that sits evenly on the pattern on the
+  most sides, a side with no line along it being free to follow; and of those the one that keeps
+  the groove clearest of the pattern's lines, so that no side of it runs along a glue line. A
+  margin the board has no room for all round is passed over, not refused.
   **Face** puts it in the top or the bottom: the bottom keeps it clear of an inlay and leaves a
   plain face to turn up, and its step says to turn the board over. A groove in the top that runs
   through an inlay is warned of on its card, and the inlay is not drawn where the groove cuts it.
   With **Cut with the Shaper Origin** ticked on its card, which is the same choice as the Origin
   for **Juice groove** under Tools, it is cut with the Origin and there is no template. A groove
-  lined up with the pattern is cut from a file: the card offers **juice groove.svg**, the whole
+  whose margin is based on the pattern is cut from a file: the card offers **juice groove.svg**, the whole
   face of the board with the middle of the groove drawn on it. It is two steps. The first fixes
   the board down: it is taped and scanned, or attached to the Workstation, and the grid is set.
   The second places that file with its corner on the grid's zero and routs along its line, with
   no offset: the Origin gives a cut on the line none. **Export → SVG files for the Shaper
   Origin** saves that file too. One
-  not lined up needs no file. Its second step
+  whose margin is the value typed needs no file. Its second step
   draws a rectangle on the Origin the size of the board with its corner on the grid's zero, and
   routs inside it with the distance from the edge as the offset: a pass at a time (the **Groove
   pass, by hand** under Tools, 2 mm to begin with and never more than the bit is wide), then once
   more 0.1 mm deeper. With **AutoPass**
-  ticked under Tools the passes are left to it. A groove that is not the same distance from
-  every edge, or turns its corners at a radius, is cut inside a rectangle that is its outer edge.
+  ticked under Tools the passes are left to it. A groove that turns its corners at a radius is
+  cut inside a rectangle that is its outer edge.
   Where the edges are already rounded over or chamfered when the grid is set, the step lowers the
   probe to the flat part of the edge between them, and a hint says how to cut the groove first.
   With a BenchPilot the groove is always cut from the file, in equal passes: see
@@ -414,9 +423,13 @@ To get it on paper:
 
 - What **Instructions** shows in the side panel is what is printed and exported. Three buttons
   beside it on the toolbar set how it looks, each on or off: **Buy list** (the lumber to ask
-  for, at the head), **Step pictures** (a drawing beside every step) and **Piece tables** (under
-  each step that cuts wood, a grid of how many, which wood, and the width (W), length (L) and
-  height (H) of each, to read at a glance at the saw). Pressing one shows the instructions.
+  for, at the head), **Step pictures** (a drawing at the head of every step) and **Piece tables**
+  (under each step that cuts wood, a grid of how many, which wood, and the width (W), length (L)
+  and height (H) of each, to read at a glance at the saw). Pressing one shows the instructions.
+- On paper a step's words flow round its picture: they start beside it and run on under it from
+  the left margin of the page. No column is kept for pictures, so a long step uses the whole
+  width of the sheet. Its actions keep their numbers, each hung clear of its words. A step starts
+  on the page that has room for its picture and the head of its text, in the preview and in print.
 - **Print** (Ctrl+P) shows those instructions as they will print; print or save a PDF from there.
   The preview shows the pages as they will print: one sheet of paper after another, each
   saying "Page 2 of 4" at its foot, as the paper and the PDF do, so loose pages at the bench can
@@ -956,7 +969,7 @@ board's edges are square to set the Origin's grid from.
   written down for the board.
 - The second has the pieces tried, and says in the step itself how a pocket too tight is cut
   wider: an "Inside" cut round the wall at a small negative offset, a fit step at a time, at the
-  depth the pocket was cut to. The Origin's screen for that cut is drawn beside the step. It says
+  depth the pocket was cut to. The Origin's screen for that cut is drawn at the head of the step. It says
   that the cut is neither "On-line", which cuts half the bit past the line, nor "Outside". Its
   hints say the rest, shortly. Outlines cut as drawn have their sharp corners eased before any
   wall is cut wider, as in the board. With BenchPilot the scrap is put within reach before it is
@@ -997,9 +1010,10 @@ board's edges are square to set the Origin's grid from.
   finds the floor of it, and the next cut is that much too deep.
 - The juice groove's file is the board as it lies when the groove is cut, not as the design draws
   it: end A on the left for a board fixed down as drawn, end B for one turned end for end for
-  its inlay, and turned over for a groove in the bottom. It matters when the groove is not the
-  same all round: lined up with the pattern, the brick board's groove can be 3/8″ from one end
-  and 1 5/8″ from the other. The file, BenchPilot's picture and the distances the step has you
+  its inlay, and turned over for a groove in the bottom. It matters for a groove that is not the
+  same all round. No board's groove is so today, its margin being one distance on all four sides,
+  but a line that differs from end to end is drawn the right way round, which a test holds it to.
+  The file, BenchPilot's picture and the distances the step has you
   measure are one line, turned once, so they cannot disagree. Export the files again after
   changing which edge is at the top at the Origin: a file saved before is the other way round.
 - A groove in the bottom is another face, so the board is fixed down again for it. On a
@@ -1064,13 +1078,17 @@ board's edges are square to set the Origin's grid from.
   width is what cannot be put right, a face of end grain that a planer can break it, a panel that is
   not trimmed again how to keep snipe off it. The inlay's and the groove's steps say how to fix the
   wood and the board to the bench for the Origin. Print and Export give them when they are shown.
-- With **Piece tables** on, each step cut with the Origin has a table of its cuts under it: on the
+- With **Piece tables** on, each step cut with the Origin has a table of its cuts at its head: on the
   left a drawing of the Origin's screen set for that cut (depth, cut type, offset, bit diameter and
   AutoPass), on the right the same settings in words. The inlay's cuts and the juice groove's have it.
+  It comes before the step's words: what the tool is set to is looked at first. With **Step
+  pictures** on it is beside the step's picture on paper, and under it in the side panel.
   The words begin with the bit itself, "Bit: 1/8″ up-spiral", ahead of the diameter typed for it.
   A cut BenchPilot makes shows the count of passes and the Pilot button instead of AutoPass.
   Where a cut's passes are set on the Origin, in Pilot Mode or with AutoPass, a second drawing under
   the screen lists what to set there: each setting by its name, its switch on or off, and its value.
+  For a run BenchPilot makes it ends with the feed to start the run at, which the words give too,
+  so that everything BenchPilot is set to is in one picture beside what the Origin is set to.
   It is a list drawn from Shaper's names for the settings, not a copy of the Origin's own panel.
   The band the bit cuts is drawn where the cut type and the sign of the offset put it: a fit run,
   "Inside" at a negative offset, reaches outside the line, which is the pocket cut wider.
@@ -1185,6 +1203,19 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
   and the step gives the next offsets to try, and how far they can go when measured limits leave
   little room. A groove is cut in equal passes to the depth in
   its file, and no deeper. A depth in a file is cut in place of the Origin's own.
+- Where the juice groove was cut in the same face before the pockets, its line is still on the
+  Origin's screen and still selected, and Pilot Mode cuts every path that is selected. The step
+  that cuts the pockets says so at its head, and has an action of its own between the preview and
+  the start: **Edit Selection**, **Deselect All**, select the pockets, **Confirm Selection**, and
+  start only when the preview shows no path along the groove. Left in, the small bit is run round
+  the groove and the board is spoiled. The run's table gives its paths as the pockets alone.
+  The step also has the Origin put over the pockets' outlines only, the groove's line left alone.
+- The same is done wherever something else is drawn in the workspace of a run. A groove cut by
+  hand in that face, from a file or inside a rectangle, was in no run of BenchPilot's: the step
+  says what was drawn for it is there and may be selected, and takes it out. A groove in the
+  bottom face is cut in the workspace the top was: what was drawn for the cut made first is taken
+  out of the run in the other face, the pockets' outlines from the groove's run or the groove's
+  line from the pockets'.
 - A run that stops before its end is not started again as it stands. The step says to switch the
   spindle off and find what stopped it, wood come loose or something in the Origin's way, and
   that work which has moved is scanned and placed again, or started afresh. The run is gone on
@@ -1408,8 +1439,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 862 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 107 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 867 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 111 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```
