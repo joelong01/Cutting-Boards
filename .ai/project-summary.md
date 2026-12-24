@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-22**.
+Last true on **2026-12-23**.
 
 ## What it is
 
@@ -11,10 +11,12 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.24.0** (pull requests 37 and 38 are merged). The working branch
-  `ui/movie-export` adds Export → Movie of the build: its merge would release 0.25.0 (a `model:`
+- `main` is at **0.25.0** (pull requests 37, 38 and 39 are merged; 39 added Export → Movie of
+  the build). The working branch `ui/attach-once-per-face` attaches a face of the board once,
+  cuts a trial half as deep with its fit cut in the step, and says how fast BenchPilot feeds:
+  its merge would release 0.26.0 (a `model:`
   or `ui:` change is a minor one; the workflow works the number out from the last tag). On
-  Electron 45. 851 tests (`npm test`) and 104 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 862 tests (`npm test`) and 107 checks of the real window (`npm run smoke`) pass.
 - The movie of a build is laid out in `src/model/movie.ts` as shots (`shotsOf`): the stage on
   screen, the words beside it fitted to the panel (`pagesOf`, with a measure of text passed in so
   the model draws nothing), and how long each lasts at a pace (`PACES`: Play speed, the default,
@@ -76,11 +78,41 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   `placedShapes(inlay, size, bit)` gives them as cut, and the files, the steps and the view take them from it.
 - The first finishing stage measures the glued board (`finish: 'built'`, `measureStage` in
   `pipeline.ts`). With an inlay, the stage that mills the inlay's wood is hoisted ahead of it,
-  written for the wood as designed, so that the wood can be measured in the same step. The stage
+  written for the wood as designed, so that the wood can be measured in the same step. The measuring
+  stage has that wood beside the board (`Stage.beside`), as thick as it was measured. The stage
   carries `Stage.entered`: what was typed into the app and what follows, drawn under its actions.
   `Inlay.test` ("Cut Test Pocket" on the card) adds the stages of a trial in scrap, titled
-  "Test Inlay: …", before the stage that scans the board: `inlayStages` writes the cut of the
-  pockets once, for the board or the scrap. The trial states no tolerance: it finds the offset that
+  "Test Inlay: …", before the stage that attaches the board: `inlayStages` writes the cut of the
+  pockets once, for the board or the scrap (`Where`, which carries the depth). A trial is cut half as deep as the board's
+  pockets (`testDepth`), in its file and in its steps, as the owner asked: it finds the offset, and the depth is not
+  tried in scrap. The trial is two stages, as the owner asked and not one to an operation:
+  "build the test pocket" (scrap fixed and scanned, file placed, pockets cut) and "verify the inlay
+  fits", which tries the pieces and carries the cut that widens a tight pocket, an "Inside" cut at a small
+  negative offset, with the Origin's screen for it (`Stage.screens`): the owner, at the bench, found the step
+  without it unusable. After a trial the stage that inserts the inlay cuts the found offset before any piece is tried.
+  Every run of BenchPilot's says how fast to feed (`pilotFeed` in `shaper.ts`) and gives a figure to start at
+  (`feedStart`), which the owner asked for as an opinion to test and adjust: Shaper's one figure, for an Origin moved
+  by hand (`FEED_BASE`), changed by rules of the app's own for the depth of the pass, a cut that only skims a wall, and
+  woods harder than hard maple (`HARDER`). The step says it is the app's opinion. A trial is cut at the board's feed.
+  The board's stages go the same way, as the owner asked: a stage is something made, with one picture, and not one operation.
+  Fixing the board down, scanning it and setting the grid are one stage (`attachBoard`; titled `ATTACH_TITLE` on a Workstation
+  and `TAPE_TITLE` on a bench, with no "Inlay:" or "Juice groove:" in it: `Stage.finish` says whose it is). Placing the
+  pockets file leads the first stage that cuts the board (`fromFile` in `inlayStages`), and trying the pieces, cutting a tight
+  pocket wider and gluing them in are the one stage "Inlay: insert the inlay". A juice groove is an attaching stage and one
+  stage that places its file, or draws its rectangle, and cuts (`grooveStages`).
+  A face of the board is attached once for everything the Origin cuts in it, as the owner asked. `together` in `build`
+  (`pipeline.ts`): with the groove the Origin's and in the top, the groove is cut in the inlay's attaching, just before the
+  pockets, wherever its card is, and the finishing order is rewritten to that for every stage (`clearOf`). `grooveStages`
+  is then given how the board lies (`on`), attaches nothing, leaves the board on, and draws its file and its BenchPilot
+  plan turned when the inlay is cut turned (`grooveSvg`, `groovePlan`). How a board lies for its groove is one fact
+  (`grooveLies` in `pilot.ts`) and the groove has one line (`grooveLine`), made in the board's own places and moved
+  point by point to where the board lies: the file, the plan and its picture are that line, so a groove of any shape is
+  the right way round in all three. A change to the groove's shape belongs in that one line. A cut in the other face
+  is attached again; on a
+  Workstation it is not scanned again but goes back to the first scan's workspace (`scannedFor`). Wood
+  lying beside the board (`Stage.beside`) can carry what is cut in it (`Stage.besideCuts`: the
+  pieces on their wood, the pockets in a trial's scrap and the pieces tried in them), which the view draws on its top
+  (`buildCuts` in `scene.ts`, the cut round a piece from `band.ts`). The trial states no tolerance: it finds the offset that
   fits, from 0 outward by the fit step, and `fitAt` writes every fit offset as so many of the step
   as the Origin takes it (`fitOut`), so a metric Origin gets 0.03, 0.06, 0.09 mm. The Tools dialog
   writes the Origin's and BenchPilot's fields in the Origin's units (`unitsFor`), not the board's.
@@ -107,7 +139,7 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   the distances start from its inside edge when it is in the top (`grooveFrame`). Drawings are added, replaced by a
   newer file (`withArtReplaced`) and removed in that window too; `src/ui/inlayFile.ts` reads one. The Origin is a tool in the
   list with the jobs `inlay` and `groove`; `originFor(tools)` says whether it cuts the juice groove,
-  and then `grooveStages` writes the groove as scan, grid, place and rout from `Stage.groovePath`,
+  and then `grooveStages` writes the groove as an attaching and a cut from `Stage.groovePath`,
   with no template; a groove lined up with the pattern is cut from a file instead (`grooveFile`),
   and the groove card's tick sets the tool (`withGrooveBy`). `ShaperSetup.workstation` swaps the taping for a Shaper Workstation. Each bit has
   a flute (`clearFlute`, `detailFlute`) that the steps name and follow, and a larger bit, the

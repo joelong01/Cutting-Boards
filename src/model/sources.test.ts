@@ -38,15 +38,15 @@ describe('the sources the About box lists', () => {
     for (const g of SOURCES.slice(0, 3)) {
       for (const s of g.sources) expect(new URL(s.url).hostname, s.title).toMatch(/^(support|www)\.shapertools\.com$/);
     }
-    // The pages a pass depth, Pilot Mode's settings and the checks before a run are taken from are among them.
+    // The pages a pass depth, a feed to start from, Pilot Mode's settings and the checks before a run are taken from are among them.
     const urls = all.map((s) => s.url);
     for (const page of ['advanced-cut-settings-pass-depth', 'advanced-cut-settings-roughing-passes', 'advanced-cut-settings-adaptive-speed', 'pilot-mode', 'benchpilot-faq',
-      'pausing/resuming-cuts', 'materials-recommendations', 'inlays-bowties-walkthrough', 'Using-ShaperTape', 'cut-type-encoding', 'CLYDE_MANUAL_SAFETY_GUIDE.pdf',
+      'pausing/resuming-cuts', 'materials-recommendations', '360003345033', 'inlays-bowties-walkthrough', 'Using-ShaperTape', 'cut-type-encoding', 'CLYDE_MANUAL_SAFETY_GUIDE.pdf',
       // What the code's own comments cite: the grid, the pocketing procedure, and the manuals of the Workstation and of its Shelf Upgrade Kit.
       'creating-a-grid', 'pocketing-procedure', 'product-manual-of-shaper-workstation', 'shelf-upgrade-kit']) {
       expect(urls.filter((u) => u.endsWith(page)), page).toHaveLength(1);
     }
     // The list is changed on purpose, a page at a time.
-    expect(SOURCES.map((g) => g.sources.length)).toEqual([10, 2, 9, 2]);
+    expect(SOURCES.map((g) => g.sources.length)).toEqual([11, 2, 9, 2]);
   });
 });

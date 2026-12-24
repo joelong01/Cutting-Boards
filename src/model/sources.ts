@@ -39,7 +39,7 @@ const HELP = 'https://support.shapertools.com';
 export const SOURCES: SourceGroup[] = [
   {
     from: 'Shaper Origin',
-    used: 'How an inlay and a juice groove are scanned, placed and cut, how a grid is set and a pocket cleared, how the files are drawn, and the speeds and pass depths to start from.',
+    used: 'How an inlay and a juice groove are scanned, placed and cut, how a grid is set and a pocket cleared, how the files are drawn, and the speeds, the feed and the pass depths to start from.',
     sources: [
       { title: 'Inlays & Bowties Walkthrough', url: `${HELP}/hc/en-us/articles/8900602805403-inlays-bowties-walkthrough` },
       { title: 'Using ShaperTape', url: `${HELP}/hc/en-us/articles/115002790213-Using-ShaperTape` },
@@ -48,6 +48,7 @@ export const SOURCES: SourceGroup[] = [
       { title: 'Cut Type Encoding', url: `${HELP}/hc/en-us/articles/115002721473-cut-type-encoding` },
       { title: 'Create an Origin Readable Gray in Inkscape', url: `${HELP}/hc/en-us/articles/1260801903470-create-an-origin-readable-gray-in-inkscape` },
       { title: 'Materials Recommendations', url: `${HELP}/hc/en-us/articles/360016398434-materials-recommendations` },
+      { title: 'Speed and Feed Control', url: `${HELP}/hc/en-us/articles/360003345033` },
       { title: 'AutoPass Material Recommendations', url: `${HELP}/hc/en-us/articles/10479614133915` },
       { title: 'Modifying the Pass Depth', url: `${HELP}/hc/en-us/articles/10608042669467-modifying-the-pass-depth` },
       { title: '1/4” X 3/4” Up-Spiral Ball Nose Router Bit', url: 'https://www.shapertools.com/en-us/store/product/1-4-in-x-3-4-in-up-spiral-ball-nose-router-bit' },
@@ -63,7 +64,7 @@ export const SOURCES: SourceGroup[] = [
   },
   {
     from: 'Shaper BenchPilot',
-    used: 'How a cut is set up and run in Pilot Mode, what is checked before a run and when one stops, and how far BenchPilot reaches.',
+    used: 'How a cut is set up and run in Pilot Mode, what is checked before a run and when one stops, where its feed is set and between what limits, and how far BenchPilot reaches.',
     sources: [
       { title: 'BenchPilot', url: 'https://www.shapertools.com/en-us/benchpilot' },
       { title: 'BenchPilot Help Center', url: `${HELP}/benchpilot` },

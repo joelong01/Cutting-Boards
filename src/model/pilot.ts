@@ -411,8 +411,8 @@ export function pocketPlan(outlines: string[], size: [number, number], turned: b
 function roundRect(x0: number, y0: number, x1: number, y1: number, r: number): string {
   if (!(x1 > x0) || !(y1 > y0)) return '';
   const q = Math.max(0, Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2)), k = q * 0.5522847498;
-  /** A number of the path, to a hundred-thousandth of an inch. */
-  const n = (v: number) => String(Math.round(v * 1e5) / 1e5);
+  /** A number of the path, to a ten-millionth of an inch: finer than anything it is written at once it is moved, so that it is rounded once. */
+  const n = (v: number) => String(Math.round(v * 1e7) / 1e7);
   /** A point of the path. */
   const p = (x: number, y: number) => `${n(x)} ${n(y)}`;
   if (q < 1e-9) return `M${p(x0, y0)}L${p(x1, y0)}L${p(x1, y1)}L${p(x0, y1)}Z`;
@@ -420,15 +420,40 @@ function roundRect(x0: number, y0: number, x1: number, y1: number, r: number): s
     + `L${p(x0 + q, y1)}C${p(x0 + q - k, y1)} ${p(x0, y1 - q + k)} ${p(x0, y1 - q)}L${p(x0, y0 + q)}C${p(x0, y0 + q - k)} ${p(x0 + q - k, y0)} ${p(x0 + q, y0)}Z`;
 }
 
+/** How a board lies before the person to be cut: the edge toward them, and the end on their left. */
+export interface Lies { near: 'A' | 'B'; left: 'A' | 'B' }
+
+/**
+ * How the board lies to have its juice groove cut. Top face up it lies as it is drawn, edge B
+ * toward the person and end A on their left; for a groove in the bottom it is turned over on its
+ * length, so edge A is toward them. With `turned` it lies turned end for end from that: a groove
+ * cut in a board attached that way round for its inlay, end B on the left and edge A toward them.
+ */
+export const grooveLies = (path: GroovePath, turned = false): Lies => ({ near: !!path.bottom !== turned ? 'A' : 'B', left: turned ? 'B' : 'A' });
+
+/**
+ * The line the middle of the bit follows round a juice groove, as path data, drawn as the board
+ * lies (`lies`): across from the end on the person's left and down from the edge away from them,
+ * in inches, or in `scale` times that. It is made in the board's own places and every point of it
+ * is then moved to where the board lies, so a groove of any shape, one nearer one end than the
+ * other or with one corner unlike the rest, comes out the way round the board is. BenchPilot's
+ * plan, the picture of it and the groove's file (`grooveSvg` in `shaper.ts`) are all this one
+ * line: none of them works out for itself which way round the board is. The steps of a groove
+ * drawn on the tool (`grooveStages`) give their distances from the same `Lies`.
+ */
+export function grooveLine(path: GroovePath, size: [number, number], lies: Lies, scale = 1): string {
+  return movedPath(roundRect(path.x0, path.z0, path.x1, path.z1, path.rc), lying(lies.near, lies.left, size).map((v) => v * scale) as Matrix);
+}
+
 /**
  * A juice groove planned for Pilot Mode: the bit follows the middle of the groove (`path`), so
- * that line is what has to be within reach. Top face up the board lies as it is drawn; for a
- * groove in the bottom it is turned over on its length, edge A toward the person.
+ * that line is what has to be within reach, as the board lies for the cut (`grooveLies`): as it
+ * is drawn, turned over for a groove in the bottom, or with `turned` turned end for end.
  */
-export function groovePlan(path: GroovePath, size: [number, number], setup: ShaperSetup): PilotPlan {
-  const near = path.bottom ? 'A' : 'B', left = 'A';
+export function groovePlan(path: GroovePath, size: [number, number], setup: ShaperSetup, turned = false): PilotPlan {
+  const { near, left } = grooveLies(path, turned);
   const m = lying(near, left, size), a = path.width / 2;
-  const line = movedPath(roundRect(path.x0, path.z0, path.x1, path.z1, path.rc), m);
+  const line = grooveLine(path, size, { near, left });
   const edges = [
     roundRect(path.x0 - a, path.z0 - a, path.x1 + a, path.z1 + a, path.rc + a),
     roundRect(path.x0 + a, path.z0 + a, path.x1 - a, path.z1 - a, Math.max(0, path.rc - a)),

@@ -73,27 +73,42 @@ describe('hints under the steps', () => {
     expect(of(/^Inlay: rout the .* pieces$/)).toContain('held by a skin of wood');
     // Where the first bit is fitted: a bit's real size is not its name, and the cut is what to measure.
     expect(of(/^Inlay: rout the .* pieces$/)).toContain('a shape cut from scrap and measured across its outside shows how far the bit is from its nominal size');
-    const board = of(/^Inlay: tape and scan the board$/);
+    // The step that attaches the board has the hints of holding it and of its tape. The first step that cuts the pockets places their file: it has the hint of that, ahead of its own.
+    const attaches = /^Tape and scan the board$/, cutsFirst = /^Inlay: clear the large pockets$/;
+    const board = of(attaches), pockets = of(cutsFirst);
     expect(board).toContain('A clamp on top of the board always ends up where the Origin needs to go');
     // First of all, before the board is touched: a test pocket in scrap, with the file the export writes for it, by name.
-    expect(hintsFor(stages.find((s) => s.title === 'Inlay: tape and scan the board')!, stages)[0]).toMatch(/^Unless you are very comfortable with the Origin, cut a test pocket in scrap before you touch the board\. Use "[^"]+ - test pockets\.svg" on the Origin: it is the same pockets alone\. With a new inlay the test pocket is also how you zero in on the right pocket offset, which changes with the bit, the wood and the shape\./);
+    expect(hintsFor(stages.find((s) => attaches.test(s.title))!, stages)[0]).toMatch(/^Unless you are very comfortable with the Origin, cut a test pocket in scrap before you touch the board\. Use "[^"]+ - test pockets\.svg" on the Origin: it is the same pockets alone\. With a new inlay the test pocket is also how you zero in on the right pocket offset, which changes with the bit, the wood and the shape\./);
     expect(board).toContain('Give the board a hard shove with the heel of your hand');
     expect(board).toContain('ShaperTape does not stick well to dusty wood');
-    expect(of(/^Inlay: place the pockets file$/)).toContain('through a loss of power, and it can still come back with the drawing sitting somewhere else');
-    expect(of(/^Inlay: fit the pieces$/)).toContain('the answer is a figure between the two');
+    expect(hintsFor(stages.find((s) => attaches.test(s.title))!, stages)).toHaveLength(5);
+    expect(hintsFor(stages.find((s) => cutsFirst.test(s.title))!, stages).map((h) => h.split(' ').slice(0, 4).join(' '))).toEqual(['The last moment a', 'A small ridge left', 'The Origin is meant']);
+    expect(pockets).toContain('The last moment a wrong placing costs nothing is before the first cut.');
+    expect(pockets).toContain('A small ridge left on the floor of a pocket holds the piece up out of it');
+    expect(pockets).toContain('through a loss of power, and it can still come back with the drawing sitting somewhere else');
+    // The cut after it goes on with the board as it lies: it has its own hint and none of those.
+    expect(hintsFor(stages.find((s) => /^Inlay: rout the small pockets and every wall$/.test(s.title))!, stages)).toEqual(['A small ridge left on the floor of a pocket holds the piece up out of it, and you usually find it when the glue is already on. A fingertip run over the floor after each pass finds it while it is still easy to cut away.']);
+    expect(of(/^Inlay: insert the inlay$/)).toContain('the answer is a figure between the two');
     // A pocket that has gone wrong is repaired, not thrown away with the board: the test pocket's hint says so, and fitting says how.
     expect(board).toContain('The same pocket in the board has to be repaired.');
     expect(board).not.toContain('costs the board');
-    expect(of(/^Inlay: fit the pieces$/)).toContain('A pocket that has gone wrong is not the end of the board. The usual repair is an insert: a rectangle with rounded corners');
+    expect(of(/^Inlay: insert the inlay$/)).toContain('A pocket that has gone wrong is not the end of the board. The usual repair is an insert: a rectangle with rounded corners');
+    // The step that inserts the inlay tries the pieces, cuts a tight pocket wider and glues them in: its hints are those of the fitting and then the one of the glue.
+    const insert = stages.find((s) => s.title === 'Inlay: insert the inlay')!;
+    expect(hintsFor(insert, stages).map((h) => h.split(' ').slice(0, 4).join(' '))).toEqual(['Too tight at one', 'A piece that will', 'A pocket that has', 'A hairline gap round']);
+    expect(hintsFor(insert, stages)[3]).toContain('Fine sanding dust of the board\'s own wood, worked in with a little glue while the glue is wet');
+    expect(hintsFor(stages.find((s) => s.title === 'Inlay: make the pieces flush')!, stages).join(' ')).not.toContain('hairline gap');
     // A fit step coarser than a thousandth is the shop's setting: the hint says what it costs and where it is changed, first of all. At a thousandth it is not there.
-    expect(of(/^Inlay: fit the pieces$/)).not.toContain('"Fit step"');
+    expect(of(/^Inlay: insert the inlay$/)).not.toContain('"Fit step"');
     const coarse = run(inlaid(preset('single-edge-grain')), undefined, { ...originFor(DEFAULT_TOOLS), fitStep: 0.003 });
-    expect(hintsFor(coarse.find((s) => s.title === 'Inlay: fit the pieces')!, coarse)[0]).toBe('A pocket cut wider 0.003 inch at a time is easy to take past the fit: by the third cut it is 0.018 inch wider across than its piece, a gap that shows as a glue line. At 0.001 inch a cut the fit is found and not passed. The size of the step is the shop\'s setting, not this board\'s: in Tools, under the Shaper Origin, "Fit step" set to 1 makes these steps count by 0.001 inch.');
-    // Every step of the inlay that cuts or fixes something has a hint; setting the grid has none.
-    expect(of(/^Inlay: set the grid/)).toBe('');
-    // On a Workstation no tape is laid and the board is fixed to its Shelf: only the push is said.
+    expect(hintsFor(coarse.find((s) => s.title === 'Inlay: insert the inlay')!, coarse)[0]).toBe('A pocket cut wider 0.003 inch at a time is easy to take past the fit: by the third cut it is 0.018 inch wider across than its piece, a gap that shows as a glue line. At 0.001 inch a cut the fit is found and not passed. The size of the step is the shop\'s setting, not this board\'s: in Tools, under the Shaper Origin, "Fit step" set to 1 makes these steps count by 0.001 inch.');
+    // Setting the grid from edges that are still square adds no hint.
+    expect(board).not.toContain('Do this earlier');
+    // On a Workstation no tape is laid and the board is fixed to its Shelf: of holding it, only the push is said.
     const table = run(inlaid(preset('single-edge-grain')), undefined, { ...originFor(DEFAULT_TOOLS), workstation: true });
-    expect(hintsFor(table.find((s) => /scan the board on the Workstation/.test(s.title))!, table)).toHaveLength(2);
+    const onShelf = hintsFor(table.find((s) => s.title === 'Attach the board to the Workstation')!, table);
+    expect(onShelf.map((h) => h.split(' ').slice(0, 4).join(' '))).toEqual(['Unless you are very', 'Give the board a']);
+    expect(hintsFor(table.find((s) => cutsFirst.test(s.title))!, table).map((h) => h.split(' ').slice(0, 4).join(' '))).toEqual(['The last moment a', 'A small ridge left', 'The Origin is meant']);
   });
 
   it('say of a juice groove what suits the tool that cuts it: a router that must keep moving, or an Origin and a board that must not move', () => {
@@ -107,7 +122,9 @@ describe('hints under the steps', () => {
     const mine = cut.filter((s) => s.finish === 'groove');
     expect(mine.length).toBeGreaterThan(1);
     expect(mine.some((s) => said(s, cut).includes('Burn marks'))).toBe(false);
-    expect(said(mine.find((s) => /tape and scan the board/.test(s.title))!, cut)).toContain('A board held from its sides or from below');
+    expect(said(mine.find((s) => s.title === 'Tape and scan the board')!, cut)).toContain('A board held from its sides or from below');
+    // A groove's own step that attaches the board says nothing of an inlay's test pocket.
+    expect(said(mine.find((s) => s.title === 'Tape and scan the board')!, cut)).not.toContain('test pocket');
     expect(said(mine.find((s) => s.screens)!, cut)).toContain('A trial in scrap with the same set-up');
   });
   it('say of a juice groove cut by BenchPilot what to change when the trial in scrap comes out scorched, and say it of no groove cut by hand', () => {

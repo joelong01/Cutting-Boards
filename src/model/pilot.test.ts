@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { finishOf } from './finish';
 import { hintsFor } from './hints';
 import { inlayAsBuilt } from './inlay';
-import { fitOut, freeReach, groovePlan, limitsOf, pilotReach, pilotSupport, pocketPlan, RATING_WORDS } from './pilot';
+import { fitOut, freeReach, grooveLies, grooveLine, groovePlan, limitsOf, pilotReach, pilotSupport, pocketPlan, RATING_WORDS } from './pilot';
 import { run } from './pipeline';
-import { defaultDesign } from './presets';
-import { filesForOrigin, filesForOriginNote, grooveFileFor, grooveSvg, inlayPilot, pilotName, shaperFiles, testPockets } from './shaper';
+import { defaultDesign, PRESETS } from './presets';
+import { FEED_BASE, FEED_RANGE, feedStart, pilotFeed, filesForOrigin, filesForOriginNote, grooveFileFor, grooveStages as stagesOfGroove, grooveSvg, inlayPilot, pilotName, shaperFiles, testPockets } from './shaper';
 import { speciesById, BUILTIN_SPECIES } from './species';
 import { loadTools, saveTools, validateDesign } from './storage';
 import {
@@ -321,12 +321,13 @@ describe('whether BenchPilot can reach a cut', () => {
     expect(long.rating).toBe('out');
     expect(long.text).toContain('the cut is 1 inch longer side to side than the reach measured on it, so no place for the board brings it in');
     // The step that fixes the board down does not send it to "where Tools has it" either: without a measurement that place means nothing.
-    const made = run(horse(), names, originFor(measured(NO_LIMITS, [3, 2]))).filter((s) => s.finish === 'groove');
-    expect(made[0].actions![0]).toMatch(/^Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel\./);
-    expect(made[3].summary).toContain('BenchPilot\'s reach: Check on tool. Not all four limits of this BenchPilot are typed under Tools yet');
-    expect(made[3].warning).toBeUndefined();
+    const all = run(horse(), names, originFor(measured(NO_LIMITS, [3, 2]))), made = all.filter((s) => s.finish === 'groove');
+    expect(all.find((s) => s.title === 'Attach the board to the Workstation')!.actions![0]).toMatch(/^Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel\./);
+    expect(made[0].summary).toContain('BenchPilot\'s reach: Check on tool. Not all four limits of this BenchPilot are typed under Tools yet');
+    expect(made[0].warning).toBeUndefined();
     // Nor with four good limits and the board not placed: "where Tools has it" is nowhere yet.
-    const loose = run(horse(), names, originFor(measured(typed, [null, null]))).filter((s) => s.finish === 'groove');
+    const loose = run(horse(), names, originFor(measured(typed, [null, null]))).filter((s) => s.title === 'Attach the board to the Workstation');
+    expect(loose).toHaveLength(1);
     expect(loose[0].actions![0]).toMatch(/^Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel\./);
   });
 
@@ -573,8 +574,9 @@ describe('the horse board cut with BenchPilot', () => {
     expect(outlines(pieces)).toEqual(outlines(kept('horse - Yellowheart pieces.svg')));
     expect(list).toBe(kept('horse - inlay pieces.csv'));
     // A pocket is marked as one to be emptied, grey with no line, and carries its depth: 5.784 mm.
-    for (const svg of [pockets, test]) {
-      expect(svg).toMatch(/fill="#808080" stroke="none" shaper:cutDepth="5\.784mm"/);
+    // The trial's is half as deep: 2.892 mm.
+    for (const [svg, deep] of [[pockets, '5.784'], [test, '2.892']]) {
+      expect(svg).toContain(`fill="#808080" stroke="none" shaper:cutDepth="${deep}mm"`);
       expect(svg).not.toContain('fill="#ffffff"');
       // The blue outline is still a guide, which the Origin does not cut.
       expect(svg).toMatch(/fill="none" stroke="#0000ff"[^>]* data-role="guide"/);
@@ -593,7 +595,20 @@ describe('the horse board cut with BenchPilot', () => {
   it('exports the juice groove\'s file with the inlay\'s: every file a step names is in the one set', () => {
     const inlayFiles = shaperFiles(inlay, size, origin, names, 'horse');
     const groove = grooveFileFor(stages, finishOf(design).groove.align, origin, 'horse');
-    expect(groove).toEqual({ name: 'horse - juice groove.svg', text: grooveSvg(grooveStages[3].groovePath!, size), type: 'image/svg+xml' });
+    // The groove is cut in the board as it is attached for the inlay, which the horse has turned end for end: its file is drawn that way round.
+    expect(grooveStages[0].lies).toBe('turned');
+    expect(groove).toEqual({ name: 'horse - juice groove.svg', text: grooveSvg(grooveStages[0].groovePath!, size, true), type: 'image/svg+xml' });
+    // Turned, a groove nearer one end and one edge is drawn half a turn round: what was 1″ from end A and 1/2″ from edge A is that far from the right and the bottom of the file.
+    const lop: GroovePath = { x0: 1, x1: 16, z0: 0.5, z1: 11, rc: 0, width: 0.5, depth: 0.25 };
+    const line = (svg: string) => /<path d="([^"]+)"[^>]*id="juice-groove"/.exec(svg)![1];
+    expect(line(grooveSvg(lop, [18, 12]))).toBe('M25.4 12.7L406.4 12.7L406.4 279.4L25.4 279.4Z');
+    expect(line(grooveSvg(lop, [18, 12], true))).toBe('M431.8 292.1L50.8 292.1L50.8 25.4L431.8 25.4Z');
+    expect(groovePlan(lop, [18, 12], origin, true)).toMatchObject({ face: 'top', near: 'A', left: 'B' });
+    // The file that is saved is drawn as the step that cuts the groove has the board lying: turned for the horse, and as drawn without that.
+    const lopped = stages.map((s): Stage => (s.finish === 'groove' && s.groovePath ? { ...s, groovePath: lop, size: [18, s.size[1], 12] } : s));
+    expect(line(grooveFileFor(lopped, true, origin, 'horse')!.text)).toBe('M431.8 292.1L50.8 292.1L50.8 25.4L431.8 25.4Z');
+    expect(line(grooveFileFor(lopped.map((s): Stage => ({ ...s, lies: undefined })), true, origin, 'horse')!.text)).toBe('M25.4 12.7L406.4 12.7L406.4 279.4L25.4 279.4Z');
+    expect(groovePlan(lop, [18, 12], origin)).toMatchObject({ face: 'top', near: 'B', left: 'A' });
     const all = filesForOrigin(inlayFiles, groove);
     expect(all.map((f) => f.name)).toEqual(['horse - pockets for BenchPilot.svg', 'horse - test pockets for BenchPilot.svg', 'horse - Yellowheart pieces for BenchPilot.svg', 'horse - inlay pieces.csv', 'horse - juice groove.svg']);
     // Every drawing a step tells the person to choose, or offers for a trial, is one of them, and there is no other.
@@ -624,6 +639,89 @@ describe('the horse board cut with BenchPilot', () => {
     expect(filesForOriginNote([], undefined)).toBe('');
   });
 
+  it('draws a groove that is not the same at both ends the way round the board lies when it is cut: the file, the step that places it and BenchPilot\'s plan are one line', () => {
+    // The brick board's groove, lined up with its pattern, has its outer edge 3/8″ from end A and 1 5/8″ from end B: turned end for end it is another line.
+    const brick = PRESETS.find((p) => p.key === 'brick')!.make(), f = finishOf(brick);
+    /** That board with its groove in a face, and with the horse inlaid as drawn or turned end for end, or with no inlay. */
+    const board = (side: 'top' | 'bottom', turned?: boolean): Design => ({
+      ...brick, name: 'Brick',
+      finish: { ...f, groove: { ...f.groove, on: true, inset: 1, width: 0.5, depth: 0.25, cornerRadius: 0, align: true, side }, inlay: turned === undefined ? { ...f.inlay, on: false } : { ...inlay, on: true, turned } },
+    });
+    /** Every point of a line of path data. */
+    const points = (d: string) => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    /** The groove's line as path data in a file. */
+    const line = (svg: string) => /<path d="([^"]+)"[^>]*id="juice-groove"/.exec(svg)![1];
+    /** Where a file has the groove's line on a board `size`: how far it is from the file's left, its right and its bottom, in inches. */
+    const inFile = (svg: string, [X, Z]: [number, number]) => {
+      const pts = points(line(svg));
+      return [Math.min(...pts.map((p) => p[0])) / 25.4, X - Math.max(...pts.map((p) => p[0])) / 25.4, Z - Math.max(...pts.map((p) => p[1])) / 25.4].map((v) => Math.round(v * 1e4) / 1e4);
+    };
+    /** Where the step that places the file says its line should be: how far in from the end on the left, and from the edge toward the person. */
+    const placed = (cut: Stage) => {
+      const m = /the groove's line should be ≈([\d.]+) inch in from end ([AB]) and ≈([\d.]+) inch in from edge ([AB])/.exec(cut.actions!.join(' '))!;
+      return { left: m[2], x: Number(m[1]), near: m[4], y: Number(m[3]) };
+    };
+    /** A board's groove as its steps and its exported file have it, in a shop. */
+    const seen = (d: Design, setup = origin) => {
+      const all = run(d, names, setup), at = all.findIndex((s) => s.finish === 'groove' && !!s.groovePath), cut = all[at];
+      const board: [number, number] = [cut.size[0], cut.size[2]];
+      const file = grooveFileFor(all, true, setup, 'Brick')!.text;
+      return { all, at, cut, board, file, where: inFile(file, board), says: placed(cut), plan: groovePlan(cut.groovePath!, board, setup, cut.lies === 'turned') };
+    };
+    const alone = seen(board('top')), drawn = seen(board('top', false)), turned = seen(board('top', true));
+    expect(alone.board).toEqual([16.25, 13]);
+    expect(alone.cut.groovePath).toMatchObject({ x0: 0.625, x1: 14.375, z0: 1.25, z1: 11.75 });
+    // Fixed down for itself, or for an inlay cut as the board is drawn, end A is on the left: the line is 5/8″ from the file's left and 1 7/8″ from its right.
+    for (const s of [alone, drawn]) {
+      expect(s.where).toEqual([0.625, 1.875, 1.25]);
+      expect(s.says).toEqual({ left: 'A', x: 0.625, near: 'B', y: 1.25 });
+      expect(s.plan).toMatchObject({ near: 'B', left: 'A' });
+    }
+    expect(alone.cut.lies).toBeUndefined();
+    expect(drawn.cut.lies).toBe('drawn');
+    // Fixed down turned end for end for the inlay, end B is on the left, and so it is in the file: 1 7/8″ from its left and 5/8″ from its right.
+    expect(turned.cut.lies).toBe('turned');
+    expect(turned.where).toEqual([1.875, 0.625, 1.25]);
+    expect(turned.says).toEqual({ left: 'B', x: 1.875, near: 'A', y: 1.25 });
+    expect(turned.plan).toMatchObject({ near: 'A', left: 'B' });
+    expect(turned.cut.summary).toContain('turned end for end as the board lies');
+    // The step that fixes the board down, just before, puts that end on the left and that edge toward the person.
+    const fixed = turned.all[turned.at - 1];
+    expect(fixed.title).toBe('Attach the board to the Workstation');
+    expect(fixed.lies).toBe('turned');
+    expect(said(fixed)).toMatch(/edge A toward you and end B on your left/);
+    // Cut by hand on a bench it is the same file, drawn the same way round.
+    const hand = originFor(withPilot(withGrooveBy(DEFAULT_TOOLS, true), false));
+    expect(seen(board('top', true), hand).file).toBe(turned.file);
+    expect(seen(board('top', true), hand).says).toEqual(turned.says);
+    expect(seen(board('top'), hand).file).toBe(alone.file);
+    // The file's line is the line of BenchPilot's plan, which its picture draws, point for point: one line, in millimetres in the file.
+    for (const s of [alone, drawn, turned]) {
+      const planned = points(s.plan.paths[0]).map((p) => p.map((v) => Math.round(v * 25.4 * 1e3) / 1e3));
+      expect(points(line(s.file)).map((p) => p.map((v) => Math.round(v * 1e3) / 1e3))).toEqual(planned);
+    }
+    // In the bottom face the board is turned over on its length, not turned end for end: end A is still on the left, and edge A is toward the person.
+    const under = seen(board('bottom'));
+    expect(under.where).toEqual([0.625, 1.875, 1.25]);
+    expect(under.says).toEqual({ left: 'A', x: 0.625, near: 'A', y: 1.25 });
+    expect(under.plan).toMatchObject({ face: 'bottom', near: 'A', left: 'A' });
+    // A groove nearer one long side than the other shows it: 1 3/4″ from edge A in the board, it is that far from the bottom of the bottom face's file,
+    // and the step that places the file says so. In the top's file, where edge B is at the bottom, the same line is 1 1/4″ up.
+    const lop = { ...under.cut.groovePath!, z0: 1.75 }, top = { ...lop, bottom: undefined };
+    const [, cutUnder] = stagesOfGroove(under.all[under.at - 2], { ...under.cut, groovePath: lop }, origin, 'Brick - juice groove.svg');
+    expect(inFile(grooveSvg(lop, under.board), under.board)).toEqual([0.625, 1.875, 1.75]);
+    expect(placed(cutUnder)).toEqual({ left: 'A', x: 0.625, near: 'A', y: 1.75 });
+    expect(inFile(grooveSvg(top, under.board), under.board)).toEqual([0.625, 1.875, 1.25]);
+    expect(inFile(grooveSvg(top, under.board, true), under.board)).toEqual([1.875, 0.625, 1.75]);
+    // How the board lies is one fact, and the line is drawn from it: the edge toward the person and the end on their left.
+    expect([grooveLies(top), grooveLies(top, true), grooveLies(lop), grooveLies(lop, true)]).toEqual([{ near: 'B', left: 'A' }, { near: 'A', left: 'B' }, { near: 'A', left: 'A' }, { near: 'B', left: 'B' }]);
+    // A corner turned at a radius is turned with the board: the line starts on its own first corner, wherever the board puts that.
+    const round = { ...top, rc: 0.5 };
+    expect(grooveLine(round, under.board, grooveLies(round))).toMatch(/^M1\.125 1\.75L13\.875 1\.75C/);
+    expect(grooveLine(round, under.board, grooveLies(round, true))).toMatch(/^M15\.125 11\.25L2\.375 11\.25C/);
+    expect(grooveLine(round, under.board, grooveLies(round), 25.4)).toMatch(/^M28\.575 44\.45L352\.425 44\.45C/);
+  });
+
   it('gives a pocket one depth, the one its file carries, in every step that speaks of it', () => {
     // The horse's pocket is 5.784 mm deep in the wood as it was measured: the step that measures says 5.78 mm, as the steps that cut do, not the 5.8 mm of a rule.
     // The measuring step is no tool's, so it is written the shop's preferred way: here that is millimetres too.
@@ -632,12 +730,12 @@ describe('the horse board cut with BenchPilot', () => {
     const inMm = (s: Stage) => [s.summary, ...(s.actions ?? []), ...(s.entered ? [s.entered.said, s.entered.means] : [])].map((t) => showStep(t, s.job, preferred, s.exact)).join('\n');
     const measure = stages.find((s) => s.finish === 'built')!;
     expect(inMm(measure)).toContain('and the pockets 5.78 mm deep');
-    expect(said(inlayStages[5])).toContain('bit alone, 5.78 mm deep');
+    expect(said(inlayStages[3])).toContain('bit alone, 5.78 mm deep');
     // A pocket 3/16″ deep in wood that was not measured: the file says 4.7625 mm, which a rule would be given as 4.8 mm.
     const { built: _measured, ...asDesigned } = design;
     const plain: Design = { ...asDesigned, finish: { ...finishOf(design), inlay: { ...finishOf(design).inlay, depth: 0.1875, stock: 0.25 } } };
     const made = run(plain, names, origin);
-    const cut = made.find((s) => s.title === 'Inlay: cut the pockets with BenchPilot')!, fit = made.find((s) => s.title === 'Inlay: fit the pieces')!;
+    const cut = made.find((s) => s.title === 'Inlay: cut the pockets with BenchPilot')!, fit = made.find((s) => s.title === 'Inlay: insert the inlay')!;
     expect(cut.exact).toBeFalsy();
     for (const s of [made.find((x) => x.finish === 'built')!, cut, fit]) {
       expect(inMm(s), s.title).toContain('4.76 mm');
@@ -655,17 +753,40 @@ describe('the horse board cut with BenchPilot', () => {
     expect(inlayStages.map((s) => s.title)).toEqual([
       'Inlay: mill the wood for the pieces',
       'Inlay: rout the Yellowheart pieces with BenchPilot',
-      'Inlay: scan the board on the Workstation',
-      'Inlay: set the grid from the edges of the board',
-      'Inlay: place the pockets file',
+      'Attach the board to the Workstation',
       'Inlay: cut the pockets with BenchPilot',
-      'Inlay: fit the pieces',
-      'Inlay: glue the pieces in',
+      'Inlay: insert the inlay',
       'Inlay: make the pieces flush',
     ]);
-    // From the scan to the fit the board lies turned, and the pictures are drawn so.
-    expect(inlayStages.slice(2, 7).map((s) => s.lies)).toEqual(['turned', 'turned', 'turned', 'turned', 'turned']);
-    const pockets = inlayStages[5], text = said(pockets);
+    // From the step that attaches the board until the pieces are in, the board lies turned, and the pictures are drawn so: no other step of the inlay says how it lies.
+    expect(inlayStages.map((s) => s.lies)).toEqual([undefined, undefined, 'turned', 'turned', 'turned', undefined]);
+    // Attached, the board has nothing cut in it. The pockets are empty in the picture of the step that cuts them, and have their pieces in the picture of the step that inserts the inlay.
+    expect(inlayStages.map((s) => s.inlay?.filled)).toEqual([undefined, undefined, undefined, false, true, true]);
+    // The board is attached in a step of its own: put under BenchPilot's travel, fixed to the Shelf with double-sided tape, brought level, scanned and its grid set, in that order.
+    const attach = [
+      /^Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel\./, /^Fix the board to the Shelf of the Workstation top face up, .*: thin double-sided tape under it, or clamps kept clear of where the Origin will run\./,
+      /^Bring the top of the board level with the Workstation's tape/, /^On the Origin tap "Scan", then "New Scan", then "Start Scan"/, /^Look at the tape indicator/, /Fit the engraving bit upside down/, /^Tap "Design", then "Grid"/, /^Point 3: touch end /, /^Look at the grid on the screen/,
+    ].map((re) => inlayStages[2].actions!.findIndex((a) => re.test(a)));
+    expect(attach.every((n) => n >= 0), JSON.stringify(attach)).toBe(true);
+    expect(attach).toEqual([...attach].sort((a, b) => a - b));
+    expect(attach[attach.length - 1]).toBe(inlayStages[2].actions!.length - 1);
+    expect(inlayStages[2].summary).toMatch(/^Attach the board to the Workstation and show it to the Origin: it is fixed to the Shelf, brought level with the Workstation's tape and scanned, and two of its edges are touched so that the Origin knows where it lies\. The Workstation has its own tape, so none is laid on the board\. The board is turned end for end for this\. .* The Origin is not docked in BenchPilot yet: the scan and the grid are done by hand\. From here until every piece fits, the board and the Shelf must not move\./);
+    expect(inlayStages[2].screens).toBeUndefined();
+    expect(inlayStages[2].actions!.join(' ')).not.toMatch(/Tap "Import"|up-spiral bit|Dock the Origin/);
+    // The step that cuts the pockets places their file, fits the bit, docks the Origin and makes the run: it attaches nothing.
+    const led = [
+      /^Tap "Import", then "My Files", and choose "horse - pockets for BenchPilot\.svg"\./, /^Press the green button to place it\./,
+      /fit the 1\/8″ up-spiral bit/, /^Dock the Origin in BenchPilot/, /^Pocket run:/, /^Leave the board and the Shelf exactly as they are, and the Origin docked\.$/,
+    ].map((re) => inlayStages[3].actions!.findIndex((a) => re.test(a)));
+    expect(led.every((n) => n >= 0)).toBe(true);
+    expect(led).toEqual([...led].sort((a, b) => a - b));
+    expect(led[0]).toBe(0);
+    expect(inlayStages[3].summary).toMatch(/^Put "horse - pockets for BenchPilot\.svg" on the grid\. It is the whole top of the board, drawn turned end for end as the board lies, so with its corner on the grid's zero every pocket is where the design has it\. The file is placed with the Origin in the hand, before it is docked in BenchPilot\. Cut the pocket with BenchPilot and the 1\/8″ up-spiral bit alone/);
+    expect(inlayStages[3].inlay).toMatchObject({ filled: false });
+    expect(inlayStages[1].inlay).toBeUndefined();
+    for (const s of inlayStages.slice(3)) expect(s.actions!.join(' '), s.title).not.toMatch(/Fix the board to the Shelf|tap "Scan"|Point 3: touch/);
+    expect(inlayStages[4].actions!.join(' ')).not.toMatch(/Tap "Import"/);
+    const pockets = inlayStages[3], text = said(pockets);
     expect(text).toContain('with BenchPilot and the 1/8″ up-spiral bit alone, 5.78 mm deep');
     expect(text).toContain('no larger bit clears first and no cut round the wall follows');
     // The bit is fitted and touched off by hand, then the Origin is docked and Pilot Mode brought up.
@@ -707,12 +828,16 @@ describe('the horse board cut with BenchPilot', () => {
       pilot: { file: 'horse - pockets for BenchPilot.svg', paths: 'Every outline', passes: 3, pass: '0.1 inch', depthFrom: 'file', adaptive: true },
     }]);
     // The files named are the ones the export writes.
-    expect(said(inlayStages[4])).toContain('choose "horse - pockets for BenchPilot.svg"');
+    expect(said(inlayStages[3])).toContain('choose "horse - pockets for BenchPilot.svg"');
     expect(said(inlayStages[2])).toContain('"horse - test pockets for BenchPilot.svg"');
     // The scan, the grid and the placing are by hand, and the board is put where the cut can be reached before it is fixed.
-    expect(said(inlayStages[2])).toContain('The Origin is not docked in BenchPilot yet');
+    expect(said(inlayStages[2])).toContain('The Origin is not docked in BenchPilot yet: the scan and the grid are done by hand.');
+    expect(said(inlayStages[3])).toContain('The file is placed with the Origin in the hand, before it is docked in BenchPilot.');
     expect(inlayStages[2].actions![0]).toMatch(/^Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel\./);
-    expect(showStep(inlayStages[2].actions![0], 'inlay', write)).toContain('from 46 mm to 171.5 mm from end B');
+    // The board is attached for the groove too, which runs further out than the pocket: it is the groove's line that has to be in reach.
+    expect(showStep(inlayStages[2].actions![0], 'inlay', write)).toContain('from 25.5 mm to 454.5 mm from end B');
+    const noGroove = run({ ...design, finish: { ...finishOf(design), groove: { ...finishOf(design).groove, on: false } } }, names, origin).find((s) => s.title === 'Attach the board to the Workstation')!;
+    expect(showStep(noGroove.actions![0], 'inlay', write)).toContain('from 46 mm to 171.5 mm from end B');
   });
 
   it('cuts the pieces in two runs from a file with no depth, the first stopping short of the bottom of the wood', () => {
@@ -743,12 +868,12 @@ describe('the horse board cut with BenchPilot', () => {
   });
 
   it('cuts a tight pocket wider one outline at a time, from the last offset tried and never by the same allowance twice', () => {
-    const fit = inlayStages[6], text = [fit.summary, ...fit.actions!].join('\n');
+    const fit = inlayStages[4], text = [fit.summary, ...fit.actions!].join('\n');
     // This shop's Origin is read in millimetres: a thousandth of an inch is entered as 0.03 mm, and every figure after it is so many of that step.
     expect(said(fit)).toContain('Fit run, for a piece that will not start: push the Origin by hand over that piece\'s outline, set its cut type, on the left of the screen, to "Inside", set "Offset" to −0.03 mm');
     // Read in inches it is the thousandth itself.
     const { metric: _mm, ...readInInches } = origin;
-    const byInch = run(design, names, readInInches).filter((s) => s.finish === 'inlay')[6].actions!.join('\n');
+    const byInch = run(design, names, readInInches).filter((s) => s.finish === 'inlay')[4].actions!.join('\n');
     expect(byInch).toContain('set "Offset" to −0.001 inch');
     expect(byInch).toContain('make the fit run again at −0.002 inch, then −0.003 inch');
     expect(byInch).toContain('go on from that figure by the same step, not from zero: after −0.003 inch the next is −0.004 inch, and then −0.005 inch.');
@@ -773,21 +898,185 @@ describe('the horse board cut with BenchPilot', () => {
     expect(found.every((n) => n >= 0), JSON.stringify(found)).toBe(true);
     expect([...found].sort((a, b) => a - b)).toEqual(found);
     expect(text).not.toMatch(/as the pockets were|the last step|the step before/);
-    expect(text).toContain('tap "Select All" where the run below chooses one outline');
+    expect(text).toContain('select every pocket\'s outline, and not the juice groove\'s line, where the run below chooses one outline');
     // A fit run takes the bit further out than the cut before it. With nothing measured, the way is tried by hand before each wider one.
     expect(text).toContain('a fit run takes the bit further out than any cut before it, by its offset, and the bit must still get to every part of the cut line. Do this before every fit run at an offset bigger than the last.');
-    // The Origin comes out of BenchPilot when the fitting is done.
-    expect(fit.actions![fit.actions!.length - 1]).toMatch(/^When every piece starts in its pocket, lift the latches/);
+    // The Origin comes out of BenchPilot when the fitting is done, and the board comes off the Workstation: then the pieces are glued in, in the same step.
+    const done = fit.actions!.findIndex((a) => /^When every piece starts in its pocket, lift the latches.* Then take the board off the Workstation\.$/.test(a));
+    expect(done).toBeGreaterThan(fit.actions!.findIndex((a) => a.startsWith('Fit run, for a piece that will not start')));
+    expect(fit.actions!.slice(done + 1).map((a) => a.split(' ').slice(0, 3).join(' '))).toEqual(['Brush a thin', 'Set its piece', 'Do the rest', 'Lay waxed paper']);
+    expect(fit.summary).toMatch(/ With BenchPilot a wall is cut wider one outline at a time\. When every piece starts, glue each into its pocket and leave it to set\.$/);
+    // The settings shown beside the step are still the fit run's.
+    expect(fit.screens!.map((s) => s.name)).toEqual(['Fit run']);
+  });
+
+  it('says at every run BenchPilot makes how fast to feed, with a figure to start from that it calls its own opinion: Shaper\'s figure for an Origin moved by hand, changed for the depth of the pass, the kind of cut and the wood', () => {
+    // The figure, in inches a minute. Shaper's own point of departure is a bit cutting as deep as it is wide, in hardwood.
+    expect(FEED_BASE).toBe(10);
+    expect(FEED_RANGE).toEqual([1, 45]);
+    expect(feedStart({ bit: 0.25, deep: 0.25, kind: 'full', woods: ['maple'] })).toBe(10);
+    // A shallower pass is fed faster in proportion and a deeper one slower, by no more than half either way.
+    expect(feedStart({ bit: 0.25, deep: 0.2, kind: 'full', woods: ['maple'] })).toBeCloseTo(12.5);
+    expect(feedStart({ bit: 0.25, deep: 0.05, kind: 'full', woods: ['maple'] })).toBe(15);
+    expect(feedStart({ bit: 0.25, deep: 0.4, kind: 'full', woods: ['maple'] })).toBeCloseTo(6.25);
+    expect(feedStart({ bit: 0.25, deep: 1, kind: 'full', woods: ['maple'] })).toBe(5);
+    // A cut that only skims a wall is fed twice as fast.
+    expect(feedStart({ bit: 0.25, deep: 0.25, kind: 'wall', woods: ['maple'] })).toBe(20);
+    // A wood harder than hard maple is fed a quarter slower, and one such wood in a board is enough. A wood the shop added itself is not known, and changes nothing.
+    for (const hard of ['purpleheart', 'padauk', 'yellowheart', 'hickory', 'bloodwood', 'wenge']) expect(feedStart({ bit: 0.25, deep: 0.25, kind: 'full', woods: [hard] }), hard).toBe(7.5);
+    for (const plain of ['maple', 'walnut', 'cherry', 'canarywood', 'white-oak', 'sapele', 'ash', 'teak', 'beech', 'poplar', 'a-wood-of-the-shop']) expect(feedStart({ bit: 0.25, deep: 0.25, kind: 'full', woods: [plain] }), plain).toBe(10);
+    expect(feedStart({ bit: 0.25, deep: 0.25, kind: 'full', woods: ['walnut', 'padauk'] })).toBe(7.5);
+    // The owner's own cut, which the Origin fed at 13.4 with Adaptive Speed on: a 1/8″ bit 3 mm deep in a pocket.
+    expect(Math.round(feedStart({ bit: 0.125, deep: 3 / 25.4, kind: 'full', woods: ['walnut'] }))).toBe(11);
+
+    /** The feed action of each step that has one, by the step's title. */
+    const feeds = (made: Stage[]) => made.flatMap((s) => (s.actions ?? []).filter((a) => a.startsWith('The feed rate, ')).map((a) => [s.title, a] as const));
+    const fed = feeds(stages);
+    // Every step with a run of BenchPilot's has it once, straight after the settings of the run or the fit run it is for.
+    expect(fed.map(([title]) => title)).toEqual(stages.filter((s) => s.screens?.some((screen) => screen.pilot)).map((s) => s.title));
+    expect(fed.map(([title]) => title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Juice groove: cut the groove with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay']);
+    // This Origin is read in millimetres and has Adaptive Speed on: the feed is in millimetres a minute, as its screen marks it, and "AUTO" is explained.
+    for (const [title, a] of fed) {
+      expect(a, title).toMatch(/^The feed rate, which is how fast BenchPilot moves the bit through the wood, shows at the bottom right of the screen while a cut runs, marked "MMPM"\. It is set on the Origin's display, or with the feedrate knob on the side of BenchPilot, from 25 to about 1140 millimetres a minute, and can be turned while a cut runs\. With "Adaptive Speed" on, the screen reads "AUTO" beside it and the Origin adjusts the feed itself as it cuts: the figure here is then for a feed you set yourself, and something to hold the Origin's own against\. Start this cut at about \d+ millimetres a minute\. /);
+      // The figure is called what it is, and what it was worked out from is said.
+      expect(a, title).toContain('That figure is this app\'s opinion and not Shaper\'s, which gives no feed for BenchPilot: start there, test it in scrap of the same wood, and adjust. It is the 250 millimetres a minute Shaper gives for an Origin moved by hand in hardwood, its bit cutting as deep as it is wide, taken ');
+      expect(a, title).toMatch(/ The feed is right when the cut sounds even, the wall comes out clean and the bit throws chips, not dust\. Wood that scorches is being rubbed: feed faster, or turn the speed dial on the spindle down a number\. A rough or stepped wall, or an Origin that labours, means the feed is too fast\. Write down the feed a good cut was made at, and use it for the next cut like this one\.$/);
+      expect(a, title).not.toMatch(/inch|″/);
+    }
+    /** The figure and what it was changed for, in each step. */
+    const told = (made: readonly (readonly [string, string])[]) => made.map(([, a]) => /Start this cut at about (\d+ \w+ a minute)\..* as deep as it is wide(?:, taken (.*?))?\. The feed is right/.exec(a)!.slice(1, 3));
+    const shallow = 'faster because this pass is shallower than the bit is wide';
+    expect(told(fed)).toEqual([
+      // Yellowheart, harder than hard maple, in passes of this shop's 0.1 inch with the 1/8″ bit.
+      ['260 millimetres a minute', `${shallow} and a quarter slower because this wood is harder than hard maple`],
+      // The board has a harder wood in it among its walnut: the groove and the pockets cross it.
+      ['290 millimetres a minute', `${shallow} and a quarter slower because some of the wood in this cut is harder than hard maple`],
+      ['290 millimetres a minute', `${shallow} and a quarter slower because some of the wood in this cut is harder than hard maple`],
+      // The fit run only skims the wall.
+      ['570 millimetres a minute', `${shallow}, twice as fast because this cut only skims a wall that is already there and a quarter slower because some of the wood in this cut is harder than hard maple`],
+    ]);
+    // An Origin read in inches, with Adaptive Speed off: inches a minute, the range as Shaper gives it, and nothing of "AUTO" or "MMPM".
+    const inches = { ...PILOT_SHOP, tools: { ...PILOT_SHOP.tools, shaperOrigin: { have: true, measure: 'decimal' as const } }, shaper: { ...PILOT_SHOP.shaper, pilot: { ...PILOT_SHOP.shaper.pilot, adaptive: false } } };
+    const plain = feeds(run(design, names, originFor(inches)));
+    expect(told(plain).map(([figure]) => figure)).toEqual(['10 inches a minute', '11 inches a minute', '11 inches a minute', '23 inches a minute']);
+    for (const [title, a] of plain) {
+      expect(a, title).toMatch(/^The feed rate, which is how fast BenchPilot moves the bit through the wood, shows at the bottom right of the screen while a cut runs\. It is set on the Origin's display, or with the feedrate knob on the side of BenchPilot, from 1 to 45 inches a minute, and can be turned while a cut runs\. Start this cut at about /);
+      expect(a, title).toContain('It is the 10 inches a minute Shaper gives for an Origin moved by hand in hardwood');
+      expect(a, title).not.toMatch(/AUTO|MMPM|millimetres/);
+    }
+    // A pass as deep as the bit is wide, in a wood no harder than hard maple, is Shaper's figure as it stands, and nothing is said to have been taken from it.
+    const whole = pilotFeed(originFor(inches), { bit: 0.125, deep: 0.125, kind: 'full', woods: ['walnut'] });
+    expect(whole).toContain('Start this cut at about 10 inches a minute.');
+    expect(whole).toContain('It is the 10 inches a minute Shaper gives for an Origin moved by hand in hardwood, its bit cutting as deep as it is wide. The feed is right when');
+    // A pass deeper than the bit is wide is said to be slower for it.
+    expect(pilotFeed(originFor(inches), { bit: 0.125, deep: 0.2, kind: 'full', woods: ['walnut'] })).toContain('Start this cut at about 6 inches a minute. That figure is this app\'s opinion and not Shaper\'s, which gives no feed for BenchPilot: start there, test it in scrap of the same wood, and adjust. It is the 10 inches a minute Shaper gives for an Origin moved by hand in hardwood, its bit cutting as deep as it is wide, taken slower because this pass is deeper than the bit is wide.');
+    // A trial in scrap is cut at the feed the board will be, and says that it is the board's wood the figure allows for.
+    expect(pilotFeed(originFor(inches), { bit: 0.125, deep: 0.125, kind: 'full', woods: ['walnut', 'wenge'] }, true)).toContain('Start this cut at about 8 inches a minute.');
+    expect(pilotFeed(originFor(inches), { bit: 0.125, deep: 0.125, kind: 'full', woods: ['walnut', 'wenge'] }, true)).toContain(', taken a quarter slower because the board, which is cut at the feed this trial is, has wood in it that is harder than hard maple. ');
+    expect(pilotFeed(originFor(inches), { bit: 0.125, deep: 0.125, kind: 'full', woods: ['walnut'] }, true)).toBe(whole);
+    // Cut by hand, the Origin is moved by the person: no step speaks of a feed rate to set.
+    const hand = run(design, names, originFor(withPilot(PILOT_SHOP, false)));
+    expect(hand.flatMap((s) => s.actions ?? []).filter((a) => /feed rate|feedrate/.test(a))).toEqual([]);
+  });
+
+  it('attaches a face of the board once for everything cut in it: the groove and then the pockets, in one scan and on one grid', () => {
+    const ATTACH = 'Attach the board to the Workstation';
+    /** The steps of a build that make a new scan of the board, and the actions that go back to a scan. */
+    const scans = (made: Stage[]) => made.flatMap((s) => (s.actions ?? []).filter((a) => /^On the Origin tap "Scan", then "New Scan".* over the board /.test(a)).map(() => s.title));
+    const returns = (made: Stage[]) => made.flatMap((s) => (s.actions ?? []).filter((a) => a.startsWith('Do not scan again: ')).map((a) => [s.title, a]));
+    const fixes = (made: Stage[]) => made.filter((s) => (s.actions ?? []).some((a) => /^(Fix the board to the Shelf|Lay the board on the bench)/.test(a))).map((s) => s.title);
+    /** The steps done with the Origin on the board, in the order they are done. */
+    const atOrigin = (made: Stage[]) => made.filter((s) => s.title === ATTACH || s.title === 'Tape and scan the board' || /^Juice groove: |^Inlay: (cut|clear|rout the (small )?pockets|insert)/.test(s.title)).map((s) => s.title);
+    // The horse board has an inlay and a groove in its top: attached once, the groove is cut, then the pockets, and it comes off when the pieces fit.
+    expect(atOrigin(stages)).toEqual([ATTACH, 'Juice groove: cut the groove with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay']);
+    expect(fixes(stages)).toEqual([ATTACH]);
+    expect(scans(stages)).toEqual([ATTACH]);
+    expect(returns(stages)).toEqual([]);
+    expect(stages.filter((s) => s.actions?.some((a) => a.startsWith('Point 3: touch end '))).map((s) => s.title)).toEqual([ATTACH]);
+    const attach = inlayStages[2], [groove] = grooveStages, pockets = inlayStages[3], insert = inlayStages[4];
+    expect(grooveStages).toHaveLength(1);
+    expect(attach.summary).toContain('The board is attached once for everything cut in this face: the juice groove is cut first, then the pockets, and the board comes off only when the pieces fit.');
+    // The board is put where BenchPilot's bit reaches both cuts: the groove runs further out than the pockets.
+    expect(showStep(attach.actions![0], 'inlay', write)).toContain('The middle of the bit goes from 25.5 mm to 454.5 mm from end B, and from 19 mm to 296 mm from edge B, the edge away from you.');
+    // The groove is cut in the board as it lies, turned end for end, from a file drawn that way round and placed on the same grid.
+    expect(groove.lies).toBe('turned');
+    expect(groove.summary).toMatch(/^Put "horse - juice groove\.svg" on the grid\. It is the whole top of the board with the middle of the groove drawn on it, turned end for end as the board lies, so with its corner on the grid's zero the groove is where the design has it\. The file is placed with the Origin in the hand, before it is docked in BenchPilot\. Cut the juice groove in the top with BenchPilot/);
+    expect(showStep(groove.actions![3], 'groove', write)).toContain('the groove\'s line should be 25.5 mm in from end B and 19 mm in from edge A: measure it on the board');
+    // It attaches nothing and takes nothing off: the Origin comes out of BenchPilot, for the next file to be placed by hand, and the board stays.
+    expect(groove.actions!.join(' ')).not.toMatch(/Fix the board to the Shelf|tap "Scan"|Point 3: touch|Take the board off/);
+    expect(groove.actions!.slice(-2)).toEqual(['Lift the latches on the left and right of the dock by their finger handles, and pull the Origin away.', 'Leave the board and the Shelf exactly as they are: the pockets of the inlay are cut next, in the board as it lies.']);
+    expect(groove.inlay).toBeUndefined();
+    expect(pockets.groovePath).toEqual(groove.groovePath);
+    // The groove's line is still on the screen when the pockets are cut and fitted: a run of the pockets leaves it out.
+    expect(pockets.actions!.filter((a) => a.includes('The juice groove\'s line is on the screen as well, and is no part of this run: if the preview has it, tap "Edit Selection", then "Deselect All", select each pocket\'s outline in turn with the Origin over it and the green button on the right handle, and tap "Confirm Selection".'))).toHaveLength(1);
+    expect(insert.actions!.join(' ')).toContain('select every pocket\'s outline, and not the juice groove\'s line, where the run below chooses one outline.');
+    expect(insert.actions!.join(' ')).not.toContain('tap "Select All"');
+    expect(insert.actions!.some((a) => /Then take the board off the Workstation\.$/.test(a))).toBe(true);
+    // The order the cards are in does not change that: with the groove's card first, the steps are the same ones.
+    const grooveFirst = run({ ...design, finish: { ...finishOf(design), order: ['groove', 'inlay', 'corners', 'chamfer', 'roundover'] } }, names, origin);
+    expect(grooveFirst.map((s) => s.title)).toEqual(stages.map((s) => s.title));
+    // Every later step starts from the board with both in it.
+    for (const s of stages.slice(stages.indexOf(inlayStages[5]) + 1)) expect([s.title, !!s.groovePath, s.inlay?.filled]).toEqual([s.title, true, true]);
+    // A groove that is not the Origin's is cut where its card is, and the inlay's steps say nothing of it.
+    const elsewhere = run(design, names, { ...origin, groove: false });
+    expect(atOrigin(elsewhere).slice(0, 3)).toEqual([ATTACH, 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay']);
+    expect(elsewhere.filter((s) => s.finish === 'inlay').map((s) => `${s.summary} ${s.actions!.join(' ')}`).join(' ')).not.toMatch(/juice groove/);
+    expect(elsewhere.filter((s) => s.finish === 'inlay').map((s) => s.actions!.join(' ')).join(' ')).toContain('tap "Select All" where the run below chooses one outline.');
+    // A groove in the bottom face is another face: the board is attached again for it, bottom face up, when the inlay is done. On a
+    // Workstation that is not another scan: the tape is the Workstation's own, and the Origin goes back to the scan made for the inlay.
+    const under = run({ ...design, finish: { ...finishOf(design), groove: { ...finishOf(design).groove, side: 'bottom' } } }, names, origin);
+    expect(atOrigin(under)).toEqual([ATTACH, 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay', ATTACH, 'Juice groove: cut the groove with BenchPilot']);
+    expect(scans(under)).toEqual([ATTACH]);
+    const again = under.filter((s) => s.title === ATTACH)[1];
+    expect(again.finish).toBe('groove');
+    expect(returns(under)).toEqual([[ATTACH, 'Do not scan again: the Workstation\'s tape is as it was when it was scanned for the inlay, and the Origin has kept that scan. On the Origin tap "Scan", then "Workspaces", and tap the workspace the inlay was cut in. A workspace scanned from tape the Origin can see is shown bright, and this one is the last used unless the Origin has done other work since.']]);
+    const order = [/^Before the board is fixed down/, /^Fix the board to the Shelf of the Workstation bottom face up/, /^Bring the top of the board level with the Workstation's tape/, /^Do not scan again: /, /^Only if that workspace is greyed out, which is the Origin not knowing the tape it sees: tap "Scan", then "New Scan", then "Start Scan"/, /^Look at the tape indicator/, /^Point 3: touch end A, near edge A/]
+      .map((re) => again.actions!.findIndex((a) => re.test(a)));
+    expect(order.every((n) => n >= 0), JSON.stringify(order)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(again.summary).toMatch(/^Attach the board to the Workstation again, the other face up\. It is not scanned again: the Workstation's tape was scanned for the inlay and has not changed, so the Origin goes back to that workspace\. The grid is set afresh from the edges of the board, which has been off the Shelf since\. What was drawn for the inlay is still in the workspace, where the board lay then: leave it, and cut nothing of it\. The Origin is not docked in BenchPilot yet: the grid is set by hand\. /);
+    expect(hintsFor(again, under).map((h) => h.split(' ').slice(0, 4).join(' '))).toContain('Give the board a');
+    // With that groove's card first, it is the groove that scans and the inlay that goes back to its scan.
+    const underFirst = run({ ...design, finish: { ...finishOf(design), order: ['groove', 'inlay', 'corners', 'chamfer', 'roundover'], groove: { ...finishOf(design).groove, side: 'bottom' } } }, names, origin);
+    expect(scans(underFirst)).toEqual([ATTACH]);
+    expect(underFirst.find((s) => s.title === ATTACH)!.finish).toBe('groove');
+    expect(returns(underFirst).map(([title, a]) => [title, /scanned for the juice groove, and the Origin has kept that scan\. .* tap the workspace the juice groove was cut in\./.test(a)])).toEqual([[ATTACH, true]]);
+    // A groove in the bottom that is not the Origin's left no scan: the inlay scans the board.
+    expect(returns(run({ ...design, finish: { ...finishOf(design), order: ['groove', 'inlay', 'corners', 'chamfer', 'roundover'], groove: { ...finishOf(design).groove, side: 'bottom' } } }, names, { ...origin, groove: false }))).toEqual([]);
+    // A board with no inlay is attached and scanned for its groove, which is then the two steps of its own.
+    const alone = run({ ...design, finish: { ...finishOf(design), inlay: { ...finishOf(design).inlay, on: false } } }, names, origin);
+    expect(alone.filter((s) => s.finish === 'groove').map((s) => s.title)).toEqual([ATTACH, 'Juice groove: cut the groove with BenchPilot']);
+    expect(scans(alone)).toEqual([ATTACH]);
+    expect(alone.find((s) => s.finish === 'groove' && s.screens)!.actions!.slice(-1)).toEqual(['Take the board off the Workstation.']);
+    expect(alone.find((s) => s.finish === 'groove' && s.screens)!.lies).toBeUndefined();
+    // On the bench it is the same, with tape laid on the board: taped and scanned once for the top. Another face is taped and scanned
+    // afresh, since the tape came off with the board.
+    const byHand = { ...originFor(withPilot(PILOT_SHOP, false)), workstation: false };
+    const bench = run(design, names, byHand);
+    expect(atOrigin(bench)).toEqual(['Tape and scan the board', 'Juice groove: rout the groove', 'Inlay: clear the large pockets', 'Inlay: rout the small pockets and every wall', 'Inlay: insert the inlay']);
+    expect(fixes(bench)).toEqual(['Tape and scan the board']);
+    expect(bench.find((s) => s.title === 'Juice groove: rout the groove')!.actions!.slice(-1)).toEqual(['Switch the spindle off. Leave the board, its clamps and its tape exactly as they are: the pockets of the inlay are cut next, in the board as it lies.']);
+    const benchUnder = run({ ...design, finish: { ...finishOf(design), groove: { ...finishOf(design).groove, side: 'bottom' } } }, names, byHand);
+    expect(fixes(benchUnder)).toEqual(['Tape and scan the board', 'Tape and scan the board']);
+    expect(returns(benchUnder)).toEqual([]);
+    for (const s of benchUnder.filter((b) => b.title === 'Tape and scan the board')) expect(s.actions!.some((a) => a.startsWith('On the Origin tap "Scan", then "New Scan", then "Start Scan".'))).toBe(true);
+    // With BenchPilot on that bench both are scanned by hand before the Origin is docked, and each step says so.
+    const pilotUnder = run({ ...design, finish: { ...finishOf(design), groove: { ...finishOf(design).groove, side: 'bottom' } } }, names, originFor({ ...PILOT_SHOP, shaper: { ...PILOT_SHOP.shaper, workstation: false } }));
+    expect(pilotUnder.filter((s) => s.title === 'Tape and scan the board').map((s) => s.summary.includes('The Origin is not docked in BenchPilot yet: the scan and the grid are done by hand.'))).toEqual([true, true]);
+    // The steps are written for the order the work is done in, not the order of the cards. The horse's groove has its card after the top
+    // edge's and is cut before that edge all the same: a groove 3/8″ from the edge, which a 1/2″ rounded edge would then cut into, is left out
+    // and said to be, in a step of its own after the inlay's, and the board is attached for the inlay alone.
+    const into = run({ ...design, finish: { ...finishOf(design), roundover: { ...finishOf(design).roundover, radius: 0.5 }, groove: { ...finishOf(design).groove, inset: 0.375, align: false } } }, names, origin);
+    expect(finishOf(design).order.indexOf('groove')).toBeGreaterThan(finishOf(design).order.indexOf('roundover'));
+    expect(into.filter((s) => s.finish === 'groove').map((s) => [s.title, s.warning, !!s.groovePath])).toEqual([['Juice groove', 'A juice groove 3/8″ from the edge would cut into the 1/2″ rounded edge.', false]]);
+    expect(atOrigin(into)).toEqual([ATTACH, 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay']);
+    expect(into.find((s) => s.title === ATTACH)!.summary).not.toContain('attached once for everything cut in this face');
+    expect(into.findIndex((s) => s.finish === 'groove')).toBeGreaterThan(into.findIndex((s) => s.title === 'Inlay: make the pieces flush'));
   });
 
   it('cuts the groove along the line in its file, to the depth in the file and no deeper', () => {
-    expect(grooveStages.map((s) => s.title)).toEqual([
-      'Juice groove: scan the board on the Workstation',
-      'Juice groove: set the grid from the edges of the board',
-      'Juice groove: place the juice groove file',
-      'Juice groove: cut the groove with BenchPilot',
-    ]);
-    const cut = grooveStages[3], text = said(cut);
+    expect(grooveStages.map((s) => s.title)).toEqual(['Juice groove: cut the groove with BenchPilot']);
+    const cut = grooveStages[0], text = said(cut);
     // The groove of the epic: a 1/2″ bit, 1/4″ deep, its outer edge 1/2″ in from the long sides and 3/4″ in from the ends.
     expect(cut.groovePath).toMatchObject({ x0: 1, x1: 17.9, z0: 0.75, z1: 11.65, width: 0.5, depth: 0.25 });
     expect(cut.summary).toContain('Its outer edge is 3/4″ in from the two ends and 1/2″ in from the two long sides.');
@@ -807,7 +1096,11 @@ describe('the horse board cut with BenchPilot', () => {
       pilot: { file: 'horse - juice groove.svg', paths: 'The groove\'s line', passes: 3, pass: '0.1 inch', depthFrom: 'file', adaptive: true },
     }]);
     // The file is the one a groove cut by hand from a file uses: the line in grey, on the line, with the depth in it.
-    expect(said(grooveStages[2])).toContain('choose "horse - juice groove.svg"');
+    expect(said(grooveStages[0])).toContain('choose "horse - juice groove.svg"');
+    // It is placed before the bit is fitted and the Origin docked.
+    const run1 = ['Tap "Import", then "My Files", and choose "horse - juice groove.svg".', 'Press the green button to place it.', 'Switch the spindle off and unplug it, fit the 1/2″ juice groove (round-bottomed) bit', 'Dock the Origin in BenchPilot', 'Groove run: '].map((start) => cut.actions!.findIndex((a) => a.startsWith(start)));
+    expect(run1.every((n) => n >= 0), JSON.stringify(run1)).toBe(true);
+    expect(run1).toEqual([...run1].sort((a, b) => a - b));
     expect(grooveSvg(cut.groovePath!, size)).toMatch(/fill="none" stroke="#808080"[^>]* shaper:cutDepth="6\.35mm"/);
     // The Origin's base rides on the work, and the groove is close to the edge.
     expect(text).toContain('Set stock of the board\'s own thickness against every edge of the board that the Origin\'s base will hang past');
@@ -826,37 +1119,64 @@ describe('the horse board cut with BenchPilot', () => {
     };
     // Not lined up with the pattern: by hand the Origin cuts inside a rectangle drawn on it, and needs no file.
     const byHand = grooved({ align: false }, withPilotJob(PILOT_SHOP, 'groove', false));
-    expect(byHand.titles).toEqual(['scan the board on the Workstation', 'set the grid from the edges of the board', 'draw the rectangle on the Origin', 'rout the groove']);
-    // BenchPilot follows a line, so the same groove is cut from its file: the same four steps as a groove lined up.
+    expect(byHand.titles).toEqual(['rout the groove']);
+    expect(byHand.made[0].actions![0]).toBe('Tap "Design", then "Create", then "Rectangle".');
+    // BenchPilot follows a line, so the same groove is cut from its file, as a groove lined up is.
     const plain = grooved({ align: false }, PILOT_SHOP);
-    expect(plain.titles).toEqual(['scan the board on the Workstation', 'set the grid from the edges of the board', 'place the juice groove file', 'cut the groove with BenchPilot']);
+    expect(plain.titles).toEqual(['cut the groove with BenchPilot']);
+    expect(plain.made[0].actions![0]).toBe('Tap "Import", then "My Files", and choose "horse - juice groove.svg".');
     expect(plain.words).not.toMatch(/rectangle/);
-    expect(plain.made[3].groovePath).toMatchObject(byHand.made[3].groovePath!);
-    expect(plain.made[3].summary).toContain('Its outer edge is 3/4″ in from the two ends and 3/4″ in from the two long sides.');
+    expect(plain.made[0].groovePath).toMatchObject(byHand.made[0].groovePath!);
+    expect(plain.made[0].summary).toContain('Its outer edge is 3/4″ in from the two ends and 3/4″ in from the two long sides.');
     // In the bottom face the board is turned over on its length: bottom face up, edge A toward the person, end A still on their left.
     const under = grooved({ side: 'bottom' }, PILOT_SHOP);
-    expect(under.titles).toEqual(plain.titles);
-    expect(under.made[3].summary).toContain('Cut the juice groove in the bottom face with BenchPilot');
+    expect(under.titles).toEqual(['Attach the board to the Workstation', 'cut the groove with BenchPilot']);
+    expect(under.made[1].summary).toContain('Cut the juice groove in the bottom face with BenchPilot');
     expect(under.words).toContain('bottom face up, with edge B toward the Workstation\'s tape, edge A toward you and end A on your left');
     expect(under.words).toContain('from 19 mm to 296 mm from edge B, the edge away from you');
     expect(under.words).toContain('It is the whole bottom face of the board with the middle of the groove drawn on it');
     // The picture is made from the same plan as those words.
-    const drawn = groovePlan(under.made[3].groovePath!, size, origin);
+    const drawn = groovePlan(under.made[1].groovePath!, size, origin);
     expect([drawn.face, drawn.near, drawn.left]).toEqual(['bottom', 'A', 'A']);
     expect(drawn.span.y0 * 25.4).toBeCloseTo(19.05, 2);
   });
 
-  it('with "Cut Test Pocket" ticked, makes the trial in scrap with BenchPilot as the board\'s pockets are made: one pocket run from the test file, a fit run, and the Origin taken out before the board is scanned', () => {
+  it('cut with BenchPilot, the pictures still show the pieces on their wood and the trial\'s pocket in its scrap', () => {
+    const real = inlayAsBuilt(finishOf(design).inlay, design.built?.inlay);
+    const rout = inlayStages.find((s) => s.title === 'Inlay: rout the Yellowheart pieces with BenchPilot')!;
+    expect(rout.beside).toHaveLength(1);
+    expect(rout.besideCuts).toHaveLength(1);
+    expect(rout.besideCuts![0].kerf).toBe(origin.detailBit);
+    expect(rout.besideCuts![0].outlines.length).toBeGreaterThan(0);
+    expect(inlayStages.filter((s) => s.besideCuts)).toEqual([rout]);
+    const trial = run({ ...design, finish: { ...design.finish!, inlay: { ...design.finish!.inlay!, test: true } } }, names, origin).filter((s) => s.title.startsWith('Test Inlay: '));
+    const test = testPockets(real, [inlayStages[0].size[0], inlayStages[0].size[2]], origin.detailBit)!;
+    // The scrap is in the wood there is most of in the board, and its pocket is on it in the step that builds it.
+    expect(trial.map((s) => s.beside![0].pieces[0].species)).toEqual(['walnut', 'walnut']);
+    const pocket = [{ outlines: test.shapes.map((s) => s.d) }];
+    // Tried, the Yellowheart piece stands in the walnut's pocket.
+    expect(trial.map((s) => s.besideCuts)).toEqual([pocket, [{ ...pocket[0], woods: ['yellowheart'], stands: real.stock - real.depth / 4 }]]);
+  });
+
+  it('with "Cut Test Pocket" ticked, makes the trial in scrap with BenchPilot as the board\'s pockets are made: one pocket run from the test file, the pieces tried, and the Origin taken out before the board is scanned', () => {
     const tried = run({ ...design, finish: { ...design.finish!, inlay: { ...design.finish!.inlay!, test: true } } }, names, origin).filter((s) => s.finish === 'inlay');
     const trial = tried.filter((s) => s.title.startsWith('Test Inlay: '));
-    const at = tried.findIndex((s) => /scan the board/.test(s.title));
-    expect(tried.slice(at - 5, at)).toEqual(trial);
-    expect(trial.map((s) => s.title)).toEqual([
-      'Test Inlay: fix and scan the scrap', 'Test Inlay: place the test pockets file', 'Test Inlay: cut the pocket with BenchPilot', 'Test Inlay: measure the pocket', 'Test Inlay: find the offset that fits',
-    ]);
+    const at = tried.findIndex((s) => (s.actions ?? []).some((a) => a.startsWith('Fix the board to the Shelf of the Workstation')));
+    expect(tried.slice(at - 2, at)).toEqual(trial);
+    expect(trial.map((s) => s.title)).toEqual(['Test Inlay: build the test pocket', 'Test Inlay: verify the inlay fits']);
     // The board's own steps are as they were, but for the offer of a trial in the step that scans the board.
     const rest = tried.filter((s) => !s.title.startsWith('Test Inlay: '));
-    rest.forEach((s, i) => expect(s, s.title).toEqual(i === 2 ? { ...inlayStages[2], summary: inlayStages[2].summary.replace(/ The fit can be tried in scrap before this: .*$/, '') } : inlayStages[i]));
+    const ins = inlayStages.findIndex((s) => s.title === 'Inlay: insert the inlay');
+    rest.forEach((s, i) => expect(s, s.title).toEqual(i === 2 ? { ...inlayStages[2], summary: inlayStages[2].summary.replace(/ The fit can be tried in scrap before this: .*? in from its corner\.(?: BenchPilot cannot reach the whole of it either\.)?/, '') } : i === ins ? { ...inlayStages[ins], actions: s.actions } : inlayStages[i]));
+    // After a trial the step that inserts the inlay says first to cut every wall to the offset found, at the feed the trial's fit run was made
+    // at, and gives no second feed to choose between. Without a trial it offers the offset, and gives a feed of its own for the fit run.
+    const [after, plain] = [rest[ins].actions!, inlayStages[ins].actions!];
+    expect(after[0]).toMatch(/^Cut every wall to the "Offset" the test pocket found, before any piece is tried, at the feed the fit run in the test pocket was made at\. If that "Offset" was 0, the walls are there already and this run is not made\. That is the fit run set out below/);
+    expect(plain[0]).toMatch(/^If you cut a test pocket and found the offset that fits, cut every wall to it before any piece is tried\. That is the fit run set out below/);
+    const fed = plain.findIndex((a) => a.startsWith('The feed rate, '));
+    expect(plain[fed - 1]).toMatch(/^Fit run, for a piece that will not start:/);
+    expect(after[fed]).toBe('Make this run at the feed the fit run in the test pocket was made at: the "Offset" that fits at one feed may not be the one that fits at another. The feed rate shows at the bottom right of the screen while a cut runs, and is set on the Origin\'s display or with the feedrate knob on the side of BenchPilot.');
+    expect(after.filter((a, i) => i !== 0 && i !== fed)).toEqual(plain.filter((a, i) => i !== 0 && i !== fed));
     expect(rest).toHaveLength(inlayStages.length);
     expect(rest[2].summary).not.toContain('test pockets');
     // The scrap is scanned and the file placed by hand, the Origin not yet docked.
@@ -864,32 +1184,50 @@ describe('the horse board cut with BenchPilot', () => {
     // Before it is fixed down the scrap is put within BenchPilot's reach, as the board is: the patch the pocket takes is said, since nothing else says where it must lie.
     expect(trial[0].actions![0]).toMatch(/^Before the scrap is fixed down, put it under the middle of BenchPilot's travel: the pocket takes a patch of the scrap about [^,]+ by [^,]+, 1″ in from its corner, and BenchPilot has to carry the bit over all of it\./);
     expect(trial[0].actions![1]).toMatch(/^Fix the scrap to the Shelf of the Workstation/);
-    expect(trial[1].summary).toMatch(/^Put "horse - test pockets for BenchPilot\.svg" on the scrap\. It is the same pocket alone, as deep as the board's\./);
-    // The pocket run is the board's, from the file of the trial: the same passes, the same depth, and BenchPilot's reach said for the scrap.
-    const [cut, board] = [trial[2], inlayStages.find((s) => s.title === 'Inlay: cut the pockets with BenchPilot')!];
-    expect(cut.screens).toEqual([{ ...board.screens![0], pilot: { ...board.screens![0].pilot!, file: 'horse - test pockets for BenchPilot.svg' } }]);
-    expect(cut.summary).toMatch(/^Cut the pocket in the scrap with BenchPilot and the 1\/8″ up-spiral bit alone, 0\.2277 inch deep\./);
+    expect(trial[0].summary).toMatch(/ Put "horse - test pockets for BenchPilot\.svg" on the scrap\. It is the same pocket alone, half as deep as the board's: the trial is for the fit round the wall and not for the depth, and a piece started in a shallow pocket lifts out again\./);
+    // The pocket run is the board's, from the file of the trial, to half the board's depth: 2 passes of this shop's 0.1 inch where the board takes 3, and BenchPilot's reach said for the scrap.
+    const [cut, board] = [trial[0], inlayStages.find((s) => s.title === 'Inlay: cut the pockets with BenchPilot')!];
+    expect(board.screens![0]).toMatchObject({ depth: '0.2277 inch', pilot: { passes: 3 } });
+    expect(cut.screens).toEqual([{ ...board.screens![0], depth: '0.1139 inch', pilot: { ...board.screens![0].pilot!, file: 'horse - test pockets for BenchPilot.svg', passes: 2 } }]);
+    expect(cut.summary).toMatch(/ Cut the pocket in the scrap with BenchPilot and the 1\/8″ up-spiral bit alone, 0\.1139 inch deep\./);
     expect(cut.summary).toMatch(/BenchPilot's reach: Check on tool\. The limits of this BenchPilot have not been measured\. To cut the pockets of the trial cut/);
     expect(cut.actions!.join(' ')).toContain('If the scrap has moved at all, the cuts already made no longer lie where the file has them: start again on a fresh piece of scrap.');
-    expect(cut.actions!.join(' ')).not.toMatch(/the board/);
+    // Nothing in it speaks of the board but the feed: the trial is cut at the feed the board will be, and says whose wood that feed allows for.
+    expect(cut.actions!.filter((a) => !a.startsWith('The feed rate, ')).join(' ')).not.toMatch(/the board/);
+    expect(cut.actions!.filter((a) => a.startsWith('The feed rate, '))).toHaveLength(1);
     expect(cut.actions![cut.actions!.length - 1]).toBe('Leave the scrap and the Shelf exactly as they are, and the Origin docked.');
-    // The actions before the last are the board's own, but for what is said of work that has moved.
-    expect(cut.actions!.slice(0, -1).map((a) => a.replace(/If the scrap has moved.*fresh piece of scrap\./, ''))).toEqual(board.actions!.slice(0, -1).map((a) => a.replace(/If the board or the Shelf has moved.*placed again\./, '')));
-    // The depth is the file's, and is given in the shop's millimetres.
-    expect(said(trial[3])).toContain('The Origin was set to cut 5.78 mm.');
-    expect(said(trial[3])).toMatch(/Measure the pocket from one side of its wall to the other, along the scrap and across it\. The file has it [\d.]+ mm by [\d.]+ mm\./);
-    expect(said(trial[3])).not.toMatch(/inch|″|to within/);
-    // The fit run is the board's too, one outline at a time, and at the end the Origin comes out of BenchPilot: the board is scanned by hand.
-    const fit = trial[4];
-    expect(said(fit)).toContain('Cut the wall wider by 0.03 mm at a time and try the piece after every cut.');
-    expect(said(fit)).toContain('make the fit run again at −0.06 mm, then −0.09 mm');
-    expect(showStep(fit.screens![0].offset, 'inlay', write)).toBe('−0.03 mm');
-    expect(fit.screens).toEqual([{ name: 'Fit run', type: 'Inside', offset: '−0.00118 inch', depth: '0.2277 inch', bit: '⌀0.125 inch', kind: '1/8″ up-spiral', pilot: { ...board.screens![0].pilot!, file: 'horse - test pockets for BenchPilot.svg', paths: 'One outline: the tight piece\'s' } }]);
-    expect(fit.actions!.filter((a) => a.startsWith('Fit run,'))).toHaveLength(1);
-    expect(fit.actions!.filter((a) => a.startsWith('If a run stops before its end'))).toHaveLength(1);
-    expect(fit.actions!.join(' ')).toContain('Check that BenchPilot is still fastened down');
-    expect(fit.actions![fit.actions!.length - 2]).toBe('Stop at the first "Offset" at which the piece starts, and write that figure down, or 0 if it started as first cut. It is the "Offset" the pockets in the board are fitted from.');
-    expect(fit.actions![fit.actions!.length - 1]).toBe('Lift the latches on the left and right of the dock by their finger handles, and pull the Origin away. Then take the scrap off the Workstation. Keep the scrap: its pockets show how the fit was found.');
+    // Once the file is placed, the actions before the last are the board's own after its file is placed, but for what is said of work that has moved.
+    const placed = cut.actions!.findIndex((a) => a.startsWith('Tap "Import", then "My Files", and choose "horse - test pockets for BenchPilot.svg".'));
+    expect(placed).toBeGreaterThan(1);
+    const boardPlaced = board.actions!.findIndex((a) => a.startsWith('Press the green button to place it.'));
+    expect(boardPlaced).toBeGreaterThan(1);
+    expect(board.actions!.length - boardPlaced).toBeGreaterThan(4);
+    expect(cut.actions!.slice(placed + 1, -1).map((a) => a.replace(/If the scrap has moved.*fresh piece of scrap\./, ''))).toEqual(board.actions!.slice(boardPlaced + 1, -1).map((a) => a.replace(/If the board or the Shelf has moved.*placed again\./, '').replace(/ The juice groove's line is on the screen as well.*"Confirm Selection"\./, '').replace('"Depth" should read 0.2277 inch', '"Depth" should read 0.1139 inch').replace('it should count 3 passes', 'it should count 2 passes').replace('because some of the wood in this cut is harder', 'because the board, which is cut at the feed this trial is, has wood in it that is harder')));
+    // The pieces are tried, and the Origin comes out of BenchPilot: the board is scanned by hand. The depth is the file's, and is given in the shop's millimetres.
+    const verify = trial[1];
+    expect(said(verify)).toContain('Try the piece in the pocket cut for it in the scrap.');
+    expect(said(cut)).toContain('bit alone, 2.89 mm deep.');
+    expect(said(verify)).toContain('The pocket is half as deep as the board\'s, which is enough to show the fit: the depth is not tried here.');
+    expect(said(verify)).not.toMatch(/depth rod|Check how deep/);
+    expect(said(verify)).toContain('is cut wider by 0.03 mm at a time');
+    expect(said(verify)).not.toMatch(/inch|″|to within/);
+    // The run that cuts a tight pocket wider is in this step, with the Origin's screen for it: an "Inside" cut of the one outline from the trial's
+    // file, the first fit step outward, at the depth that file sets. The owner, at the bench, had to ask which cut type it was.
+    expect(verify.screens).toEqual([{ ...cut.screens![0], name: 'Fit run', type: 'Inside', offset: expect.stringMatching(/^−0\.0011\d* inch$/), pilot: { ...cut.screens![0].pilot!, paths: 'One outline: the tight piece\'s' } }]);
+    expect(showStep(verify.screens![0].offset, 'inlay', write)).toBe('−0.03 mm');
+    expect(said(verify)).toContain('Fit run, for a piece that will not start: push the Origin by hand over that piece\'s outline, set its cut type, on the left of the screen, to "Inside", set "Offset" to −0.03 mm, and leave "Depth" at 2.89 mm, which the file sets.');
+    expect(said(verify)).toContain('The cut type for a fit is "Inside", and neither "On-line" nor "Outside".');
+    expect(said(verify)).toContain('make the fit run again at −0.06 mm, then −0.09 mm');
+    expect(said(verify)).toContain('it should count 2 passes');
+    expect(said(verify)).toContain('If the scrap has moved at all');
+    // It has a picture too: the scrap with the piece standing in its pocket.
+    expect(verify.besideCuts![0].woods).toEqual(['yellowheart']);
+    expect(verify.actions![verify.actions!.length - 2]).toBe('Write down the "Offset" at which the piece starts, or 0 if it started as first cut. It is the "Offset" the pockets in the board are fitted from. Write down the feed the fit run was made at with it: the board\'s walls are cut to that "Offset" at the same feed.');
+    // The fit run has a feed to start at, twice the pocket run's since it only skims the wall, and the board's fit run is to be made at whatever feed this one is.
+    const feeds = [cut, verify].map((s) => /Start this cut at about (\d+) millimetres a minute\./.exec(s.actions!.find((a) => a.startsWith('The feed rate, '))!)![1]);
+    expect(feeds).toEqual(['290', '570']);
+    expect(verify.actions![verify.actions!.findIndex((a) => a.startsWith('The feed rate, ')) + 1]).toBe('Whatever feed the fit run is made at here, make it at the same feed in the board: the "Offset" that fits at one feed may not be the one that fits at another.');
+    expect(verify.actions![verify.actions!.length - 1]).toBe('Lift the latches on the left and right of the dock by their finger handles, and pull the Origin away. Then take the scrap off the Workstation. Keep the scrap: its pockets show how the fit was found.');
     for (const s of trial) {
       for (const screen of s.screens ?? []) expect(s.actions!.filter((a) => a.startsWith(`${screen.name}:`) || a.startsWith(`${screen.name},`)), `${s.title}: ${screen.name}`).toHaveLength(1);
       // The board is not drawn with pockets while they are only in scrap.
@@ -898,29 +1236,33 @@ describe('the horse board cut with BenchPilot', () => {
     }
     // The hints are the trial's own: the scrap's wood, the untried guides on the run BenchPilot makes, and no offer of a trial on the step that scans the board.
     const all = run({ ...design, finish: { ...design.finish!, inlay: { ...design.finish!.inlay!, test: true } } }, names, origin);
-    expect(hintsFor(trial[0], all)).toHaveLength(2);
+    expect(hintsFor(trial[0], all)).toHaveLength(5);
     expect(hintsFor(trial[0], all)[0]).toMatch(/^The offset that fits changes with the wood: a pocket in soft scrap gives a little where a harder board will not\./);
     // The pockets are near the corner of a small piece: what the Origin's base rides on there is said.
     expect(hintsFor(trial[0], all)[1]).toMatch(/^The pockets are only 1″ in from the corner of the scrap, so the Origin's base hangs past its edges there/);
-    expect(hintsFor(trial[2], all)[0]).toMatch(/^The steps for BenchPilot are written from Shaper's guides and have not been tried at a bench\./);
-    expect(hintsFor(trial[3], all)[0]).toMatch(/^Router bits have tolerances/);
-    expect(hintsFor(trial[4], all).join(' ')).toContain('Too tight at one offset and a little loose at the next is common');
+    expect(hintsFor(trial[0], all)[2]).toMatch(/^The last moment a wrong placing costs nothing is before the first cut\./);
+    expect(hintsFor(trial[0], all)[3]).toMatch(/^The steps for BenchPilot are written from Shaper's guides and have not been tried at a bench\./);
+    expect(hintsFor(trial[1], all).join(' ')).not.toContain('its pocket is too small');
+    expect(hintsFor(trial[1], all)[0]).toMatch(/^The test pocket is half as deep as the board's, on purpose\. A piece that starts in it fits/);
+    expect(hintsFor(trial[1], all).join(' ')).not.toMatch(/too shallow|Z Touch/);
+    expect(hintsFor(trial[1], all)[1]).toMatch(/^If anything else is wrong with the fit, adjust what needs it/);
+    expect(hintsFor(trial[1], all).join(' ')).toContain('Too tight at one offset and a little loose at the next is common');
     expect(hintsFor(rest[2], all).join(' ')).not.toContain('cut a test pocket in scrap before you touch the board');
     expect(hintsFor(inlayStages[2], stages)[0]).toContain('cut a test pocket in scrap before you touch the board');
   });
 
   it('says of every cut whether BenchPilot can reach it, names each run once, and never says "front" or "rear"', () => {
     const cutting = [...inlayStages, ...grooveStages].filter((s) => s.screens);
-    expect(cutting.map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: fit the pieces', 'Juice groove: cut the groove with BenchPilot']);
+    expect(cutting.map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay', 'Juice groove: cut the groove with BenchPilot']);
     for (const s of cutting) {
       // Every run on a screen is a run the step makes, named the same.
       for (const screen of s.screens!) expect(s.actions!.filter((a) => a.startsWith(`${screen.name}:`) || a.startsWith(`${screen.name},`)), `${s.title}: ${screen.name}`).toHaveLength(1);
       expect(s.screens!.every((screen) => screen.pilot)).toBe(true);
     }
-    for (const s of cutting.filter((c) => c.title !== 'Inlay: fit the pieces')) expect(s.summary, s.title).toMatch(/BenchPilot's reach: Check on tool\. The limits of this BenchPilot have not been measured\./);
+    for (const s of cutting.filter((c) => c.title !== 'Inlay: insert the inlay')) expect(s.summary, s.title).toMatch(/BenchPilot's reach: Check on tool\. The limits of this BenchPilot have not been measured\./);
     for (const s of [...inlayStages, ...grooveStages]) expect(`${s.summary} ${(s.actions ?? []).join(' ')} ${s.warning ?? ''}`, s.title).not.toMatch(/\b(front|rear)\b|\bthe back\b/);
     // The hint that these steps are from Shaper's guides and untried is on each step BenchPilot cuts, and names no side either.
-    for (const s of cutting.filter((c) => c.title !== 'Inlay: fit the pieces')) expect(hintsFor(s, stages)[0], s.title).toMatch(/^The steps for BenchPilot are written from Shaper's guides and have not been tried at a bench\./);
+    for (const s of cutting.filter((c) => c.title !== 'Inlay: insert the inlay')) expect(hintsFor(s, stages).filter((h) => /^The steps for BenchPilot are written from Shaper's guides and have not been tried at a bench\./.test(h)), s.title).toHaveLength(1);
     expect(hintsFor(inlayStages[2], stages)[0]).toContain('"horse - test pockets for BenchPilot.svg"');
   });
 
@@ -971,9 +1313,9 @@ describe('the horse board cut with BenchPilot', () => {
     };
     // 3/32″ on a board written in sixteenths, the Origin read as the board is written: the setting is 0.0938 inch, not the 1/8″ the board's rounding would make of it.
     const sixteenths = cutsOf(written('fraction', 1 / 16), shopAt(0.09375, 'board'));
-    expect(sixteenths.map((c) => c.s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: fit the pieces']);
+    expect(sixteenths.map((c) => c.s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay']);
     for (const { s, words } of sixteenths) {
-      if (s.title !== 'Inlay: fit the pieces') expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.0938 inch.');
+      if (s.title !== 'Inlay: insert the inlay') expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.0938 inch.');
       expect(words, s.title).toMatch(/it should count \d+ pass(es)?, none deeper than 0\.0938 inch\./);
       expect(words, s.title).not.toMatch(/Pass Depth" on and set it to 1\/8″|none deeper than 1\/8″/);
       for (const screen of s.screens!) expect(screen.pilot!.pass, s.title).toBe('0.0938 inch');
@@ -989,7 +1331,7 @@ describe('the horse board cut with BenchPilot', () => {
     // 1/64″ on a board written to the millimetre: 0.4 mm, not the 0 mm the rounding would make of it, and the count is that of 0.4 mm passes.
     const wholeMm = cutsOf(written('metric', 1 / 25.4), shopAt(0.015625, 'board'));
     for (const { s, words } of wholeMm) {
-      if (s.title !== 'Inlay: fit the pieces') expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.4 mm.');
+      if (s.title !== 'Inlay: insert the inlay') expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.4 mm.');
       expect(words, s.title).toMatch(/it should count \d+ passes, none deeper than 0\.4 mm\./);
       expect(words, s.title).not.toMatch(/set it to 0 mm|none deeper than 0 mm/);
     }
@@ -1010,7 +1352,7 @@ describe('the horse board cut with BenchPilot', () => {
     const { built: _measured, ...asDesigned } = design;
     const board: Design = { ...asDesigned, finish: { ...finishOf(design), inlay: { ...finishOf(design).inlay, depth: 0.2, stock: 0.25 } } };
     const cuts = run(board, names, originFor(tools, unitsOf(board))).filter((s) => s.finish === 'inlay' && s.screens);
-    expect(cuts.map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: fit the pieces']);
+    expect(cuts.map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: cut the pockets with BenchPilot', 'Inlay: insert the inlay']);
     for (const s of cuts) {
       const words = s.actions!.join('\n');
       // Every run is set to the bit's width, on the screen's table and in the count.
@@ -1018,7 +1360,7 @@ describe('the horse board cut with BenchPilot', () => {
       expect(words, s.title).toMatch(/none deeper than 0\.0625 inch\./);
       expect(words, s.title).not.toMatch(/none deeper than 0\.1 inch|set it to 0\.1 inch/);
       // Where the setting is made, the step says why it is not the figure under Tools.
-      if (s.title !== 'Inlay: fit the pieces') {
+      if (s.title !== 'Inlay: insert the inlay') {
         expect(words, s.title).toContain('Switch "Pass Depth" on and set it to 0.0625 inch, the width of this bit, which is where the Origin itself starts it: the 0.1 inch set under Tools is more than the bit is wide.');
       }
     }
@@ -1026,13 +1368,13 @@ describe('the horse board cut with BenchPilot', () => {
     expect(cuts[1].screens![0].pilot!.passes).toBe(4);
     expect(cuts[2].screens![0].pilot!.passes).toBe(4);
     // A bit as wide as the shop's figure or wider is given that figure, and nothing is said of the bit.
-    expect(inlayStages[5].actions!.join('\n')).toContain('Switch "Pass Depth" on and set it to 0.1 inch. Switch "Adaptive Speed"');
+    expect(inlayStages[3].actions!.join('\n')).toContain('Switch "Pass Depth" on and set it to 0.1 inch. Switch "Adaptive Speed"');
     // The juice groove's pass is kept to its own bit the same way: a Pilot pass depth of 3/4″ is cut at the 1/2″ its bit is wide.
     const deep: Tools = { ...tools, shaper: { ...PILOT_SHOP.shaper, pilot: { ...PILOT_SHOP.shaper.pilot, pass: 0.75 } } };
     const groove = run(design, names, originFor(deep, unitsOf(design))).find((s) => s.title === 'Juice groove: cut the groove with BenchPilot')!;
     expect(groove.actions!.join('\n')).toContain('Switch "Pass Depth" on and set it to 0.5 inch, the width of this bit, which is where the Origin itself starts it: the 0.75 inch set under Tools is more than the bit is wide.');
     expect(groove.screens![0].pilot).toMatchObject({ pass: '0.5 inch', passes: 1 });
-    expect(grooveStages[3].actions!.join('\n')).not.toContain('the width of this bit');
+    expect(grooveStages[0].actions!.join('\n')).not.toContain('the width of this bit');
     // Cutting by hand keeps its own deepest pass: nothing of this is said there.
     const byHand = run(board, names, originFor(withPilot(tools, false), unitsOf(board))).filter((s) => s.finish === 'inlay');
     expect(byHand.map((s) => (s.actions ?? []).join('\n')).join('\n')).not.toContain('the width of this bit');
@@ -1093,7 +1435,7 @@ describe('the horse board cut with BenchPilot', () => {
     expect(pieces.summary).toContain('keep the dust extractor on, and vacuum the cut out between the runs, with the spindle off.');
     expect(pockets.summary).toContain('A down-spiral bit presses its dust down into the pocket: keep the dust extractor on. Pilot Mode makes');
     // A bit that lifts its dust has nothing of this said.
-    expect(inlayStages[5].summary).not.toContain('dust is packing');
+    expect(inlayStages[3].summary).not.toContain('dust is packing');
     // Cut by hand a pass ends with the Origin in the hand and the bit lifted, and the pocket is vacuumed between passes as before.
     const byHand = run(design, names, originFor(withPilot(down, false))).filter((s) => s.finish === 'inlay');
     expect(byHand.map((s) => s.summary).join('\n')).toContain('out between passes');
@@ -1101,7 +1443,7 @@ describe('the horse board cut with BenchPilot', () => {
 
   it('says in the fit step how far an offset can go when measured limits leave little room, and nothing of it when they leave plenty', () => {
     /** The fit step's actions with limits measured on the Workstation and the board at a place. */
-    const fitWith = (limits: TypedLimits, board: PilotPlace['board']) => run(design, names, originFor(measured(limits, board))).find((s) => s.title === 'Inlay: fit the pieces')!.actions!.map((a) => showStep(a, 'inlay', write, true));
+    const fitWith = (limits: TypedLimits, board: PilotPlace['board']) => run(design, names, originFor(measured(limits, board))).find((s) => s.title === 'Inlay: insert the inlay')!.actions!.map((a) => showStep(a, 'inlay', write, true));
     const plan = inlayPilot(inlay, size, originFor(measured({ left: 0, right: 18, rear: 0, front: 11 })))!.pockets;
     // A limit toward the person 0.02″ past where the middle of the bit goes for the pockets, which is 0.51 mm: an offset is said to go as far as the
     // thousandth of an inch below that, 0.019″, which the Origin read in millimetres has as 0.48 mm.
@@ -1123,8 +1465,8 @@ describe('the horse board cut with BenchPilot', () => {
     const levelled = (tools: Tools) => run(design, names, originFor(tools)).filter((s) => (s.actions ?? []).some((a) => a.startsWith('Bring the top of the'))).map((s) => ({ title: s.title, actions: s.actions! }));
     const kit: Tools = { ...PILOT_SHOP, shaper: { ...PILOT_SHOP.shaper, pilot: { ...PILOT_SHOP.shaper.pilot, shelf: 'upgrade' } } };
     const withKit = levelled(kit), own = levelled(PILOT_SHOP);
-    // The wood for the pieces, the board for the pockets and the board for the groove are each fixed to the Shelf and levelled.
-    expect(withKit.map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Inlay: scan the board on the Workstation', 'Juice groove: scan the board on the Workstation']);
+    // The wood for the pieces is fixed to the Shelf and levelled, and so is the board, once for the pockets and the groove.
+    expect(withKit.map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces with BenchPilot', 'Attach the board to the Workstation']);
     expect(own.map((s) => s.title)).toEqual(withKit.map((s) => s.title));
     for (const s of withKit) {
       // As the kit's manual has it: the Shelf pushed up to the bar and locked with the leg hanging, the leg stood on the floor, then the dial.
@@ -1143,35 +1485,43 @@ describe('the horse board cut with BenchPilot', () => {
     }
     // The shelf is asked of a shop with a BenchPilot: with it taken out, the steps cut by hand are the ones written before there was one.
     expect(run(design, names, originFor(withPilot(kit, false)))).toEqual(run(design, names, originFor(withPilot(PILOT_SHOP, false))));
-    // Still in the shop with both jobs cut by hand, the shelf is the kit's all the same, and is levelled as the kit's.
+    // Still in the shop with both jobs cut by hand, the shelf is the kit's all the same, and is levelled as the kit's: for the pieces' wood, and for the board once.
     const hand = run(design, names, originFor(withPilotJob(withPilotJob(kit, 'inlay', false), 'groove', false)));
     expect(hand.some((s) => /BenchPilot/.test(`${s.title} ${s.summary}`))).toBe(false);
-    expect(hand.filter((s) => (s.actions ?? []).some((a) => a.includes('Fine Adjustment Dial')))).toHaveLength(3);
+    expect(hand.filter((s) => (s.actions ?? []).some((a) => a.includes('Fine Adjustment Dial'))).map((s) => s.title)).toEqual(['Inlay: rout the Yellowheart pieces', 'Attach the board to the Workstation']);
   });
 
   it('lowers the probe to the flat part of an edge that is already shaped, and says how to set the grid from square edges', () => {
     const PROBE = 'Press the green button to lower the probe until it is beside';
     /** The action that lowers the probe in a step that sets the grid, as the Origin read in millimetres has it. */
     const probe = (s: Stage) => showStep(s.actions!.find((a) => a.includes(PROBE))!, s.job, write, s.exact);
-    // The horse's groove is cut last, after both edges are rounded over 1/4″: the probe goes below the one and stops short of the other.
-    const grid = grooveStages[1];
+    const ATTACH = 'Attach the board to the Workstation';
+    /** The horse board without its inlay and with its finishing changed, and the step that attaches it for the groove: the one that sets the grid. */
+    const gridOf = (patch: Partial<ReturnType<typeof finishOf>>, setup = origin) => {
+      const made = run({ ...design, finish: { ...finishOf(design), inlay: { ...finishOf(design).inlay, on: false }, ...patch } }, names, setup);
+      return { made, grid: made.find((s) => s.title === ATTACH)! };
+    };
+    // A groove with no inlay is cut where its card is, last, after both edges are rounded over 1/4″: the probe goes below the one and stops short of the other.
+    const { made: alone, grid } = gridOf({});
+    expect(grid.finish).toBe('groove');
     expect(probe(grid)).toContain('until it is beside the flat part of the edge, more than 6.3 mm below the face that is up and no nearer than 6.3 mm to the face that is down, then tap "Set Depth". '
       + 'The edges of the board are already shaped, and a probe that meets the shaped part finds the edge short of where it is.');
-    expect(hintsFor(grid, stages)).toHaveLength(1);
-    expect(hintsFor(grid, stages)[0]).toContain('The ↑ on this cut\'s card, "Do this earlier", moves the cut ahead of the edge details');
-    // The inlay is cut first, from edges that are still square: the probe is lowered beside the edge, and nothing more is said.
-    expect(probe(inlayStages[3])).toContain('until it is beside the edge, then tap "Set Depth".');
-    expect(probe(inlayStages[3])).not.toContain('shaped');
-    expect(hintsFor(inlayStages[3], stages)).toEqual([]);
-    /** The horse board with its finishing changed, and the step that sets the grid for its groove. */
-    const gridOf = (patch: Partial<ReturnType<typeof finishOf>>) => {
-      const made = run({ ...design, finish: { ...finishOf(design), ...patch } }, names, origin);
-      return { made, grid: made.find((s) => s.title === 'Juice groove: set the grid from the edges of the board')! };
-    };
+    expect(hintsFor(grid, alone)).toHaveLength(2);
+    expect(hintsFor(grid, alone)[1]).toContain('The ↑ on this cut\'s card, "Do this earlier", moves the cut ahead of the edge details');
+    // The horse's own board is attached first, for its inlay and its groove, from edges that are still square: the probe is lowered beside the edge, and nothing more is said.
+    expect(probe(inlayStages[2])).toContain('until it is beside the edge, then tap "Set Depth".');
+    expect(probe(inlayStages[2])).not.toContain('shaped');
+    expect(hintsFor(inlayStages[2], stages).join(' ')).not.toContain('Do this earlier');
+    // Moved after the edge details, the step that attaches it has the hint too, after the others it has.
+    const late = run({ ...design, finish: { ...finishOf(design), order: ['corners', 'chamfer', 'roundover', 'inlay', 'groove'] } }, names, origin);
+    const lateAttach = late.find((s) => s.title === ATTACH)!;
+    expect(probe(lateAttach)).toContain('The edges of the board are already shaped');
+    expect(hintsFor(lateAttach, late).slice(-1)[0]).toContain('The ↑ on this cut\'s card, "Do this earlier", moves the cut ahead of the edge details');
     // The groove moved ahead of the edge details: the edges are square when it is cut, and the hint has nothing to say.
     const early = gridOf({ order: ['inlay', 'groove', 'corners', 'chamfer', 'roundover'] });
     expect(probe(early.grid)).not.toContain('shaped');
-    expect(hintsFor(early.grid, early.made)).toEqual([]);
+    expect(hintsFor(early.grid, early.made)).toHaveLength(1);
+    expect(hintsFor(early.grid, early.made).join(' ')).not.toContain('Do this earlier');
     // Bottom face up, the detail on the face that is up is the bottom's: 1/8″ there and 1/4″ on the top, which lies down.
     const under = gridOf({ chamfer: { ...finishOf(design).chamfer, size: 0.125 }, groove: { ...finishOf(design).groove, side: 'bottom' } });
     expect(probe(under.grid)).toContain('more than 3.2 mm below the face that is up and no nearer than 6.3 mm to the face that is down');
@@ -1179,7 +1529,7 @@ describe('the horse board cut with BenchPilot', () => {
     const top = gridOf({ chamfer: { ...finishOf(design).chamfer, on: false } });
     expect(probe(top.grid)).toContain('until it is beside the flat part of the edge, more than 6.3 mm below the face that is up, then tap "Set Depth".');
     // Cut by hand the grid is set the same way, and says the same.
-    const byHand = run(design, names, originFor(withPilot(PILOT_SHOP, false))).find((s) => s.title === 'Juice groove: set the grid from the edges of the board')!;
+    const byHand = gridOf({}, originFor(withPilot(PILOT_SHOP, false))).grid;
     expect(probe(byHand)).toBe(probe(grid));
   });
 
@@ -1187,20 +1537,24 @@ describe('the horse board cut with BenchPilot', () => {
     // The limits of the epic's example: 0 to 280 mm near to far, with the board's far edge at zero.
     const short = measured({ left: 0, right: 18, rear: 0, front: mm(280) });
     const out = run(design, names, originFor(short));
-    const groove = out.filter((s) => s.finish === 'groove');
-    expect(groove[0].warning).toMatch(/^BenchPilot cannot reach the groove where the board lies now/);
-    expect(showStep(groove[0].warning!, 'groove', write)).toContain('on the side toward you by 15.91 mm');
-    expect(groove[3].warning).toBe(groove[0].warning);
-    expect(groove[3].summary).toMatch(/BenchPilot's reach: Out of reach\.$/);
-    // With limits measured the board is put where Tools has it, which is where the reach was checked.
-    expect(groove[0].actions![0]).toContain('put it where Tools has it');
-    expect(groove[0].actions![0]).toContain('the corner where end A meets edge A, which is the corner away from you on your left, goes on that point');
+    // The board is attached once, for the groove and the pockets: the step that puts it down says what cannot be reached, and so does the cut.
+    const groove = out.filter((s) => s.finish === 'groove'), attach = out.find((s) => s.title === 'Attach the board to the Workstation')!;
+    expect(groove).toHaveLength(1);
+    expect(attach.warning).toMatch(/^BenchPilot cannot reach the groove where the board lies now/);
+    expect(showStep(attach.warning!, 'groove', write)).toContain('on the side toward you by 15.91 mm');
+    expect(groove[0].warning).toBe(attach.warning);
+    expect(groove[0].summary).toMatch(/BenchPilot's reach: Out of reach\.$/);
+    // With limits measured the board is put where Tools has it, which is where the reach was checked. The horse's board lies turned end for end.
+    expect(attach.actions![0]).toContain('put it where Tools has it');
+    expect(attach.actions![0]).toContain('the corner where end B meets edge B, which is the corner away from you on your left, goes on that point');
+    // A board whose every cut is in reach has no warning where it is attached.
+    expect(inlayStages[2].warning).toBeUndefined();
     // The pockets are well inside the same limits: they fit, and say on which side there is least room.
     const pockets = out.find((s) => s.title === 'Inlay: cut the pockets with BenchPilot')!;
     expect(pockets.summary).toContain('BenchPilot\'s reach: Fits measured limits. With the board where Tools has it, the least room is on the side away from you');
     expect(pockets.warning).toBeUndefined();
     // Nothing is clipped, moved or resized: the groove and the files are what they were.
-    expect(groove[3].groovePath).toEqual(grooveStages[3].groovePath);
+    expect(groove[0].groovePath).toEqual(grooveStages[0].groovePath);
     expect(shaperFiles(inlay, size, originFor(short), names, 'horse')).toEqual(shaperFiles(inlay, size, origin, names, 'horse'));
   });
 
@@ -1218,9 +1572,10 @@ describe('the horse board cut with BenchPilot', () => {
     // On a bench the board is taped and scanned as it is by hand, and the Workstation is not spoken of.
     const bench = run(design, names, originFor({ ...PILOT_SHOP, shaper: { ...PILOT_SHOP.shaper, workstation: false } }));
     const benchInlay = bench.filter((s) => s.finish === 'inlay');
-    expect(benchInlay[2].title).toBe('Inlay: tape and scan the board');
+    expect(benchInlay.slice(2, 4).map((s) => s.title)).toEqual(['Tape and scan the board', 'Inlay: cut the pockets with BenchPilot']);
+    expect(benchInlay[2].actions!.some((a) => a.startsWith('Lay the board on the bench'))).toBe(true);
     expect(benchInlay.map((s) => `${s.summary} ${(s.actions ?? []).join(' ')}`).join(' ')).not.toContain('Workstation');
-    expect(benchInlay[5].summary).toContain('Shaper gives an overall range of about');
+    expect(benchInlay[3].summary).toContain('Shaper gives an overall range of about');
   });
 
   it('changes no board that BenchPilot does not cut: a design with no inlay, and a groove that is the router table\'s', () => {
