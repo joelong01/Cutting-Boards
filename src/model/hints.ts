@@ -1,4 +1,4 @@
-import { TEST_INLAY } from './shaper';
+import { ATTACH_TITLE, TAPE_TITLE, TEST_INLAY } from './shaper';
 import type { Stage } from './types';
 
 /**
@@ -87,15 +87,18 @@ const POCKET_FLOOR = 'A small ridge left on the floor of a pocket holds the piec
 /**
  * The hint for a fit step coarser than a thousandth of an inch, which is a setting of the shop's
  * tools and not of the design: what it costs, and where it is changed. The step is read from the
- * stage's own instruction, the first offset it names. Nothing at a thousandth.
+ * stage's own words, the first offset or the first step wider that they name. Nothing at a thousandth.
  */
 const fitCoarse = (stage: Stage): string[] => {
   // On an Origin read in millimetres the step is written as it is entered there, 0.03 mm for a thousandth of an inch: it is the thousandths that are counted.
-  const step = Math.round(Number(/set "Offset" to −(\d*\.?\d+) inch/.exec((stage.actions ?? []).join(' '))?.[1] ?? 0) * 1e3) / 1e3;
+  const step = Math.round(Number(/(?:set "Offset" to −|cut wider by )(\d*\.?\d+) inch/.exec([stage.summary, ...(stage.actions ?? [])].join(' '))?.[1] ?? 0) * 1e3) / 1e3;
   if (!(step > 0.001 + 1e-9)) return [];
   const wider = Math.round(6 * step * 1000) / 1000;
   return [`A pocket cut wider ${step} inch at a time is easy to take past the fit: by the third cut it is ${wider} inch wider across than its piece, a gap that shows as a glue line. At 0.001 inch a cut the fit is found and not passed. The size of the step is the shop's setting, not this board's: in Tools, under the Shaper Origin, "Fit step" set to 1 makes these steps count by 0.001 inch.`];
 };
+// A trial whose pieces do not fit (`Inlay.test`): the cut that widens a tight pocket is in the step itself, with the Origin's screen. These say the rest.
+const FIT_HALF = 'The test pocket is half as deep as the board\'s, on purpose. A piece that starts in it fits, and lifts out again more easily than from a pocket of the whole depth. The trial says nothing of the depth: that is the board\'s own cut.';
+const FIT_OTHER = 'If anything else is wrong with the fit, adjust what needs it and cut again, in a fresh piece of scrap if this one is used up. The trial is done when the pieces fit in scrap.';
 const FIT_BETWEEN = 'Too tight at one offset and a little loose at the next is common, and the answer is a figure between the two: the Origin takes one. The file of test pockets lets you find that figure in scrap, where a loose pocket costs nothing.';
 const FIT_EDGE = 'A piece that will not start often only needs its bottom edge eased: a stroke or two of fine paper there helps it in and changes nothing at the top, which is the edge that shows.';
 const POCKET_PATCH = 'A pocket that has gone wrong is not the end of the board. The usual repair is an insert: a rectangle with rounded corners is routed over the mistake, a piece of wood milled to fit it is glued in and made flush, and the inlay\'s pocket is cut again in the insert. In a wood chosen for it, the insert can frame the inlay, and a mistake becomes a chance to make something unique.';
@@ -126,16 +129,18 @@ const SAND_PENCIL = 'It is easy to miss a patch at one grit and only see its scr
  * strips are cross cut, whether its slices are turned on end, and whether a face being made flat is end grain.
  */
 export function hintsFor(stage: Stage, stages: Stage[]): string[] {
+  // Attaching the board is the same step whatever is cut in it afterward (`attachBoard`): how it is held, and a grid set from shaped edges.
+  // An inlay's says first that the fit can be tried in scrap. Fixed to a Workstation, the board has no tape or clamps of its own to say anything of.
+  if (stage.title === ATTACH_TITLE || stage.title === TAPE_TITLE) {
+    return [...(stage.finish === 'inlay' ? testFirst(stage) : []), ...(stage.title === ATTACH_TITLE ? [BENCH_PUSH] : [BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN]), ...(gridShaped(stage) ? [GRID_SQUARE] : [])];
+  }
   if (stage.finish === 'inlay') {
     // A trial in scrap (`Inlay.test`) has steps of its own: what is said of holding and finding a board is not for a piece of scrap.
     if (stage.title.startsWith(`${TEST_INLAY}: `)) {
       const trial = stage.title.slice(TEST_INLAY.length + 2);
-      if (trial === 'fix and scan the scrap') return [TEST_WOOD, TEST_LEVEL];
-      if (trial === 'place the test pockets file') return [PLACE_TRIAL];
-      if (/^cut the pockets? with BenchPilot$/.test(trial)) return [PILOT_FIRST, POWER];
-      if (/^rout the pockets?$/.test(trial)) return [POCKET_FLOOR];
-      if (/^measure the pockets?$/.test(trial)) return [BIT_SIZE];
-      if (trial === 'find the offset that fits') return [...fitCoarse(stage), FIT_BETWEEN, FIT_EDGE];
+      // Building the pocket is the scrap fixed, the file placed and the cut made: its hints are those of all three, and the cut's go by who makes it.
+      if (/^build the test pockets?$/.test(trial)) return [TEST_WOOD, TEST_LEVEL, PLACE_TRIAL, ...((stage.screens ?? []).some((s) => s.pilot) ? [PILOT_FIRST, POWER] : [POCKET_FLOOR])];
+      if (trial === 'verify the inlay fits') return [FIT_HALF, FIT_OTHER, ...fitCoarse(stage), FIT_BETWEEN, FIT_EDGE];
       return [];
     }
     const what = stage.title.replace(/^Inlay: /, '');
@@ -143,24 +148,19 @@ export function hintsFor(stage: Stage, stages: Stage[]): string[] {
     if (/^rout the .* pieces$/.test(what)) return [BIT_SIZE, PIECES_TAPE, PIECES_SKIN, POWER];
     // BenchPilot feeds the cut itself: what is said of taking the clean cut slowly is not for it.
     if (/^rout the .* pieces with BenchPilot$/.test(what)) return [PILOT_FIRST, BIT_SIZE, PIECES_TAPE, POWER];
-    if (what === 'cut the pockets with BenchPilot') return [PILOT_FIRST, POWER];
-    if (what === 'tape and scan the board') return [...testFirst(stage), BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN];
-    if (what === 'scan the board on the Workstation') return [...testFirst(stage), BENCH_PUSH];
-    if (what === 'set the grid from the edges of the board') return gridShaped(stage) ? [GRID_SQUARE] : [];
-    if (what === 'place the pockets file') return [PLACE_TRIAL, POWER];
-    if (/^clear the large pockets/.test(what) || /^rout the (small )?pockets/.test(what)) return [POCKET_FLOOR];
-    if (what === 'fit the pieces') return [...fitCoarse(stage), FIT_BETWEEN, FIT_EDGE, POCKET_PATCH];
-    if (what === 'glue the pieces in') return [GLUE_DUST];
+    // The first step that cuts the pockets starts by placing their file (`inlayStages`): it has the hint of that as well, ahead of its own.
+    const places = (stage.actions ?? []).some((a) => a === 'Press the green button to place it.');
+    const led = places ? [PLACE_TRIAL] : [];
+    if (what === 'cut the pockets with BenchPilot') return [...led, PILOT_FIRST, POWER];
+    if (/^clear the large pockets/.test(what) || /^rout the (small )?pockets/.test(what)) return [...led, POCKET_FLOOR, ...(places ? [POWER] : [])];
+    if (what === 'insert the inlay') return [...fitCoarse(stage), FIT_BETWEEN, FIT_EDGE, POCKET_PATCH, GLUE_DUST];
     if (what === 'make the pieces flush') return [FLUSH_THIN];
     return [];
   }
   if (stage.finish === 'groove') {
-    // Cut with the Origin the groove is several stages, and only the one that cuts has screens; cut with a router it is one.
+    // Cut with the Origin the groove has a stage that cuts, with screens, and one that attaches the board, answered above; cut with a router it is one stage.
     if (!stages.some((s) => s.finish === 'groove' && s.screens)) return [GROOVE_SCRAP, GROOVE_BURN];
     if (stage.screens) return stage.screens.some((s) => s.pilot) ? [PILOT_FIRST, GROOVE_SCRAP, GROOVE_SCORCH, POWER] : [GROOVE_SCRAP, POWER];
-    if (stage.title === 'Juice groove: tape and scan the board') return [BENCH_HOLD, BENCH_PUSH, BENCH_LEVEL, TAPE_CLEAN];
-    if (stage.title === 'Juice groove: scan the board on the Workstation') return [BENCH_PUSH];
-    if (stage.title === 'Juice groove: set the grid from the edges of the board') return gridShaped(stage) ? [GRID_SQUARE] : [];
     return [];
   }
   if (stage.finish === 'chamfer' || stage.finish === 'roundover') return [EDGE_ORDER];

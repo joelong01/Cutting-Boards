@@ -4,10 +4,10 @@ import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, typ
 import { inches, roundTo } from './fractions';
 import { finishOf } from './finish';
 import { newId } from './ids';
-import { INLAY_MILL_TITLE, INLAY_THROUGH, fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages, pocketDepthWords } from './shaper';
+import { ATTACH_TITLE, INLAY_MILL_TITLE, INLAY_THROUGH, TAPE_TITLE, fileBase, grooveCrossesInlay, grooveName, grooveStages, inlayStages, pocketDepthWords } from './shaper';
 import { inlayAsBuilt } from './inlay';
 import { BEST_SHAPER, pilots, type OriginUse } from './tools';
-import type { AccentStrip, Design, Finish, FinishPart, Inlay, PatternStrip, Stage, Step, StripSpec } from './types';
+import type { AccentStrip, Design, Finish, FinishPart, Inlay, PatternStrip, Slice, Stage, Step, StripSpec } from './types';
 
 export { describeSelector, expandStrips, matches } from './actions';
 
@@ -221,7 +221,8 @@ const clearOf = (f: Required<Finish>): { clear?: number } => {
 /**
  * The finishing steps a design can have. They are not in its list of steps: each is on or off in
  * the design's `finish`, they always come last, and they are done in the order the design gives
- * (`Finish.order`), not the order of this list.
+ * (`Finish.order`), not the order of this list. One thing overrides that order: a juice groove the
+ * Origin cuts in the face an inlay is cut in is done just ahead of the inlay (`together` in `run`).
  */
 export const FINISH_STEPS: { part: FinishPart; title: string; action: (f: Required<Finish>) => Action }[] = [
   { part: 'corners', title: 'Corner detail', action: (f) => ({ type: 'roundCorners', radius: f.corners.radius, ...(f.corners.by === 'jig' ? { by: 'jig' as const } : {}) }) },
@@ -495,9 +496,17 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
   // The finishing steps are done to the board as it was measured, when that has been typed in.
   const last = glued.kind === 'panel' && !glued.error ? asBuilt(glued, design.built) : glued;
   if (last.kind === 'panel' && !last.error) {
-    const finish = finishOf(design);
+    const asked = finishOf(design);
     // The inlay as it is cut: for the wood as it was measured, when that has been typed in.
-    const inlay = inlayAsBuilt(finish.inlay, design.built?.inlay);
+    const inlay = inlayAsBuilt(asked.inlay, design.built?.inlay);
+    // A face of the board is attached for the Origin once, for everything cut in it. An inlay and a juice groove that the Origin cuts in the
+    // top face are cut in the one attaching, the groove and then the pockets, so that the board comes off once, to have the pieces glued in.
+    // The groove is then done where the inlay is, just ahead of it, whatever place the design's order gives it: the order the work is done in
+    // is the one every step is written for, so a groove cut ahead of its face's edge detail stays clear of it (`clearOf`).
+    // An inlay with no outline the bit can cut has a stage that says so and none that fixes the board down: its groove is then fixed down for itself.
+    const together = asked.groove.on && !!shaper.groove && asked.groove.side !== 'bottom'
+      && inlayStages(last, inlay, shaper, names, fileBase(design.name)).some((s) => s.title === ATTACH_TITLE || s.title === TAPE_TITLE);
+    const finish: Required<Finish> = together ? { ...asked, order: asked.order.flatMap((p) => (p === 'groove' ? [] : p === 'inlay' ? ['groove' as const, p] : [p])) } : asked;
     // The template is for the groove: without a groove there is nothing to make one for.
     // In the design's order, the template just before its groove.
     const inOrder = finish.order.flatMap((p) => (p === 'groove' ? ['template' as const, p] : [p]));
@@ -512,6 +521,31 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
     };
     for (const p of inOrder) {
       const before = finishing[finishing.length - 1] ?? last;
+      // Cut in the attaching of the inlay, the groove has its stage among the inlay's.
+      if (together && (p === 'groove' || p === 'template')) continue;
+      if (p === 'inlay' && together) {
+        const base = fileBase(design.name), t = FINISH_STEPS.find((s) => s.part === 'groove')!;
+        const cut = perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names);
+        if (cut.groovePath) {
+          // The inlay's stages up to the one that attaches the board, the groove's cut in the board as it then lies, and the rest of the
+          // inlay's, made afresh from the board with the groove in it so that every stage after them starts from that board.
+          const first = inlayStages(before, inlay, shaper, names, base, cut.groovePath);
+          const attached = first.findIndex((s) => s.title === ATTACH_TITLE || s.title === TAPE_TITLE);
+          finishing.push(...first.slice(0, attached + 1));
+          const lying = inlay.turned ? { near: 'A' as const, left: 'B' as const } : { near: 'B' as const, left: 'A' as const };
+          for (const s of grooveStages(before, cut, shaper, finish.groove.align || pilots(shaper, 'groove') ? grooveName(base) : undefined, lying)) add(s);
+          const rest = inlayStages(finishing[finishing.length - 1], inlay, shaper, names, base, cut.groovePath).slice(attached + 1);
+          finishing.push(...rest.map((s) => (grooved ? { ...s, groovePath: grooved } : s)));
+          inlaid = rest[rest.length - 1]?.inlay ?? inlaid;
+          continue;
+        }
+        // A groove that cannot be cut says so in its own stage, after the inlay's, which are then the inlay's alone.
+        const made = inlayStages(before, inlay, shaper, names, base);
+        finishing.push(...made);
+        inlaid = made[made.length - 1]?.inlay ?? inlaid;
+        add(cut);
+        continue;
+      }
       if (p === 'inlay') {
         // An inlay is many stages, written for the Shaper Origin as the shop has it set up.
         const made = inlayStages(before, inlay, shaper, names, fileBase(design.name));
@@ -550,6 +584,8 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
     if (last !== glued) for (const s of finishing) s.exact = true;
     if (finishing.length) {
       const first: Stage[] = [];
+      // The wood milled for the inlay's pieces, as it is: it lies beside the board in the step that measures them both.
+      let wood: Slice[] | undefined;
       if (hasInlay) {
         // The wood for an inlay's pieces is milled before anything is measured, wherever the inlay comes in the finishing: it cannot be
         // measured until it is milled, and the board and that wood are then measured, and typed into the app, in one go. That step is
@@ -558,10 +594,11 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
         // board from an inlay's step reads the board the inlay is cut into. What it says is wrong with the inlay is kept as it was
         // found for the wood as measured: the inlay's card shows it.
         const [mill] = finishing.splice(milled, 1);
+        wood = mill.beside;
         const { inlay: _inlaid, groovePath: _grooved, exact: _exact, warning: _warning, ...asDesigned } = inlay === finish.inlay ? mill : inlayStages(last, finish.inlay, shaper, names, fileBase(design.name))[0];
         first.push({ ...asDesigned, slices: last.slices, size: last.size, finishing: last.finishing, ...(mill.warning ? { warning: mill.warning } : {}) });
       }
-      finishing.unshift(...first, measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper) } : undefined));
+      finishing.unshift(...first, measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper), wood } : undefined));
     }
   }
   return { parts, steps, finishing };
@@ -596,9 +633,10 @@ function asBuilt(glued: Stage, built: Design['built']): Stage {
  * The stage that measures the glued board, before anything is cut into it: the board as it will
  * be finished (`board`), which is the one the recipe makes (`glued`) unless another size was
  * typed in. Its sizes are a rule's, so they are written the preferred way. A board with an inlay
- * (`inlay`: as designed, as it is cut, and how deep its pockets are in the words of the steps
- * that cut them) has the wood milled for its pieces measured too, since the depth of every cut
- * in it and in the pockets follows from that thickness.
+ * (`inlay`: as designed, as it is cut, how deep its pockets are in the words of the steps
+ * that cut them, and the wood milled for its pieces) has that wood measured too, since the depth
+ * of every cut in it and in the pockets follows from its thickness. The wood lies beside the
+ * board in the step's picture, as it is and not as designed: it is what is measured.
  *
  * The step is three things, kept apart. Its summary and actions are the instruction: measure,
  * and come back to the app if a measurement is off. `entered.said` is what the app was told,
@@ -607,7 +645,7 @@ function asBuilt(glued: Stage, built: Design['built']): Stage {
  * A board may be off by 1/32″. The inlay's wood may be off by half of what the cut that frees
  * the pieces goes past it (`INLAY_THROUGH`): thicker than that and the pieces are not cut free.
  */
-function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay; deep: string }): Stage {
+function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay; deep: string; wood?: Slice[] }): Stage {
   const [L, , W] = board.size;
   const changed = board !== glued;
   // Which of the two sides differs from the recipe's: only a side that does was typed, or it was typed as the recipe has it, which comes to the same.
@@ -632,6 +670,8 @@ function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut
   ];
   return {
     kind: 'panel', slices: board.slices, size: board.size, title: BUILT_TITLE, finish: 'built',
+    // The wood milled for the inlay's pieces is measured here with the board, and lies beside it in the picture as it did when it was milled.
+    ...(inlay?.wood ? { beside: inlay.wood } : {}),
     // A size that was measured is written as it was measured, the inlay's wood as much as the board.
     ...(changed || wood ? { exact: true as const } : {}),
     summary: `Measure the board as it has come out${inlay ? ' and the wood milled for the inlay\'s pieces' : ''}, and come back to the app if ${inlay ? `the board is off by more than 1/32″ or the wood by more than ${INLAY_THROUGH / 2} inch` : 'it is off by more than 1/32″'}.`,

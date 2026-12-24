@@ -306,13 +306,14 @@ a numbered step with its own picture and instruction:
   With **Cut with the Shaper Origin** ticked on its card, which is the same choice as the Origin
   for **Juice groove** under Tools, it is cut with the Origin and there is no template. A groove
   lined up with the pattern is cut from a file: the card offers **juice groove.svg**, the whole
-  face of the board with the middle of the groove drawn on it, and the steps are scan the board,
-  set the grid, place that file with its corner on the grid's zero, and rout along its line, with
+  face of the board with the middle of the groove drawn on it. It is two steps. The first fixes
+  the board down: it is taped and scanned, or attached to the Workstation, and the grid is set.
+  The second places that file with its corner on the grid's zero and routs along its line, with
   no offset: the Origin gives a cut on the line none. **Export → SVG files for the Shaper
   Origin** saves that file too. One
-  not lined up needs no file. Its steps are scan the board, set the grid from edge B and end A,
-  draw a rectangle on the Origin the size of the board with its corner on the grid's zero, and
-  rout inside it with the distance from the edge as the offset: a pass at a time (the **Groove
+  not lined up needs no file. Its second step
+  draws a rectangle on the Origin the size of the board with its corner on the grid's zero, and
+  routs inside it with the distance from the edge as the offset: a pass at a time (the **Groove
   pass, by hand** under Tools, 2 mm to begin with and never more than the bit is wide), then once
   more 0.1 mm deeper. With **AutoPass**
   ticked under Tools the passes are left to it. A groove that is not the same distance from
@@ -938,30 +939,76 @@ board's edges are square to set the Origin's grid from.
   its outline as a guide and each pocket as an inside cut at its depth; one of pieces for each
   wood, laid out on the piece of wood they are cut from as outside cuts; and a list of every
   piece as a CSV. They are in millimetres at true size.
-- With them is a file for a trial cut, "name - test pockets.svg": the same pockets alone, at the same
-  depth, an inch in from the corner of a piece of scrap just big enough for them. Routed into scrap
-  first, it shows whether the pieces fit before the board is cut. The step that scans the board says
-  how big a piece of scrap it needs.
-- **Cut Test Pocket**, on the inlay's card, makes that trial part of the instructions. Ticked, five
-  steps called **Test Inlay** come just before the board is scanned: fix and scan the scrap, place
-  the test pockets file, cut the pockets with the small bit as the board's are cut (by hand or with
-  BenchPilot), measure what was really cut, and find the offset that fits. The trial states no
-  tolerance to pass: the pockets are cut at offset 0, the size of the pieces, and then wider a fit
-  step at a time until a piece just starts, and that offset is written down for the board. What
-  its measuring step has you read off calipers is in decimals and never fractions, and the depth
-  it names is the one the step that cut the pockets set. Outlines cut as drawn have their sharp
-  corners eased before any wall is cut wider, as in the board. With BenchPilot the scrap is put
-  within reach before it is fixed down. Unticked,
-  as it is to begin with, the steps are as they were. The tick is saved with the design.
+- With them is a file for a trial cut, "name - test pockets.svg": the same pockets alone, half as
+  deep, an inch in from the corner of a piece of scrap just big enough for them. Routed into scrap
+  first, it shows whether the pieces fit before the board is cut. The step that fixes the board
+  down says how big a piece of scrap it needs.
+- A trial is cut half as deep as the board's pockets, because it is there to find the offset and
+  not the depth: the wall decides the fit, a piece is only started in a dry pocket, and it lifts
+  out of a shallow one more easily. That is half the cutting and thinner scrap. The depth is not
+  tried in scrap, and the trial's steps and hints no longer measure it.
+- **Cut Test Pocket**, on the inlay's card, makes that trial part of the instructions. Ticked, two
+  steps called **Test Inlay** come just before the step that fixes the board down. The first builds the test
+  pocket: the scrap is fixed and scanned, the test pockets file placed, and the pockets cut with
+  the small bit as the board's are cut (by hand or with BenchPilot). The second verifies that the
+  inlay fits. The trial states no tolerance to pass: the pockets are cut at offset 0, the size of
+  the pieces, and then wider a fit step at a time until a piece just starts, and that offset is
+  written down for the board.
+- The second has the pieces tried, and says in the step itself how a pocket too tight is cut
+  wider: an "Inside" cut round the wall at a small negative offset, a fit step at a time, at the
+  depth the pocket was cut to. The Origin's screen for that cut is drawn beside the step. It says
+  that the cut is neither "On-line", which cuts half the bit past the line, nor "Outside". Its
+  hints say the rest, shortly. Outlines cut as drawn have their sharp corners eased before any
+  wall is cut wider, as in the board. With BenchPilot the scrap is put within reach before it is
+  fixed down. Unticked, as it is to begin with, the steps are as they were. The tick is saved
+  with the design.
+- After a trial, "insert the inlay" cuts every wall of the board to the offset the trial found
+  before any piece is tried, and says so first. With BenchPilot it is made at the feed the
+  trial's fit run was made at. Without a trial the pieces are tried first.
+- The picture of a step shows the wood it is done to. A step that routs a wood's pieces shows that
+  wood beside the board with the pieces drawn on it as their file lays them out, the cut round each
+  as wide as the bit. Both steps of a trial show its scrap, in the wood there is most of in the
+  board: with its pockets cut, and then with the pieces standing in them, each in its own wood.
 - On an Origin read in millimetres the fit steps are even: a thousandth of an inch is entered as
   0.03 mm, and the cuts after it are at 0.06 mm and 0.09 mm, in the trial and in the board.
 - At the bench the inlay is a run of steps, each written one numbered action at a time, with
   every setting the Origin needs: mill the wood, measure it with the board, rout each wood's
-  pieces, tape and scan the board, set the grid from edge B and end A, place the pockets file,
-  clear the large pockets,
-  rout the small ones and every wall, fit, glue, and make flush. The pieces are cut first so
+  pieces, fix the board down, cut the pockets (clear the large ones, then rout the small ones and
+  every wall), insert the inlay, and make the pieces flush. The pieces are cut first so
   each can be tried in its pocket while the board is still scanned. Tape laid by hand goes past
   the cuts on the side away from you, where the Origin's forward camera looks.
+- A step is something made, with one picture of it. Fixing the board down is one step, **Tape and
+  scan the board**, or **Attach the board to the Workstation** with a Workstation ticked under
+  Tools: the board is fixed, scanned, and its grid set from edge B and end A. The first step that
+  cuts the board then places the pockets file and cuts: its picture is the board with its pockets.
+  "Insert the inlay" tries each piece dry, cuts a tight pocket wider a fit step at a time, and
+  then glues the pieces in: its picture is the board with the pieces in it. So the pictures, the
+  step list and the movie of the build have one view for each thing made, not one for each action.
+- A face of the board is fixed down once for everything the Origin cuts in it. With the juice
+  groove the Origin's and in the top, the board is fixed down, the groove is cut, then the
+  pockets, and the board comes off only when the pieces fit: wherever the groove's card is in
+  the order, which the card says. The groove's step leaves the board as it lies. A groove too
+  near an edge detail that is cut after it is left out, and said to be, as it is when its card
+  comes first. An inlay with no outline the bit can cut fixes nothing down: its groove then has
+  the step that fixes the board down for itself, and the board comes off when the groove is cut.
+- The step that fixes the board down says to keep the grid's touches clear of corners that are
+  already rounded, whichever cut the board is fixed down for.
+- "Z Touch" is said to be made over wood that has not been cut: over a groove or a pocket the bit
+  finds the floor of it, and the next cut is that much too deep.
+- The juice groove's file is the board as it lies when the groove is cut, not as the design draws
+  it: end A on the left for a board fixed down as drawn, end B for one turned end for end for
+  its inlay, and turned over for a groove in the bottom. It matters when the groove is not the
+  same all round: lined up with the pattern, the brick board's groove can be 3/8″ from one end
+  and 1 5/8″ from the other. The file, BenchPilot's picture and the distances the step has you
+  measure are one line, turned once, so they cannot disagree. Export the files again after
+  changing which edge is at the top at the Origin: a file saved before is the other way round.
+- A groove in the bottom is another face, so the board is fixed down again for it. On a
+  Workstation it is not scanned again: the Workstation's tape has not changed, so the step goes
+  back to the workspace of the first scan, under **Scan → Workspaces**, and sets the grid afresh.
+  It scans anew only if that workspace is greyed out. On a bench the tape came off with the
+  board, so each face is taped and scanned.
+- **Design meets reality** draws the wood milled for the pieces beside the board, as thick as it
+  was measured: the two are measured in that one step.
 - A wood's piece is held to the scrap under it by painter's tape on both and CA glue between, and
   lifted from its widest part: carpet tape grips so hard that a thin part breaks as it is lifted.
 - With an inlay ticked, **Design meets reality** also has **Inlay wood as built**: the thickness the
@@ -984,7 +1031,7 @@ board's edges are square to set the Origin's grid from.
   edge at the top would bring the inlay nearer to you.
 - When the board was measured at another size, the head of the instructions says so: the size as measured,
   the size the recipe makes, and that the steps up to **Design meets reality** are for the recipe's board.
-- From the scan to the fit, each step's picture shows the board as it lies at the Origin, turned end for
+- From the step that fixes the board down to the fit, each step's picture shows the board as it lies at the Origin, turned end for
   end if it is, with its two edges and two ends named, on screen and on the printed sheet.
 - Under Tools, the Shaper Origin's and BenchPilot's own figures are written the way the Origin is read:
   with the Origin set to millimetres, a bit is 3.175 mm, a pass 2.54 mm and BenchPilot's limits are in
@@ -999,7 +1046,7 @@ board's edges are square to set the Origin's grid from.
 - A board whose inlay pieces are already cut is kept with the tests, with the files it was cut from: a
   change that would alter the pockets still to be cut in it fails a test. The designs made so far, and
   the Origin files exported for them, are in `designs/`.
-- With **Fit step** under Tools coarser than 0.001″, a hint at the fitting step says what that costs, a gap
+- With **Fit step** under Tools coarser than 0.001″, a hint at "insert the inlay" says what that costs, a gap
   that shows by the third cut, and where to change it.
 - The steps that clear a pocket say to plunge again in any part shut off by a narrow neck, at every depth,
   and name the outlines the small bit clears by what was done to them. The grid's step checks for tape
@@ -1028,13 +1075,14 @@ board's edges are square to set the Origin's grid from.
   The band the bit cuts is drawn where the cut type and the sign of the offset put it: a fit run,
   "Inside" at a negative offset, reaches outside the line, which is the pocket cut wider.
   A cut on the line takes no offset on the Origin: its table says so, and its drawing has a dash.
-- With a Workstation ticked under Tools, the board step is "scan the board on the Workstation".
+- With a Workstation ticked under Tools, the board is fixed to its Shelf and scanned there, with no tape
+  laid, in the step **Attach the board to the Workstation**: the inlay's, or the groove's own.
   Shaper writes no method for a flat board bigger than the Workstation's Shelf: the step says to
   prop what hangs past it, and the tape indicator is the check that the far pockets can be cut.
 - The button names, the tape, the grid, the cut types and the offsets are from Shaper's own
   guides. Shaper publishes no written method for inlays: the depth, the corners, the glue and
   making flush are ordinary practice. A negative offset moves an inside cut outward, which
-  widens a pocket: the step that fits the pieces says so.
+  widens a pocket: the step that inserts the inlay says so.
 - **Export → SVG files for the Shaper Origin** saves every file the steps name for the Origin,
   asking only once: the inlay's, which are the ones the buttons on its card save, and the juice
   groove's when that is cut from a file. The menu says how many files there are and what they
@@ -1146,6 +1194,17 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
   between passes to vacuum.
 - With **Piece tables** on, a run's table adds its file, the paths to select, the passes and
   the pass depth, and that Roughing Passes is off and Adaptive Speed as set.
+- Every run says how fast to feed. It says where the feed shows and is set, its range (1 to 45
+  inches a minute; on an Origin read in millimetres, 25 to about 1140, which the screen marks
+  "MMPM"), and that with Adaptive Speed on the screen reads "AUTO" and the Origin adjusts it.
+- It gives a feed to start at, and calls it the app's opinion: Shaper gives no feed for
+  BenchPilot. It starts from the 10 inches a minute Shaper gives for an Origin moved by hand in
+  hardwood, its bit cutting as deep as it is wide. A shallower pass is fed faster in proportion
+  and a deeper one slower, by half at most. A fit run, which only skims a wall, is fed twice as
+  fast. Purpleheart, padauk, yellowheart, hickory, bloodwood and wenge, harder than hard maple,
+  are fed a quarter slower. The step says which of these it applied, and to test and adjust.
+- A trial is cut at the feed the board will be, so its figure allows for the board's wood. The
+  step says what a wrong feed looks like: scorching is too slow, a rough wall too fast.
 - These steps are written from Shaper's own pages and have not been tried at a bench: a hint on
   each cutting step says so. Shaper's pages do not say what is done where a pocket is narrower
   than the bit, nor that the preview shows how far BenchPilot can carry the bit: so the floor of
@@ -1349,8 +1408,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 851 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 104 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 862 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 107 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

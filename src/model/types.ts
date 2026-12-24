@@ -146,6 +146,17 @@ export interface Stage {
    */
   beside?: Slice[];
   /**
+   * What is cut in the wood lying beside the work, one entry for each piece of `beside` in the
+   * same order: outlines as path data in inches on its top face, x along it and y across it from
+   * the corner its file is measured from. With `kerf` each outline is a piece cut free by a bit
+   * that wide running round the outside of it: the pieces of an inlay on the wood they are routed
+   * from. Without, each is a pocket: a trial cut in scrap. A pocket is empty unless `woods` names
+   * the wood of the piece tried in each, one for each outline: that piece then stands in its
+   * pocket, `stands` above the top, as a piece does that is started and not pushed home. The view
+   * draws them on that wood.
+   */
+  besideCuts?: { outlines: string[]; kerf?: number; woods?: string[]; stands?: number }[];
+  /**
    * How the board lies in front of the person for this step, when the step depends on it: as it
    * is drawn everywhere else, with end A on the left and edge B toward them, or turned end for
    * end. The picture of such a step is drawn that way round, with its edges and ends named.

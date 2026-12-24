@@ -14,7 +14,7 @@ import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
 import { InlayEditor } from './InlayEditor';
 import { inlayAsBuilt, withArt, withoutArt } from '../model/inlay';
 import { drawingFromFile } from './inlayFile';
-import { fileBase, fitNote, grooveFileFor, inlayPilot, shaperFiles, turnAdvice } from '../model/shaper';
+import { ATTACH_TITLE, TAPE_TITLE, fileBase, fitNote, grooveFileFor, inlayPilot, shaperFiles, turnAdvice } from '../model/shaper';
 import { groovePlan } from '../model/pilot';
 import { PilotPlan } from './PilotPlan';
 import { download } from '../model/storage';
@@ -139,7 +139,11 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   // The step that cuts that groove, which says where it goes.
   const grooveCut = grooveSaved ? stages.find((st) => st.finish === 'groove' && st.groovePath) : undefined;
   // The groove as BenchPilot is to cut it: the same plan its steps are written from.
-  const groovePilot = grooveCut && grooveByPilot ? groovePlan(grooveCut.groovePath!, [grooveCut.size[0], grooveCut.size[2]], origin) : undefined;
+  const groovePilot = grooveCut && grooveByPilot ? groovePlan(grooveCut.groovePath!, [grooveCut.size[0], grooveCut.size[2]], origin, grooveCut.lies === 'turned') : undefined;
+  // A groove the Origin cuts in the face the inlay is in is cut while the board is fixed down for the inlay, wherever its card is: the step
+  // before its cut is then the inlay's, the one that fixes the board down.
+  const grooveAt = finishAt('groove'), grooveBefore = grooveAt > 0 ? stages[grooveAt - 1] : undefined;
+  const grooveWithInlay = grooveBefore?.finish === 'inlay' && (grooveBefore.title === ATTACH_TITLE || grooveBefore.title === TAPE_TITLE);
   const grooved = write ? write('groove') : board;
   const anyTouch = finish.groove.on || finish.chamfer.on || finish.corners.on || finish.roundover.on || finish.inlay.on;
   // ---- the inlay: drawings brought in as SVG files, placed and given woods in a window of their own
@@ -212,6 +216,8 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   /**
    * The number on the inlay's card: the numbers of its steps, `mine`, from first to last. Its first, milling the wood for the
    * pieces, is done before the board is measured, so the measuring step lies between it and the rest: it is then written apart, as "6, 8–17".
+   * A juice groove cut while the board is attached for the inlay has its step among the inlay's: the range runs over that step, which is
+   * the number on the groove's own card.
    */
   const inlayNumber = (mine: number[]) => {
     const first = numberOf(mine[0]).split('–')[0], last = numberOf(mine[mine.length - 1]).split('–').pop();
@@ -293,7 +299,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               <button className="place-inlay" disabled={!panel} onClick={() => { setPlaceArt(null); setPlacing(true); }} title="Add, replace and remove drawings, move, size and turn each on the board, and set the wood of each outline">Place and set woods…</button>
             </div>
             {inlayNote && <small className="hint inlay-note">{inlayNote}</small>}
-            <label className="check test-tick" title={'Adds the steps of a trial, "Test Inlay", before the board is scanned: the same pockets are cut in a piece of scrap from the file of test pockets, measured, and the pieces tried in them to find the offset that fits. Unticked, the step that scans the board only says that the fit can be tried.'}>
+            <label className="check test-tick" title={'Adds the two steps of a trial, "Test Inlay", before the board is scanned: the same pockets are cut in a piece of scrap from the file of test pockets, and the pieces are tried in them to verify that the inlay fits. Unticked, the step that scans the board only says that the fit can be tried.'}>
               <input type="checkbox" aria-label="Cut Test Pocket" checked={inlay.test === true} onChange={(e) => { const { test: _, ...rest } = inlay; setInlay(e.target.checked ? { ...rest, test: true } : rest); }} />
               Cut Test Pocket
             </label>
@@ -840,6 +846,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
             </label>
           )}
           {grooveByOrigin && pilotTick('groove')}
+          {grooveWithInlay && <small className="hint with-inlay">Cut while the board is fixed down for the inlay: a face of the board is fixed down once for everything cut in it, so the groove is cut just before the inlay's pockets, wherever this card is in the order.</small>}
           {groovePilot && <PilotPlan plan={groovePilot} what="Groove" say={sayFor('groove')} />}
           {grooveByOrigin && !grooveSaved && <small className="hint origin-groove">Cut with the Shaper Origin: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
           {grooveSaved && (

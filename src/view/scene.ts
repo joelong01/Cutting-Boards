@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { basisFor, bbox, boxCenter, boxSize, cross, dot, faceNormal, normalize, scale, sub } from '../model/geometry';
 import type { Piece, Plane, Slice, Species, Stage, Vec3 } from '../model/types';
 import { pathRuns } from '../model/svg';
+import { band } from './band';
 import { clearOfGroove, clipToBox, type Box2 } from './clip';
 import { makeWoodTexture } from './textures';
 
@@ -27,7 +28,7 @@ interface SliceNode {
   pieces: Piece[];
   triPiece: number[];
   outline?: THREE.Box3Helper;
-  /** Meshes drawn on the slice that are not its wood: the outlines of an inlay on a panel's top. */
+  /** Meshes drawn on the slice that are not its wood: the outlines of an inlay on a panel's top, or what is cut in a piece of wood lying beside the work. */
   extras?: THREE.Mesh[];
 }
 
@@ -98,6 +99,33 @@ function outlineShapes(d: string): THREE.Shape[] {
     else outers.push(r);
   }
   return outers.map((o) => o.path);
+}
+
+/**
+ * A flat geometry drawn in x and y, laid face up on a top: its y becomes the board's z, and it is
+ * moved to `at`. Every point of it is given the same `shade`, and the place in the wood's
+ * picture that `grain` gives for where it lies, so that wood drawn on wood runs the way it should.
+ */
+function laidFlat(geo: THREE.BufferGeometry, at: Vec3, shade: number, grain: (x: number, z: number) => [number, number]): THREE.BufferGeometry {
+  geo.rotateX(Math.PI / 2);
+  geo.translate(at[0], at[1], at[2]);
+  const position = geo.getAttribute('position'), count = position.count;
+  const up = new Float32Array(count * 3), tint = new Float32Array(count * 3).fill(shade), uv = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    up[i * 3 + 1] = 1;
+    [uv[i * 2], uv[i * 2 + 1]] = grain(position.getX(i), position.getZ(i));
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(up, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  // Laying it flat turned its face down: each triangle is wound the other way to face up again.
+  const index = geo.getIndex();
+  if (index) for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    index.setX(i, index.getX(i + 1));
+    index.setX(i + 1, a);
+  }
+  return geo;
 }
 
 interface Shown {
@@ -189,6 +217,8 @@ export class BoardScene {
   private lineMaterial = new THREE.LineBasicMaterial({ color: 0x1a120c, transparent: true, opacity: 0.32 });
   // An empty pocket of an inlay: the shadow in it, over the wood of the board.
   private pocketMaterial = new THREE.MeshBasicMaterial({ color: 0x1c130d, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+  // The cut a bit leaves round a piece it has cut free: dark right through, since its triangles overlap.
+  private kerfMaterial = new THREE.MeshBasicMaterial({ color: 0x2a1c13, side: THREE.DoubleSide });
   private species = new Map<string, Species>();
   private shown: Shown | null = null;
   private gap = 0.5;
@@ -267,6 +297,7 @@ export class BoardScene {
     }
     this.controls.dispose();
     this.pocketMaterial.dispose();
+    this.kerfMaterial.dispose();
     for (const m of this.materials.values()) {
       m.map?.dispose();
       m.dispose();
@@ -450,6 +481,11 @@ export class BoardScene {
     // Pieces just made for the next step (accent strips, milled but not yet placed) wait there too.
     const waiting = [...(stage.aside ?? []), ...(stage.beside ?? [])];
     const aside = waiting.map((s) => this.buildSlice(s));
+    // What the stage cuts in the wood beside the work is drawn on that wood: `beside` comes after what is set aside.
+    (stage.besideCuts ?? []).forEach((cut, i) => {
+      const node = aside[(stage.aside?.length ?? 0) + i];
+      if (node) this.buildCuts(node, cut);
+    });
     for (const n of aside) this.root.add(n.group);
     const parked = aside.length ? bbox(waiting.flatMap((s) => s.pieces)) : null;
     this.shown = {
@@ -551,29 +587,74 @@ export class BoardScene {
     }
     node.extras = [];
     for (const [wood, shapes] of byWood) {
-      const geo = kept ? clippedTo(new THREE.ShapeGeometry(shapes, 10), kept) : new THREE.ShapeGeometry(shapes, 10);
-      // Drawn in x and y, the outline is laid flat: its y is the board's z.
-      geo.rotateX(Math.PI / 2);
-      geo.translate(0, top + INLAY_LIFT, 0);
-      const count = geo.getAttribute('position').count;
-      const up = new Float32Array(count * 3), white = new Float32Array(count * 3).fill(1.02);
-      for (let i = 0; i < count; i++) up[i * 3 + 1] = 1;
-      geo.setAttribute('normal', new THREE.BufferAttribute(up, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(white, 3));
+      const flat = kept ? clippedTo(new THREE.ShapeGeometry(shapes, 10), kept) : new THREE.ShapeGeometry(shapes, 10);
       // The wood's grain runs along the board, as the pieces are cut.
-      const uv = geo.getAttribute('uv');
-      for (let i = 0; i < count; i++) uv.setXY(i, uv.getX(i) / 6, uv.getY(i) / 1.5);
-      // Laying the outline flat turned its face down: each triangle is wound the other way to face up again.
-      const index = geo.getIndex();
-      if (index) for (let i = 0; i < index.count; i += 3) {
-        const a = index.getX(i);
-        index.setX(i, index.getX(i + 1));
-        index.setX(i + 1, a);
-      }
+      const geo = laidFlat(flat, [0, top + INLAY_LIFT, 0], 1.02, (x, z) => [x / 6, z / 1.5]);
       const mesh = new THREE.Mesh(geo, inlay.filled ? this.material(wood, 'long') : this.pocketMaterial);
       node.group.add(mesh);
       node.extras.push(mesh);
     }
+  }
+
+  /**
+   * Draw what a stage cuts in a piece of wood lying beside the work (`Stage.besideCuts`) on its
+   * top, measured from its low corner. Pockets are shadows, as an empty pocket in the board is,
+   * or have the pieces tried in them standing up out of them, each in its own wood.
+   * Pieces cut free have the cut round them: a dark band twice the bit wide down each outline,
+   * and over it the piece itself in the wood it lies in, which leaves the band showing only
+   * outside the piece, as wide as the bit. The piece is drawn as the top under it is, so that
+   * the wood looks whole but for the cut. The meshes belong to the wood's node and are not picked.
+   */
+  private buildCuts(node: SliceNode, cut: NonNullable<Stage['besideCuts']>[number]) {
+    const wood = node.pieces[0];
+    if (!wood) return;
+    const box = bbox(node.pieces), top = box.max[1];
+    const shapes = cut.outlines.flatMap(outlineShapes);
+    if (!shapes.length) return;
+    node.extras = [];
+    /** Add one flat layer to the wood's node, `lift` layers above its top. */
+    const layer = (geo: THREE.BufferGeometry, lift: number, material: THREE.Material, shade: number, grain: (x: number, z: number) => [number, number]) => {
+      const mesh = new THREE.Mesh(laidFlat(geo, [box.min[0], top + lift * INLAY_LIFT, box.min[2]], shade, grain), material);
+      node.group.add(mesh);
+      node.extras!.push(mesh);
+    };
+    if (cut.kerf === undefined) {
+      if (!cut.woods) {
+        layer(new THREE.ShapeGeometry(shapes, 10), 1, this.pocketMaterial, 1, () => [0, 0]);
+        return;
+      }
+      // A piece tried in its pocket: its outline made solid from the top of the wood up. Drawn in x and y and made thick along z, it is
+      // laid flat by the same turn as a flat shape, which here leaves every face of it looking outward: only its height has to be set.
+      const stands = cut.stands ?? 0;
+      const byWood = new Map<string, THREE.Shape[]>();
+      cut.outlines.forEach((d, i) => byWood.set(cut.woods![i] ?? '', [...(byWood.get(cut.woods![i] ?? '') ?? []), ...outlineShapes(d)]));
+      for (const [species, outlines] of byWood) {
+        const geo = new THREE.ExtrudeGeometry(outlines, { depth: stands, bevelEnabled: false, curveSegments: 10 });
+        geo.rotateX(Math.PI / 2);
+        geo.translate(box.min[0], top + stands, box.min[2]);
+        const position = geo.getAttribute('position'), uv = geo.getAttribute('uv');
+        // The grain runs along the wood, as the pieces are cut.
+        for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / 6, position.getZ(i) / 1.5);
+        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(1.02), 3));
+        const mesh = new THREE.Mesh(geo, this.material(species, 'long'));
+        node.group.add(mesh);
+        node.extras.push(mesh);
+      }
+      return;
+    }
+    const xy: number[] = [];
+    for (const shape of shapes) for (const run of [shape, ...shape.holes]) for (const v of band(run.getPoints(10).map((p) => [p.x, p.y] as [number, number]), 2 * cut.kerf)) xy.push(v);
+    const kerf = new THREE.BufferGeometry();
+    const position = new Float32Array((xy.length / 2) * 3);
+    for (let i = 0; i < xy.length / 2; i++) {
+      position[i * 3] = xy[i * 2];
+      position[i * 3 + 1] = xy[i * 2 + 1];
+    }
+    kerf.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    layer(kerf, 1, this.kerfMaterial, 1, () => [0, 0]);
+    // The same shade and the same place in the grain as `buildSlice` gives the top of this wood, lying long grain up.
+    const ou = (wood.tone * 37.13) % 1, ov = (wood.tone * 91.7) % 1;
+    layer(new THREE.ShapeGeometry(shapes, 10), 2, this.material(wood.species, 'long'), 0.88 + 0.2 * wood.tone, (x, z) => [x / 6 + ou, -z / 1.5 + ov]);
   }
 
   /** Add or remove the outline box on each slice to match the highlight list. Panels are never outlined. */
