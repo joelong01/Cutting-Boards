@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { boardFrame, grooveFrame, inlayWoods, offBoard, outlinesBox, placedShapes, snappedMove, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood, type Placed } from '../model/inlay';
+import { boardFrame, grooveFrame, inlayWoods, offBoard, outlinesBox, placedShapes, snappedMove, withAnchor, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood, type Placed } from '../model/inlay';
 import { speciesById } from '../model/species';
 import { turnAdvice } from '../model/shaper';
 import { fieldLength, fieldMark } from '../model/units';
-import type { GroovePath, Inlay, Species, Stage } from '../model/types';
+import type { Anchor, GroovePath, Inlay, Species, Stage } from '../model/types';
 import { drawingFromFile } from './inlayFile';
 import { Len } from './inputs';
 import { useShow } from './show';
@@ -20,6 +20,8 @@ interface Props {
   first?: string | null;
   /** The board's juice groove, when it has one: it is drawn on the plan, and one in the top can be what a drawing is measured from. */
   groove?: GroovePath;
+  /** Which of the board's two sizes were typed in as measured: the plan marks each of those "as built". */
+  measured?: { length: boolean; width: boolean };
   onChange: (inlay: Inlay) => void;
   onClose: () => void;
 }
@@ -63,17 +65,19 @@ function FileButton({ label, name, title, className, onFile }: { label: string; 
  * chosen is given to all that are picked. A right click on an outline opens a menu for what is
  * picked: delete it, or give it a wood; the Delete key deletes what is picked too. Nothing is
  * drawn here: the outlines come from SVG files, which are added, replaced by a newer file and
- * removed from the list beside the plan or from the menu of a right click. Closes on Escape, on
- * its ✕, or on Done.
+ * removed from the list beside the plan or from the menu of a right click. Round the plan are the
+ * sizes of what it shows: the board's length and width, marked "as built" when they were typed in
+ * as measured, the length and width inside its juice groove, and under it in words how wide the
+ * groove is and how far in from the board's edges. A drawing can be anchored to what its distances
+ * are measured from, the juice groove or the board's edges, with a tick under them: it then goes
+ * with that when an edit moves it (`withAnchors`), and while it is anchored it is measured from what
+ * it is anchored to. Closes on Escape, on its ✕, or on Done.
  */
-export function InlayEditor({ inlay, board, species, bit, first, groove, onChange, onClose }: Props) {
+export function InlayEditor({ inlay, board, species, bit, first, groove, measured, onChange, onClose }: Props) {
   const size: [number, number] = [board.size[0], board.size[2]];
   // The inside of a groove in the top is the boundary the eye sees: distances start out measured from it.
   const inside = grooveFrame(groove);
-  const [fromGroove, setFromGroove] = useState(true);
-  const frame = inside && fromGroove ? inside : boardFrame(size);
-  /** What the distances are measured from, in words for a title. */
-  const edgeOf = (side: string) => (inside && fromGroove ? `the inside of the juice groove along ${side}` : `${side} of the board`);
+  const [fromGrooveSaid, setFromGroove] = useState(true);
   const svg = useRef<SVGSVGElement>(null);
   const show = useShow();
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -85,6 +89,13 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
   const [note, setNote] = useState<string | null>(null);
   const shapes = useMemo(() => placedShapes(inlay, size, bit), [inlay, size[0], size[1], bit]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = inlay.art.find((a) => a.id === art) ?? inlay.art[0];
+  // An anchored drawing is measured from what it is anchored to: those are the distances it keeps.
+  const fromGroove = chosen?.anchor ? chosen.anchor === 'groove' : fromGrooveSaid;
+  const frame = inside && fromGroove ? inside : boardFrame(size);
+  /** What the distances are measured from, in words for a title. */
+  const edgeOf = (side: string) => (inside && fromGroove ? `the inside of the juice groove along ${side}` : `${side} of the board`);
+  // What a tick in Anchor anchors the chosen drawing to: what it is measured from.
+  const anchorTo: Anchor = inside && fromGroove ? 'groove' : 'edges';
 
   /** Take the picked outlines off the board, and shut the menu. */
   const removePicked = () => {
@@ -250,6 +261,35 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
   const setChosen = (patch: Parameters<typeof withArtSet>[2]) => chosen && onChange(withArtSet(inlay, chosen.id, patch));
   const margin = Math.max(size[0], size[1]) * 0.06;
   const hair = size[0] / 700;
+  /** A length as the plan writes it: the figure a field would show, with its mark. */
+  const len = (v: number) => `${fieldLength(v, show.units)}${fieldMark(show.units)}`;
+  // The sizes written round the plan, each on a line of its own outside the board: nearest the board the length and
+  // width inside the juice groove, whichever face it is in, then the board's own, then the names of its edges and ends.
+  const a = groove ? groove.width / 2 : 0;
+  const within = groove && { x0: groove.x0 + a, y0: groove.z0 + a, x1: groove.x1 - a, y1: groove.z1 - a };
+  const rows = within ? { inside: margin * 0.45, board: margin * 1.1, names: margin * 1.8 } : { inside: 0, board: margin * 0.45, names: margin * 1.15 };
+  // The plan's type is sized from the longer side of the board, so on a long narrow board the words after a figure can be longer than the
+  // line the figure is on, and would hide it: such a line carries its figure alone. A letter is taken to be half as wide as the type is tall.
+  const type = margin * 0.36;
+  /** What a line `long` carries: the figure and the words after it when they fit on it with room to spare, the figure alone when they do not. */
+  const figure = (v: number, words: string, long: number) => (`${len(v)}${words}`.length * type * 0.5 < long * 0.8 ? `${len(v)}${words}` : len(v));
+  const sizes = [
+    { name: 'board length', along: true, from: 0, to: size[0], out: rows.board, text: figure(size[0], measured?.length ? ' as built' : '', size[0]) },
+    { name: 'board width', along: false, from: 0, to: size[1], out: rows.board, text: figure(size[1], measured?.width ? ' as built' : '', size[1]) },
+    ...(within ? [
+      { name: 'groove length', along: true, from: within.x0, to: within.x1, out: rows.inside, text: figure(within.x1 - within.x0, ' inside the groove', within.x1 - within.x0) },
+      { name: 'groove width', along: false, from: within.y0, to: within.y1, out: rows.inside, text: figure(within.y1 - within.y0, ' inside the groove', within.y1 - within.y0) },
+    ] : []),
+  ];
+  // The room round the board for those lines, and under it for the line that says where the groove is.
+  const pad = { top: rows.names + margin * 0.5, left: rows.names + margin * 0.5, right: margin, bottom: groove ? margin * 1.7 : margin };
+  // From each edge of the board to the groove's outer edge: end A, end B, edge A and edge B. A groove is cut one distance in all round.
+  const margins = groove ? [groove.x0 - a, size[0] - groove.x1 - a, groove.z0 - a, size[1] - groove.z1 - a] : [];
+  // The juice groove in words: how wide it is, and how far its outer edge is in from the board's edges, when that is one distance all round.
+  const grooveSays = groove && `Juice groove${groove.bottom ? ', in the bottom face' : ''}: ${len(groove.width)} wide`
+    + (margins.every((v) => Math.abs(v - margins[0]) < 1e-6) ? `, its outer edge ${len(margins[0])} in from every edge of the board.` : '.');
+  // Those words are under the middle of the board, and no wider than the room there: on a board much wider than it is long they are set smaller, to stay inside the plan.
+  const saysType = grooveSays ? Math.min(type, (size[0] + 2 * pad.right) * 0.96 / (grooveSays.length * 0.5)) : type;
   // How many places the bit cannot follow an outline as drawn: each is ringed on the plan.
   const marked = shapes.reduce((sum, s) => sum + (s.marks?.length ?? 0), 0);
   // A drawing part way through a drag is drawn where it would land.
@@ -274,7 +314,7 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
         </header>
         <div className="inlay-body">
           <svg
-            ref={svg} className="inlay-plan" viewBox={`${-margin} ${-margin} ${size[0] + 2 * margin} ${size[1] + 2 * margin}`}
+            ref={svg} className="inlay-plan" viewBox={`${-pad.left} ${-pad.top} ${size[0] + pad.left + pad.right} ${size[1] + pad.top + pad.bottom}`}
             onPointerDown={pressBoard} onPointerMove={move} onPointerUp={release} onPointerCancel={() => setDrag(null)}
             onContextMenu={(e) => {
               // A right click off every outline: the menu for the board, which adds a drawing.
@@ -286,10 +326,28 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
             {top.map((f, i) => <polygon key={i} points={f.points} fill={speciesById(species, f.wood).color} stroke="rgba(40,30,20,0.25)" strokeWidth={hair / 2} />)}
             {groove && <rect className={`plan-groove${groove.bottom ? ' under' : ''}`} x={groove.x0} y={groove.z0} width={groove.x1 - groove.x0} height={groove.z1 - groove.z0} rx={groove.rc} strokeWidth={groove.width} strokeDasharray={groove.bottom ? `${hair * 6} ${hair * 5}` : undefined}><title>{groove.bottom ? 'The juice groove, in the bottom face' : 'The juice groove'}</title></rect>}
             <g className="plan-names" fontSize={margin * 0.42} textAnchor="middle">
-              <text x={size[0] / 2} y={-margin * 0.3}>Edge A{inlay.turned ? ' · you stand here at the Origin' : ''}</text>
+              <text x={size[0] / 2} y={margin * 0.15 - rows.names}>Edge A{inlay.turned ? ' · you stand here at the Origin' : ''}</text>
               <text x={size[0] / 2} y={size[1] + margin * 0.7}>Edge B{inlay.turned ? '' : ' · you stand here at the Origin'}</text>
-              <text x={-margin * 0.45} y={size[1] / 2} transform={`rotate(-90 ${-margin * 0.45} ${size[1] / 2})`}>End A</text>
+              <text x={margin * 0.15 - rows.names} y={size[1] / 2} transform={`rotate(-90 ${margin * 0.15 - rows.names} ${size[1] / 2})`}>End A</text>
               <text x={size[0] + margin * 0.55} y={size[1] / 2} transform={`rotate(90 ${size[0] + margin * 0.55} ${size[1] / 2})`}>End B</text>
+            </g>
+            {/* The sizes of the board and of the inside of its groove, each a line outside the board between two marks, its figure in the middle. */}
+            <g className="plan-sizes" fontSize={type} strokeWidth={hair} textAnchor="middle">
+              {sizes.map((d) => {
+                const mid = (d.from + d.to) / 2, tick = margin * 0.15;
+                return d.along ? (
+                  <g key={d.name} data-size={d.name}>
+                    <path d={`M${d.from} ${-d.out}H${d.to}M${d.from} ${tick - d.out}V${-d.out - tick}M${d.to} ${tick - d.out}V${-d.out - tick}`} />
+                    <text x={mid} y={-d.out}>{d.text}</text>
+                  </g>
+                ) : (
+                  <g key={d.name} data-size={d.name}>
+                    <path d={`M${-d.out} ${d.from}V${d.to}M${tick - d.out} ${d.from}H${-d.out - tick}M${tick - d.out} ${d.to}H${-d.out - tick}`} />
+                    <text x={-d.out} y={mid} transform={`rotate(-90 ${-d.out} ${mid})`}>{d.text}</text>
+                  </g>
+                );
+              })}
+              {grooveSays && <text className="plan-groove-says" fontSize={saysType} x={size[0] / 2} y={size[1] + margin * 1.3}>{grooveSays}</text>}
             </g>
             {inlay.art.map((a) => (
               <g key={a.id} transform={moving?.art === a.id ? `translate(${moving.by.x} ${moving.by.y})` : undefined}>
@@ -370,7 +428,11 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
                   <h3>Position{inlay.art.length > 1 && <small>{chosen.name}</small>}</h3>
                   {inside && (
                     <label className="field measured-from" title="What the four distances, the lines on the plan and a drag are measured from: the inside edge of the juice groove, which is the boundary the eye sees, or the edges of the board."><span>Measured from</span>
-                      <select aria-label="Distances are measured from" value={fromGroove ? 'groove' : 'edges'} onChange={(e) => setFromGroove(e.target.value === 'groove')}>
+                      <select aria-label="Distances are measured from" value={fromGroove ? 'groove' : 'edges'} onChange={(e) => {
+                        setFromGroove(e.target.value === 'groove');
+                        // An anchored drawing is then anchored to what was chosen.
+                        if (chosen.anchor) onChange(withAnchor(inlay, chosen.id, e.target.value === 'groove' ? 'groove' : 'edges'));
+                      }}>
                         <option value="groove">The juice groove</option>
                         <option value="edges">The board's edges</option>
                       </select>
@@ -386,6 +448,20 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, onChang
                   <p className="note">{inside && fromGroove
                     ? 'Each distance is from the inside edge of the juice groove to the nearest outline of the drawing, as it will be cut: 0 touches the groove. Type one, or drag the drawing.'
                     : 'Type a distance from any edge of the board, or drag the drawing. The distances are to its outlines as they will be cut.'}</p>
+                  <label className="check anchor" title={`Anchored, the drawing keeps its distance from the nearer end and the nearer edge of ${(chosen.anchor ?? anchorTo) === 'groove' ? 'the juice groove when the groove moves: a wider bit, or another margin' : 'the board when the board\'s size changes: a board measured as built, or another recipe'}. A drawing in the middle stays in the middle. Not anchored, it stays where it is from the middle of the board.`}>
+                    <input
+                      type="checkbox" checked={!!chosen.anchor}
+                      onChange={(e) => {
+                        // Unticked, the drawing is still measured from what it was anchored to: nothing but the anchor changes.
+                        if (!e.target.checked && chosen.anchor) setFromGroove(chosen.anchor === 'groove');
+                        onChange(withAnchor(inlay, chosen.id, e.target.checked ? anchorTo : undefined));
+                      }}
+                    />
+                    {(chosen.anchor ?? anchorTo) === 'groove' ? 'Anchor to the juice groove' : 'Anchor to the board\'s edges'}
+                  </label>
+                  {chosen.anchor && <p className="note anchored">{chosen.anchor === 'groove' && !inside
+                    ? 'Anchored to the juice groove, and the top of the board has none now: the drawing stays where it is. When there is a groove again it goes back to its distance from it, unless it is moved first.'
+                    : `It keeps its distance from the nearer end and the nearer edge of ${chosen.anchor === 'groove' ? 'the groove when the groove moves' : 'the board when the board\'s size changes'}. In the middle, it stays in the middle.`}</p>}
                 </section>
                 <section className="side-card">
                   <h3>Size</h3>

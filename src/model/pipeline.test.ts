@@ -1,6 +1,6 @@
 import { Defaults } from './defaults';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FINISH, NO_FINISH, alignGroove, finishOf, patternLines, subtractConvex } from './finish';
+import { DEFAULT_FINISH, NO_FINISH, alignGroove, finishOf, finishPanel, grooveClearance, grooveMarginNote, patternLines, subtractConvex } from './finish';
 import { bbox, box, clip, dot, faceNormal, volume } from './geometry';
 import { formatLength, parseLength } from './fractions';
 import { fitThickness, fitToTarget, withAutoFit } from './fit';
@@ -626,20 +626,120 @@ describe('lining the groove up with the pattern', () => {
     expect(alignGroove([0, 12], 1, 0.5, 0.375, true)).toBe(1);
   });
 
-  it('on 1 1/2 blocks the groove sits in the middle of the outer row, the same on both sides', () => {
+  /** Positions along the board (along X, at mid width) where the groove has cut the top. */
+  const cutAlong = (s: Stage) => {
+    const [X, T, Z] = s.size;
+    const cut: number[] = [];
+    for (let x = 0.0125; x < X; x += 0.025) if (!wood(s, [x, T - 0.02, Z / 2])) cut.push(x);
+    return cut;
+  };
+  /** How far a groove's outer edge is in from each edge of a board: end A, end B, edge A, edge B. */
+  const margins = (s: Stage) => {
+    const g = s.groovePath!, a = g.width / 2;
+    return [g.x0 - a, s.size[0] - g.x1 - a, g.z0 - a, s.size[2] - g.z1 - a].map((v) => Math.round(v * 1e6) / 1e6);
+  };
+  /** The step that cuts a design's groove. */
+  const grooveOf = (d: Design) => everyStage(d).find((s) => !!s.groovePath)!;
+
+  it('on 1 1/2 blocks the groove sits in the middle of the outer row, the same on all four sides', () => {
+    // 1 1/2 blocks both ways, so the ends and the long sides agree.
+    const last = run(grooved(preset('checkerboard'))).at(-1)!;
+    const [X, , Z] = last.size;
+    for (const [cut, size] of [[cutAcross(last), Z], [cutAlong(last), X]] as const) {
+      const low = cut.filter((v) => v < size / 2), high = cut.filter((v) => v > size / 2);
+      // Centred on 3/4: cut from 1/2 to 1, with 1/2 of block left on each side of it.
+      expect(Math.min(...low)).toBeCloseTo(0.5125, 2);
+      expect(Math.max(...low)).toBeCloseTo(0.9875, 2);
+      expect(size - Math.max(...high)).toBeCloseTo(Math.min(...low), 6);
+      expect(size - Math.min(...high)).toBeCloseTo(Math.max(...low), 6);
+    }
+  });
+
+  it('gives a groove whose margin is taken from the pattern one margin on all four sides, on every starter board, fitted or not', () => {
+    for (const p of PRESETS) for (const d of [p.make(), fitToTarget(p.make())]) {
+      const [end, ...rest] = margins(grooveOf(grooved(d)));
+      expect(rest, p.key).toEqual([end, end, end]);
+      // It is one a rule can be set to.
+      expect(Math.abs(end * 8 - Math.round(end * 8)), p.key).toBeLessThan(1e-9);
+    }
+    // Stripes run the length of a board and no line crosses it: the long sides sit in the middle of the outer 1 1/2 strip,
+    // 1/2 in where 3/4 was typed, and the two ends, which have no line to sit on, take that margin too.
+    expect(margins(grooveOf(grooved(preset('single-edge-grain'))))).toEqual([0.5, 0.5, 0.5, 0.5]);
+    // A margin that is typed is the margin, on those boards as on any.
+    const typed = (d: Design): Design => ({ ...d, finish: { ...NO_FINISH, groove: { ...DEFAULT_FINISH.groove, align: false } } });
+    expect(margins(grooveOf(typed(preset('single-edge-grain'))))).toEqual([0.75, 0.75, 0.75, 0.75]);
+  });
+
+  it('where the ends and the long sides of a pattern would take different margins, and each suits only its own two sides, takes the one that keeps the groove clearest of the pattern\'s lines', () => {
+    // 1 1/2 strips cut into 1 inch slices with 1/8 lines between: the long sides would sit in the outer row at 1/2, the ends on the first line at 7/8.
     const base = preset('maple-purpleheart');
-    // The right number of blocks for the board, at exactly the 1 1/2 asked for: the fit's narrowing
-    // of them to land on the target is left off, since the numbers below are for 1 1/2 blocks.
     const d = unfitted(fitToTarget(changeStrip(base, layupOf(base).strips[0].id, { width: 1.5 }).design));
-    const last = run(grooved(d)).at(-1)!;
-    const cut = cutAcross(last);
-    const Z = last.size[2];
-    const low = cut.filter((z) => z < Z / 2), high = cut.filter((z) => z > Z / 2);
-    // Centred on 3/4: cut from 1/2 to 1, with 1/2 of block left on each side of it.
-    expect(Math.min(...low)).toBeCloseTo(0.5125, 2);
-    expect(Math.max(...low)).toBeCloseTo(0.9875, 2);
-    expect(Z - Math.max(...high)).toBeCloseTo(Math.min(...low), 6);
-    expect(Z - Math.min(...high)).toBeCloseTo(Math.max(...low), 6);
+    const stages = everyStage(grooved(d));
+    const cut = stages.find((s) => !!s.groovePath)!, before = stages[stages.indexOf(cut) - 1];
+    const [X, , Z] = before.size;
+    const xs = patternLines(before.slices[0].pieces, 0, X, Z), zs = patternLines(before.slices[0].pieces, 2, Z, X);
+    expect(xs.slice(0, 4)).toEqual([0, 1, 1.125, 2.125]);
+    expect(zs.slice(0, 3)).toEqual([0, 1.5, 1.625]);
+    // At 1/2 the groove's inner edge would run along the first line at each end; at 7/8 it takes that line whole, and is 1/8 clear of the lines along the sides.
+    /** How clear of the pattern's lines the groove is on its worst side, at a margin. */
+    const clear = (m: number) => Math.min(grooveClearance(xs, m, 0.5, true), grooveClearance(xs, m, 0.5, false), grooveClearance(zs, m, 0.5, true), grooveClearance(zs, m, 0.5, false));
+    expect([clear(0.5), clear(0.875)]).toEqual([0, 0.125]);
+    expect(margins(cut)).toEqual([0.875, 0.875, 0.875, 0.875]);
+    // Typed 5/8, the long sides' 1/2 is the nearer of the two to it, and is still not the margin: it is how clear the groove lies that decides.
+    const nearer = everyStage({ ...d, finish: { ...NO_FINISH, groove: { ...DEFAULT_FINISH.groove, inset: 0.625 } } }).find((s) => !!s.groovePath)!;
+    expect(margins(nearer)).toEqual([0.875, 0.875, 0.875, 0.875]);
+  });
+
+  /** A board X long and Z wide, 1 thick, of blocks `along` by `across`, with a groove 1/2 wide whose margin is taken from the pattern, asked for `inset` in. */
+  const blocks = (X: number, Z: number, along: number, across: number, inset: number) => {
+    const pieces: Piece[] = [];
+    for (let x = 0; x < X - 1e-9; x += along) for (let z = 0; z < Z - 1e-9; z += across) pieces.push(box([x, 0, z], [x + along, 1, z + across], 'maple', [1, 0, 0], 0));
+    return finishPanel([X, 1, Z], pieces, { ...NO_FINISH, groove: { ...DEFAULT_FINISH.groove, on: true, align: true, inset, width: 0.5, depth: 0.25 } });
+  };
+  /** The margins of a groove as it was cut, or why it was not. */
+  const cutAt = (f: ReturnType<typeof finishPanel>) => (f.groovePath ? [f.groovePath.x0 - 0.25, f.groovePath.z0 - 0.25] : f.skipped.groove);
+
+  it('takes the margin that sits evenly on the pattern on the most sides, and a side\'s own margin only where the board has room for it all round', () => {
+    // Blocks 1 1/2 along and 2 across, asked for 1/2: the ends are in the middle of their row there already, and the long sides would sit at 3/4.
+    // Each suits two sides, and at 1/2 the groove is 1/2 clear of every line where at 3/4 its ends are 1/4 from one. A side the pattern
+    // leaves where it was asked for is a side like any other: its distance is not passed over for one the pattern moved.
+    expect(cutAt(blocks(15, 12, 1.5, 2, 0.5))).toEqual([0.5, 0.5]);
+    // Rows 1 3/4 wide along the board with no line across it, asked for 1: the ends would stay at 1, with the groove astride the
+    // first line of the long sides. The long sides' own 5/8 suits all four sides, the ends having no line to disagree, and is taken.
+    expect(cutAt(blocks(16, 14, 16, 1.75, 1))).toEqual([0.625, 0.625]);
+    // Four rows 4 long across a board 6 wide, asked for 3/4: the ends would go to the middle of their row, 1 3/4 in, which leaves
+    // a board 6 wide no middle. The long sides have no line and stay at 3/4, which fits: so the groove is cut there, and is not refused.
+    expect(cutAt(blocks(16, 6, 4, 6, 0.75))).toEqual([0.75, 0.75]);
+    // Where nothing fits the board the refusal names the margin the groove would have had, which the 1/8 has moved from the one typed.
+    expect(blocks(16, 6, 16, 6, 1.95).skipped.groove).toBe('A juice groove 2″ in from the edge leaves no room on a board 6″ wide.');
+  });
+
+  it('measures how clear of the pattern\'s lines a groove lies along a side, from either edge', () => {
+    const lines = [0, 1.5, 1.625, 3.125, 10];
+    // In the middle of the outer row: 1/2 from the edge and 1/2 from the first line.
+    expect(grooveClearance(lines, 0.5, 0.5, true)).toBe(0.5);
+    // Nearer the line than the edge, and with its inner edge on the line.
+    expect(grooveClearance(lines, 0.875, 0.5, true)).toBe(0.125);
+    expect(grooveClearance(lines, 1, 0.5, true)).toBe(0);
+    // A line the groove takes whole is not counted: centred on the 1/8 accent line, the nearest lines left are the edge and 3 1/8.
+    expect(grooveClearance(lines, 1.3125, 0.5, true)).toBe(1.3125);
+    // From the far edge the same lines are 6 7/8, 8 3/8 and 8 1/2 in.
+    expect(grooveClearance(lines, 0.5, 0.5, false)).toBe(0.5);
+    expect(grooveClearance(lines, 6.25, 0.5, false)).toBe(0.125);
+    // A board with no line along that side: only its two edges.
+    expect(grooveClearance([0, 12], 0.75, 0.5, true)).toBe(0.75);
+  });
+
+  it('says under the groove\'s choices what margin the pattern gave, and nothing when the margin is the value typed', () => {
+    const path = { x0: 0.75, x1: 17.25, z0: 0.75, z1: 11.25, rc: 0, width: 0.5, depth: 0.25 };
+    const groove = { ...DEFAULT_FINISH.groove, inset: 0.75 };
+    expect(grooveMarginNote(path, groove)).toBe('From the pattern, the groove\'s outer edge is 1/2″ in from every edge of the board, not the 3/4″ typed. '
+      + 'That value is where it aims: the margin is on the nearest 1/8″, where the groove sits evenly on the pattern on as many sides of the board as it can.');
+    expect(grooveMarginNote(path, { ...groove, inset: 0.5 })).toBe('From the pattern, the groove\'s outer edge is 1/2″ in from every edge of the board, which is the value typed.');
+    expect(grooveMarginNote(path, { ...groove, align: false })).toBeUndefined();
+    // It is the board's own groove the note is given, as the step that cuts it has it.
+    const cut = grooveOf(grooved(preset('single-edge-grain')));
+    expect(grooveMarginNote(cut.groovePath!, DEFAULT_FINISH.groove)).toContain('is 1/2″ in from every edge of the board, not the 3/4″ typed.');
   });
 
   it('with aligning off the groove goes exactly where asked', () => {

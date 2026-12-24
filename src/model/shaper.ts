@@ -383,7 +383,7 @@ export interface ShaperFile { name: string; text: string; type: string }
 /** A board's name as the start of a file name: what is not a letter, a digit, a dot or a dash becomes a dash, the rule a design's own file is named by. */
 export const fileBase = (name: string) => name.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'board';
 
-/** What the pockets file is called, after the board: the instructions name the same files the export writes. */
+/** What the pockets file is called, after the board: the instructions name the same files that are saved with the board. */
 export const pocketsName = (board: string) => `${board} - pockets.svg`;
 /** What the steps of a trial in scrap lead their titles with (`Inlay.test`), as an inlay's own lead with "Inlay". */
 export const TEST_INLAY = 'Test Inlay';
@@ -587,9 +587,18 @@ const screenPasses = (depth: number, most: number, setup: OriginUse) => pilotPas
  */
 const pilotPass = (setup: ShaperSetup, bit = setup.detailBit) => passFor(setup.pilot.pass, bit);
 
-/** What a run in Pilot Mode is set to beyond the cut's own settings (`OriginScreen.pilot`): `from` says whether its depth is the file's or the screen's. */
-const pilotScreen = (file: string, paths: string, passes: number, most: number, from: 'file' | 'screen', setup: ShaperSetup): NonNullable<OriginScreen['pilot']> =>
-  ({ file, paths, passes, pass: setting(most), depthFrom: from, adaptive: setup.pilot.adaptive });
+/**
+ * What a run in Pilot Mode is set to beyond the cut's own settings (`OriginScreen.pilot`): `from` says whether its depth is the file's
+ * or the screen's, and `feed` is the cut the step works its starting feed out for (`pilotFeed`), or `trial` for a run made at the feed
+ * a trial found, which is given no figure of its own. The feed is here so that the drawing of a run's settings has it with the rest.
+ */
+const pilotScreen = (file: string, paths: string, passes: number, most: number, from: 'file' | 'screen', setup: ShaperSetup & { metric?: boolean }, feed: FeedCut | 'trial'): NonNullable<OriginScreen['pilot']> => {
+  const rate = feed === 'trial' ? undefined : feedRate(setup, feedStart(feed));
+  return {
+    file, paths, passes, pass: setting(most), depthFrom: from, adaptive: setup.pilot.adaptive,
+    feed: rate ? { said: `start at about ${rate.said}`, shown: `start ≈ ${rate.shown}` } : { said: 'the feed the fit run in the test pocket was made at', shown: 'as the trial' },
+  };
+};
 
 /** The actions that clip the Origin into BenchPilot and bring up Pilot Mode. */
 const dock = (setup: ShaperSetup): string[] => [
@@ -628,6 +637,13 @@ export function feedStart(cut: FeedCut): number {
   const depth = Math.min(1.5, Math.max(0.5, cut.bit / cut.deep));
   return FEED_BASE * depth * (cut.kind === 'wall' ? 2 : 1) * (cut.woods.some((w) => HARDER.has(w)) ? 0.75 : 1);
 }
+/**
+ * A feed as the Origin's screen gives it, to ten millimetres a minute or to a whole inch: `said` in words, and `shown` short, as a
+ * drawing of the run's settings has room for. An Origin read in millimetres marks its feed "MMPM", which the owner's own shows.
+ */
+const feedRate = (setup: { metric?: boolean }, ipm: number): { said: string; shown: string } => (setup.metric
+  ? { said: `${Math.round(ipm * 2.54) * 10} millimetres a minute`, shown: `${Math.round(ipm * 2.54) * 10} MMPM` }
+  : { said: `${Math.round(ipm)} inches a minute`, shown: `${Math.round(ipm)} in/min` });
 /** The woods a board is made of, by their ids, each once: what a cut in the board cuts through. */
 const woodsOf = (board: Stage): string[] => [...new Set(board.slices.flatMap((s) => s.pieces).map((p) => p.species))];
 /**
@@ -644,8 +660,8 @@ const woodsOf = (board: Stage): string[] => [...new Set(board.slices.flatMap((s)
  * board's wood, not the scrap's, that the figure allows for.
  */
 export const pilotFeed = (setup: ShaperSetup & { metric?: boolean }, cut: FeedCut, inScrap = false): string => {
-  /** A feed as the Origin's screen gives it: to ten millimetres a minute, or to a whole inch. */
-  const rate = (ipm: number) => (setup.metric ? `${Math.round(ipm * 2.54) * 10} millimetres a minute` : `${Math.round(ipm)} inches a minute`);
+  /** A feed as the Origin's screen gives it, in words. */
+  const rate = (ipm: number) => feedRate(setup, ipm).said;
   const hard = cut.woods.filter((w) => HARDER.has(w)).length;
   const ratio = cut.bit / cut.deep;
   const why = [
@@ -693,7 +709,7 @@ const pilotCount = (passes: number, most: number): string =>
  * BenchPilot can be pushed by hand whenever it is not moving the Origin itself, and the preview
  * shows what the settings rule out, not how far BenchPilot can carry the bit where the work lies.
  */
-const PILOT_TRAVEL = 'With the spindle off, push the Origin by hand, docked as it is, right round the cut while you watch the screen: the bit must get to every part of every path, and the power cord and the dust hose must follow without catching on a clamp or anything else on the bench. BenchPilot can be pushed by hand whenever it is not moving the Origin itself.';
+const PILOT_TRAVEL = 'With the spindle off, push the Origin by hand, docked as it is, right round the cut while you watch the screen: the bit must get to every part of every path this run cuts, and the power cord and the dust hose must follow without catching on a clamp or anything else on the bench. BenchPilot can be pushed by hand whenever it is not moving the Origin itself.';
 
 /** The action that makes a run in Pilot Mode. The spindle is switched on and off by hand, as it is for any cut, and the run is watched. */
 const PILOT_START = 'Switch the dust extractor and the spindle on, tap "Start Cut" and take your hands off the Origin. Stay beside it until it stops, within reach of the Emergency Stop, which cuts the power to BenchPilot and to the Origin. Then switch the spindle off.';
@@ -707,15 +723,48 @@ const PILOT_START = 'Switch the dust extractor and the spindle on, tap "Start Cu
 const PILOT_SECURE = 'Check that BenchPilot is still fastened down, by its mounting hardware or by clamps, and cannot rock or slide: driven far toward you, one that is loose can tip. Check that the Origin\'s power cord is plugged into the outlet on the Emergency Stop Box, and not into the wall or a dust extractor: only then does the Emergency Stop cut the power to the Origin.';
 
 /**
+ * What else is drawn in the workspace when a run is made in Pilot Mode, which that run must leave alone: the line of a groove cut in the
+ * same attaching, or what was drawn for the cut made in the board's other face, which is still in the workspace the Origin goes back to.
+ * `out` is what the action is told to take out, `there` why it is there and whether it is known to be selected, `round` what the bit
+ * would be run round, `rest` what the preview must not show at the start, `head` the sentence at the head of the step, and `alone`
+ * what it is called where the step says which paths are the run's.
+ */
+interface LeftIn { out: string; there: string; round: string; rest: string; head: string; alone: string }
+
+/**
+ * The action that takes out of a run in Pilot Mode what the run must not cut (`left`), between the preview and the start: Pilot Mode
+ * cuts every path that is selected. `keep` is what is selected again, and `shows` what the preview should then show. The owner, at the
+ * bench, found the juice groove still selected when the pockets were run, and was saved only by a first pass shallower than the groove.
+ */
+const leaveOut = (left: LeftIn, keep: string, shows: string): string =>
+  `Take ${left.out} out of this run before it starts. ${left.there}: Pilot Mode cuts every path that is selected, so left as it is BenchPilot runs this bit ${left.round} as well, and spoils the board. In the preview, tap "Edit Selection", then "Deselect All". Select ${keep}, with the Origin over it and the green button on the right handle, and tap "Confirm Selection". Start only when the preview shows ${shows} and ${left.rest}.`;
+
+/**
+ * What is left in the workspace from the cut made in the board's other face (`again`, as `scannedFor` names it): the Origin goes back
+ * to that workspace, and what was drawn there now lies over this face. It was run in Pilot Mode or cut by hand, so it is not said to be
+ * selected, only that it may be.
+ */
+const leftFromOtherFace = (again: string): LeftIn => ({
+  out: `what was drawn for ${again}`,
+  there: 'It is still in this workspace, where the board lay with its other face up, and Pilot Mode may have it selected',
+  round: 'round it, in this face,',
+  rest: 'no other path',
+  head: ` What was drawn for ${again} is still in the workspace: it is taken out of this run before the cut starts, which the step says how to do.`,
+  alone: `what was drawn for ${again}`,
+});
+
+/**
  * The actions that check a run in Pilot Mode and make it, the same words every time so that each
  * stands on its own: BenchPilot checked, the passes counted, the preview read, and the cut
  * started, watched and switched off. `more` is added to the preview's action: what to look for
- * in this cut.
+ * in this cut. `before` is what else has to be done between the preview and the start, each an
+ * action of its own: a path that is on the screen and is no part of this run taken out of it.
  */
-const pilotRun = (passes: number, most: number, more = ''): string[] => [
+const pilotRun = (passes: number, most: number, more = '', before: string[] = []): string[] => [
   PILOT_SECURE,
   pilotCount(passes, most),
   `Press the green button on the right handle for "Preview Cuts" and look at every path. A path drawn in red cannot be cut as it is set: do not start until none is red.${more}`,
+  ...before,
   PILOT_START,
 ];
 
@@ -949,7 +998,8 @@ export const grooveName = (board: string) => `${board} - juice groove.svg`;
  * the line is not worked out here: it is the groove's one line (`grooveLine`) with every point
  * moved to where the board lies (`grooveLies`), the line BenchPilot's plan and its picture have.
  * A groove that is not the same at both ends, or at all four corners, is therefore the right way
- * round in the file whichever way the board is fixed down.
+ * round in the file whichever way the board is fixed down. A design's own groove is the same
+ * distance in on all four sides (`finishPanel`), so today that is a line given here from elsewhere.
  */
 export function grooveSvg(path: GroovePath, size: [number, number], turned = false): string {
   const [X, Z] = size;
@@ -981,14 +1031,14 @@ export function grooveFileFor(stages: Stage[], aligned: boolean, setup: OriginUs
 }
 
 /**
- * Every file a design gives the Origin, as Export writes them together: the inlay's files
+ * Every file a design gives the Origin, as they are saved together with the board: the inlay's files
  * (`shaperFiles`) and then the juice groove's, when the groove is cut from one. They are every
  * file the steps name, so nothing the instructions ask for has to be fetched from somewhere else.
  */
 export const filesForOrigin = (inlay: ShaperFile[], groove: ShaperFile | undefined): ShaperFile[] => [...inlay, ...(groove ? [groove] : [])];
 
 /**
- * What that set of files is, in a sentence or two for the Export menu: how many, what each is
+ * What that set of files is, in a sentence or two for a browser's Export menu: how many, what each is
  * for, and that the inlay's are BenchPilot's own when they are (`pilotName`). Nothing when there
  * is no file.
  */
@@ -1015,8 +1065,8 @@ export function filesForOriginNote(inlay: ShaperFile[], groove: ShaperFile | und
  *
  * With `file`, the name of the groove's own file (`grooveFile`), nothing is drawn on the tool:
  * the file is put on the grid and the bit follows its line, which is the middle of the groove.
- * That is how a groove lined up with the pattern is cut, each of whose sides is its own distance
- * from its edge.
+ * That is how a groove whose margin is taken from the pattern is cut: where it goes is the
+ * pattern's doing and not a figure typed, so the file carries it.
  *
  * With BenchPilot cutting the groove (`pilots`), which is always from the file, the Origin
  * follows that line by itself in Pilot Mode. The depth is the file's and nothing is cut deeper
@@ -1027,6 +1077,9 @@ export function filesForOriginNote(inlay: ShaperFile[], groove: ShaperFile | und
  * edge toward the person and the end on their left are that attaching's, there is no stage that
  * attaches, the cut is written and its file drawn for the board as it lies (turned end for end
  * when `on.left` is B), and the board is left where it is when the groove is cut.
+ *
+ * In a face of its own on a Workstation, after an inlay cut in the other face, the groove is cut in the workspace the inlay was
+ * (`scannedFor`). What was drawn for the inlay is still there, so BenchPilot's run takes it out of its selection before it starts (`leaveOut`).
  */
 export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?: string, on?: Lies): Stage[] {
   const path = cut.groovePath;
@@ -1051,7 +1104,13 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
   const pair = (v: number[]) => (Math.abs(v[0] - v[1]) < 1e-6 ? inches(v[0]) : `${inches(v[0])} and ${inches(v[1])}`);
   // From each edge of the board to the groove's outer edge: end A and end B, then edge A and edge B.
   const ends = [path.x0 - a, X - path.x1 - a], sides = [path.z0 - a, Z - path.z1 - a];
-  const even = path.rc <= 1e-9 && [ends[1], sides[0], sides[1]].every((v) => Math.abs(v - ends[0]) < 1e-6);
+  /** Whether the groove is the same distance in on all four sides. */
+  const allRound = [ends[1], sides[0], sides[1]].every((v) => Math.abs(v - ends[0]) < 1e-6);
+  const even = path.rc <= 1e-9 && allRound;
+  // Where the groove is, said as a design's own is cut, the same all round, and side by side for a line that is not.
+  const margins = allRound
+    ? `Its outer edge is ${inches(ends[0])} in from the edge of the board all round.`
+    : `Its outer edge is ${pair(ends)} in from the two ends and ${pair(sides)} in from the two long sides.`;
   // The rectangle drawn on the Origin: the board itself, or the groove's outer edge. It is put on the grid from the end on the left and the edge toward the person.
   const box = even
     ? { w: X, h: Z, x: 0, y: 0, r: 0, offset: ends[0] }
@@ -1111,7 +1170,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
       {
         ...cut, title: 'Juice groove: cut the groove with BenchPilot', job: 'groove', ...lies,
         summary: `${placed.summary} ${UNDOCKED_FILE} Cut the juice groove in the ${path.bottom ? 'bottom face' : 'top'} with BenchPilot and a ${inches(path.width)} juice groove bit, ${reads} deep, along the line in the file all the way round, in ${count(n, 'pass', 'passes')}. The depth is the file's, and nothing is cut deeper than the groove is drawn. `
-          + `The line is the middle of the groove. Its outer edge is ${pair(ends)} in from the two ends and ${pair(sides)} in from the two long sides. ${corners}${said.said}`,
+          + `The line is the middle of the groove. ${margins} ${corners}${said.said}${again ? leftFromOtherFace(again).head : ''}`,
         actions: [
           ...placed.actions,
           ...fitBit(path.width, setup.speed, GROOVE_BIT),
@@ -1121,12 +1180,13 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
           pilotFeed(setup, { bit: path.width, deep: path.depth / n, kind: 'full', woods: woodsOf(before) }),
           `Groove run: push the Origin by hand over the groove's line and check that the cut type on the left of the screen reads "On-line", as the file marks it. An "On-line" cut takes no offset. "Depth" should read ${reads}: that is the depth in the file, and Pilot Mode cuts to it in place of the Origin's own depth. Leave it as it reads.`,
           PILOT_TRAVEL,
-          ...pilotRun(n, most),
+          // In the board's other face after an inlay, the pockets' outlines are still in the workspace: they are taken out of the run.
+          ...pilotRun(n, most, '', again ? [leaveOut(leftFromOtherFace(again), 'the groove\'s line', 'the groove\'s line')] : []),
           ...pilotStopped(boardMoved(setup)),
           UNDOCK,
           taken,
         ],
-        screens: [{ name: 'Groove run', type: 'On-line', offset: 'none', depth: reads, bit: across(path.width), kind: bitKind(path.width, GROOVE_BIT), pilot: pilotScreen(file, 'The groove\'s line', n, most, 'file', setup) }],
+        screens: [{ name: 'Groove run', type: 'On-line', offset: 'none', depth: reads, bit: across(path.width), kind: bitKind(path.width, GROOVE_BIT), pilot: pilotScreen(file, again ? `The groove's line, and not ${leftFromOtherFace(again).alone}` : 'The groove\'s line', n, most, 'file', setup, { bit: path.width, deep: path.depth / n, kind: 'full', woods: woodsOf(before) }) }],
         ...(warning ? { warning } : {}),
       },
     ];
@@ -1137,7 +1197,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
       {
         ...cut, title: 'Juice groove: rout the groove', job: 'groove', ...lies,
         summary: `${placed.summary} Rout the juice groove in the ${path.bottom ? 'bottom face' : 'top'} with the Origin and a ${inches(path.width)} juice groove bit, ${inches(path.depth)} deep, along the line in the file all the way round${setup.autoPass ? ', with AutoPass taking it down a pass at a time' : ''}, then once more a hair deeper to clean up the bottom. `
-          + `The line is the middle of the groove. Its outer edge is ${pair(ends)} in from the two ends and ${pair(sides)} in from the two long sides. ${corners}`,
+          + `The line is the middle of the groove. ${margins} ${corners}`,
         actions: [
           ...placed.actions,
           ...fitBit(path.width, setup.speed, GROOVE_BIT),
@@ -1157,7 +1217,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
         ? `Draw a rectangle the size of the board on the Origin and put its corner on the grid's zero. The groove is cut inside it, ${inches(box.offset)} in from its line. `
         : `Draw a rectangle on the Origin that is the outer edge of the groove, ${inches(box.w)} × ${inches(box.h)}, and put it on the grid by numbers. The groove is cut just inside its line. `)
         + `Rout the juice groove in the ${path.bottom ? 'bottom face' : 'top'} with the Origin and a ${inches(path.width)} juice groove bit, ${inches(path.depth)} deep, inside the rectangle all the way round${setup.autoPass ? ', with AutoPass taking it down a pass at a time' : ''}, then once more a hair deeper to clean up the bottom. `
-        + `Its outer edge is ${pair(ends)} in from the two ends and ${pair(sides)} in from the two long sides. ${corners}`,
+        + `${margins} ${corners}`,
       actions: [
         'Tap "Design", then "Create", then "Rectangle".',
         `Tap "Width", type ${inches(box.w)} and tap "Done". Tap "Height", type ${inches(box.h)} and tap "Done". ${box.r > 0 ? `Tap "Radius", type ${inches(box.r)} and tap "Done".` : 'Leave "Radius" at 0.'} Width is the size along edge ${near}, the edge toward you.`,
@@ -1329,8 +1389,8 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: OriginUse, names: 
           beside: beside([s]),
           besideCuts: cutting(s),
           screens: [
-            { name: 'Rough run', type: 'Outside', offset: typed(setup.rough), depth: short, bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(file, 'Every outline', roughs, most, 'screen', setup) },
-            { name: 'Clean run', type: 'Outside', offset: '0', depth: typed(through).replace('+', ''), bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(file, 'Every outline', cleans, most, 'screen', setup) },
+            { name: 'Rough run', type: 'Outside', offset: typed(setup.rough), depth: short, bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(file, 'Every outline', roughs, most, 'screen', setup, { bit: setup.detailBit, deep: through / cleans, kind: 'full', woods: [s.wood] }) },
+            { name: 'Clean run', type: 'Outside', offset: '0', depth: typed(through).replace('+', ''), bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(file, 'Every outline', cleans, most, 'screen', setup, { bit: setup.detailBit, deep: through / cleans, kind: 'full', woods: [s.wood] }) },
           ],
           ...(said.warning ? { warning: said.warning } : {}),
         }));
@@ -1408,8 +1468,29 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: OriginUse, names: 
     led = true;
     return { ...cut, summary: `${lead.summary} ${cut.summary}`, actions: [...lead.actions, ...(cut.actions ?? [])] };
   };
-  // Cut in the same attaching as a juice groove, the groove's line is in the workspace as well: a run in Pilot Mode has to leave it out.
-  const notGroove = withGroove ? ' The juice groove\'s line is on the screen as well, and is no part of this run: if the preview has it, tap "Edit Selection", then "Deselect All", select each pocket\'s outline in turn with the Origin over it and the green button on the right handle, and tap "Confirm Selection".' : '';
+  // What is in the workspace with the pockets when they are run in the board, and is no part of that run (`LeftIn`). Cut in the same
+  // attaching as a juice groove BenchPilot cut, the groove's line is still selected from the run that cut it: the owner's own pocket run
+  // began to cut it, with the small bit. A groove cut by hand in that attaching has its line, or the rectangle it was cut inside, on the
+  // screen, and was in no run, so it is only said that it may be selected. In the board's other face, it is what was drawn for the cut
+  // made there (`again`). Taking it out is an action of its own before the start, and the step says so at its head.
+  const others: LeftIn | undefined = withGroove
+    ? (pilots(setup, 'groove') ? {
+      out: 'the juice groove',
+      there: 'The groove\'s line is still on the Origin\'s screen from the cut before, and it is still selected',
+      round: 'round the groove',
+      rest: 'no path along the groove',
+      head: ' The juice groove\'s line is still on the screen and still selected: it is taken out of this run before the cut starts, which the step says how to do.',
+      alone: 'the juice groove\'s line',
+    } : {
+      out: 'the juice groove',
+      there: 'What was drawn for the juice groove is still on the Origin\'s screen, and Pilot Mode may have it selected',
+      round: 'round it',
+      rest: 'no other path',
+      head: ' What was drawn for the juice groove is still on the screen: it is taken out of this run before the cut starts, which the step says how to do.',
+      alone: 'what was drawn for the juice groove',
+    })
+    : again ? leftFromOtherFace(again) : undefined;
+  const notGroove = others ? [leaveOut(others, cuttable.length === 1 ? 'the pocket\'s outline' : 'each pocket\'s outline in turn', cuttable.length === 1 ? 'the pocket' : 'the pockets')] : [];
   /** What fitting the pieces is, by hand or with BenchPilot. */
   const FIT = 'Try every piece in its pocket, dry, and cut wider any pocket that is too tight. A piece should start all the way round under light pressure from a finger, binding nowhere, and is not pushed home until there is glue under it. A piece that has to be forced breaks at its thin parts.';
   const tryPieces = `Clean the dust out of the pockets. Try each piece in its own pocket, turned the way its grain runs along the board${inlay.turned ? ', which is half a turn from the way it lay when it was cut, as the board is turned' : ''}, pushing it in only far enough to see that it starts.`;
@@ -1444,20 +1525,21 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: OriginUse, names: 
     return stage(`${w.name}: cut the ${titled(w)} with BenchPilot`,
       `Cut ${cuttable.length === 1 ? 'the pocket' : `the ${cuttable.length} pockets`}${w.scrap ? ' in the scrap' : ''} with BenchPilot and the ${detail} bit alone, ${shows} deep. In Pilot Mode a "Pocket" cut is cleared right to its line and finished round its wall, so no larger bit clears first and no cut round the wall follows.`
       + (binds ? ` The bit cannot follow the outlines as they are drawn in ${count(binds, 'place')}, marked on the inlay's plan: wood is left there, and it is eased by hand when the pieces are fitted.` : '')
+      + (w.scrap ? '' : others?.head ?? '')
       + pilotDust(setup.detailFlute, 'the pocket', 1) + said.said,
       [
         ...fitBit(setup.detailBit, setup.speed, setup.detailFlute),
         ...dock(setup),
         pilotSettings(most, setup, over),
         pilotFeed(setup, { bit: setup.detailBit, deep: w.depth / runs, kind: 'full', woods: woodsOf(prev) }, w.scrap),
-        `Pocket run: push the Origin by hand over each outline in turn and check that the cut type on the left of the screen reads "Pocket", as the file marks it. Set any that reads otherwise to "Pocket". Set "Offset" to 0. "Depth" should read ${shows}: that is the depth in the file, and Pilot Mode cuts to it in place of the Origin's own depth. Leave it as it reads.`,
+        `Pocket run: push the Origin by hand over each ${others && !w.scrap ? `pocket's outline in turn, leaving ${others.alone} alone,` : 'outline in turn'} and check that the cut type on the left of the screen reads "Pocket", as the file marks it. Set any that reads otherwise to "Pocket". Set "Offset" to 0. "Depth" should read ${shows}: that is the depth in the file, and Pilot Mode cuts to it in place of the Origin's own depth. Leave it as it reads.`,
         PILOT_TRAVEL,
-        ...pilotRun(runs, most, ` Look hardest at the narrow parts, a tail or a leg: red there means the bit cannot clear that pocket as it is set.${w.scrap ? '' : notGroove}`),
+        ...pilotRun(runs, most, ` Look hardest at the narrow parts, a tail or a leg: red there means the bit cannot clear that pocket as it is set.`, w.scrap ? [] : notGroove),
         ...pilotStopped(w.moved),
         'Vacuum out the pockets and look at the floor of each before anything else is cut, hardest at the narrow parts: it should be flat and clean right to the wall, with no wood left standing.',
         'Where wood is left standing after a run that went to its end, the bit cannot get into that place, and the same cut would leave the same wood: pare it out with a narrow chisel, or fit a smaller bit as this one was fitted and make the run again.',
         `Leave ${w.left} exactly as they are, and the Origin docked.`,
-      ], { ...w.more, screens: [{ name: 'Pocket run', type: 'Pocket', offset: '0', depth: shows, bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(w.file, 'Every outline', runs, most, 'file', setup) }], ...(said.warning ? { warning: said.warning } : {}) });
+      ], { ...w.more, screens: [{ name: 'Pocket run', type: 'Pocket', offset: '0', depth: shows, bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(w.file, others && !w.scrap ? `Every pocket's outline, and not ${others.alone}` : 'Every outline', runs, most, 'file', setup, { bit: setup.detailBit, deep: w.depth / runs, kind: 'full', woods: woodsOf(prev) }) }], ...(said.warning ? { warning: said.warning } : {}) });
   };
   /**
    * The passes of a cut made by hand with the small bit to a depth: each as deep as that bit is
@@ -1560,7 +1642,7 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: OriginUse, names: 
     const trialRuns = filePasses(half, most, setup), trialShows = fileDepth(half);
     const fit: { actions: string[]; screens: OriginScreen[] } = plan ? {
       actions: [fitRunAt(trialShows), NOT_ON_LINE, pilotFeed(setup, { bit: setup.detailBit, deep: half / trialRuns, kind: 'wall', woods: woodsOf(prev) }, true), PILOT_FEED_SAME, FIT_BY_HAND, PILOT_SECURE, CHOOSE_ONE, pilotCount(trialRuns, most), PILOT_START, ...pilotStopped(inScrap.moved), fitAgain],
-      screens: [{ name: 'Fit run', type: 'Inside', offset: fitAt(1), depth: trialShows, bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(testFile, 'One outline: the tight piece\'s', trialRuns, most, 'file', setup) }],
+      screens: [{ name: 'Fit run', type: 'Inside', offset: fitAt(1), depth: trialShows, bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute), pilot: pilotScreen(testFile, 'One outline: the tight piece\'s', trialRuns, most, 'file', setup, { bit: setup.detailBit, deep: half / trialRuns, kind: 'wall', woods: woodsOf(prev) }) }],
     } : {
       actions: [fitHandAt(half, true), NOT_ON_LINE, `Each fit cut is made as the wall was: ${CUT[0].toLowerCase()}${CUT.slice(1)} Then switch the spindle off before the piece is tried.`],
       screens: [{ name: 'Fit cut', type: 'Inside', offset: fitAt(1), depth: depthOf(half), bit: across(setup.detailBit), kind: bitKind(setup.detailBit, setup.detailFlute) }],
@@ -1605,7 +1687,8 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: OriginUse, names: 
   let fitting: { summary: string; actions: string[]; more: Partial<Stage> };
   if (plan) {
     /** What Pilot Mode is set to for a run of the pockets file over `paths`: its depth is the file's. */
-    const set = (paths: string): NonNullable<OriginScreen['pilot']> => pilotScreen(pocketsFile, paths, pilotN, most, 'file', setup);
+    const set = (paths: string): NonNullable<OriginScreen['pilot']> =>
+      pilotScreen(pocketsFile, paths, pilotN, most, 'file', setup, inlay.test ? 'trial' : { bit: setup.detailBit, deep: inlay.depth / pilotN, kind: 'wall', woods: woodsOf(prev) });
     out.push(fromFile(pilotPockets(inBoard, plan.pockets.reach)));
     // A fit run takes the bit further out than the pocket run did, by its offset. Inside measured limits the step says how far an offset can go,
     // when that is near enough to matter: within ten fit steps, or 1/16″. With nothing measured the way is tried by hand before each wider run,
@@ -1619,7 +1702,7 @@ export function inlayStages(prev: Stage, inlay: Inlay, setup: OriginUse, names: 
     fitting = {
       summary: `${FIT} With BenchPilot a wall is cut wider one outline at a time.`,
       actions: [
-        `${inlay.test ? 'Cut every wall to the "Offset" the test pocket found, before any piece is tried, at the feed the fit run in the test pocket was made at. If that "Offset" was 0, the walls are there already and this run is not made.' : 'If you cut a test pocket and found the offset that fits, cut every wall to it before any piece is tried.'} That is the fit run set out below, made with "Offset" at that figure and with every outline in place of one: push the Origin over each outline in turn to set its cut type to "Inside", and ${withGroove ? 'select every pocket\'s outline, and not the juice groove\'s line,' : 'tap "Select All"'} where the run below chooses one outline.`,
+        `${inlay.test ? 'Cut every wall to the "Offset" the test pocket found, before any piece is tried, at the feed the fit run in the test pocket was made at. If that "Offset" was 0, the walls are there already and this run is not made.' : 'If you cut a test pocket and found the offset that fits, cut every wall to it before any piece is tried.'} That is the fit run set out below, made with "Offset" at that figure and with every outline in place of one: push the Origin over each outline in turn to set its cut type to "Inside", and ${others ? `select every pocket's outline, and not ${others.alone},` : 'tap "Select All"'} where the run below chooses one outline.`,
         tryPieces,
         fitRun,
         // After a trial the feed is the trial's and no figure is given afresh: a second figure would be one to choose between.

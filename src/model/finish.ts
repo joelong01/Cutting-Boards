@@ -254,6 +254,39 @@ export function alignGroove(lines: number[], want: number, width: number, minWal
   return best;
 }
 
+/**
+ * How clear of the pattern's lines a groove `width` wide lies along one side of the board, its
+ * outer edge `margin` in from that side's edge: the distance from either edge of the groove to
+ * the nearest line, the edge of the board among them. `lines` comes from patternLines and
+ * `fromLowEdge` says which edge the margin is measured from. A line inside the groove is not
+ * counted: the groove takes it whole, as it does an accent line it is centred on.
+ */
+export function grooveClearance(lines: number[], margin: number, width: number, fromLowEdge: boolean): number {
+  const size = lines[lines.length - 1];
+  let clear = Infinity;
+  for (const line of lines) {
+    const at = fromLowEdge ? line : size - line;
+    if (at > margin + 1e-9 && at < margin + width - 1e-9) continue;
+    clear = Math.min(clear, Math.abs(at - margin), Math.abs(at - margin - width));
+  }
+  return clear;
+}
+
+/**
+ * What to say under a juice groove's choices when its margin is taken from the board's pattern:
+ * the margin the pattern gave, which is the distance from every edge of the board to the groove's
+ * outer edge, and how the value typed led to it. `path` is the groove as it is cut. Nothing for a
+ * groove whose margin is the value typed: the field already says where it is.
+ */
+export function grooveMarginNote(path: GroovePath, groove: Finish['groove']): string | undefined {
+  if (!groove.align) return undefined;
+  const margin = path.x0 - path.width / 2;
+  return `From the pattern, the groove's outer edge is ${inches(margin)} in from every edge of the board`
+    + (Math.abs(margin - groove.inset) < 1e-6
+      ? ', which is the value typed.'
+      : `, not the ${inches(groove.inset)} typed. That value is where it aims: the margin is on the nearest 1/8″, where the groove sits evenly on the pattern on as many sides of the board as it can.`);
+}
+
 /** Whether two boxes overlap by more than a hair. */
 function overlaps(a: Box3, min: Vec3, max: Vec3): boolean {
   for (let k = 0; k < 3; k++) if (a.max[k] <= min[k] + 1e-9 || a.min[k] >= max[k] - 1e-9) return false;
@@ -446,38 +479,62 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
     const edge = Math.max(bottom ? c : ro, finish.groove.clear ?? 0);
     const a = width / 2;
     // The path of the centre of the bit: a rectangle, its corners turned at radius rc. Each side
-    // starts `inset` in from its edge and, when aligning, moves to sit evenly on the pattern.
+    // starts `inset` in from its edge and, when aligning, all four move together to sit evenly on the pattern.
     let x0 = inset + a, x1 = X - inset - a, z0 = inset + a, z1 = Z - inset - a;
+    // A bearing rolling round the square corner of a template carries the centre of the bit round
+    // it at the bearing's own radius, so with a template the path never turns tighter than that.
+    const rc = Math.max(0, finish.groove.cornerRadius, tpl ? a : 0);
     if (finish.groove.align && width > 0) {
       const minWall = Math.max(0.375, edge + 1 / 16);
       const xs = patternLines(before, 0, X, Z), zs = patternLines(before, 2, Z, X);
-      x0 = alignGroove(xs, x0, width, minWall, true);
-      x1 = alignGroove(xs, x1, width, minWall, false);
-      z0 = alignGroove(zs, z0, width, minWall, true);
-      z1 = alignGroove(zs, z1, width, minWall, false);
       // The middle of a row is rarely a distance a jig can be set to (0.762″), so each one is moved
       // to the nearest 1/8″ from its edge, never closer to the edge than the wall allows. The
-      // groove is drawn where the instruction says, at most 1/16″ off the true middle.
+      // groove is drawn where the instruction says: at most 1/16″ off the true middle on a side
+      // whose own distance is taken, and wherever that distance falls on a side that follows another.
       /** A distance from the edge to the groove's outer edge, on the nearest 1/8″ that leaves the wall. */
       const settable = (wall: number) => {
         const near = Math.round(wall * GROOVE_STEP) / GROOVE_STEP;
         return near < minWall - 1e-9 ? Math.ceil(minWall * GROOVE_STEP - 1e-9) / GROOVE_STEP : near;
       };
-      x0 = settable(x0 - a) + a;
-      x1 = X - a - settable(X - x1 - a);
-      z0 = settable(z0 - a) + a;
-      z1 = Z - a - settable(Z - z1 - a);
+      // The four sides: the lines that run along each, how far across the board they are measured, and which edge each is measured from.
+      const sides = [{ lines: xs, size: X, low: true }, { lines: xs, size: X, low: false }, { lines: zs, size: Z, low: true }, { lines: zs, size: Z, low: false }];
+      /** Where the pattern puts one side of a groove asked for at a margin: the distance from that side's edge to the groove's outer edge. */
+      const put = (s: typeof sides[number], m: number) => {
+        const centre = alignGroove(s.lines, s.low ? m + a : s.size - m - a, width, minWall, s.low);
+        return settable((s.low ? centre : s.size - centre) - a);
+      };
+      // Each side's own distance: a side the pattern does not move has the distance asked for.
+      const lined = sides.map((s) => put(s, inset));
+      // The margin is one distance all round, so every side takes that of one side. It is the one that sits evenly on the pattern on
+      // the most sides: a side whose own distance it is, and any other side that the pattern would leave there. A side with no line
+      // along it is free to follow one that has. Of those that sit on as many, it is the one that leaves the groove clearest of the
+      // pattern's lines all round, so that no side of it shaves a line, and then the one nearest what was asked for.
+      /** On how many sides a groove at a margin is where the pattern would put it. */
+      const settled = (m: number) => sides.filter((s) => Math.abs(put(s, m) - m) < 1e-9).length;
+      /** How clear of the pattern's lines the groove is on its worst side, at a margin. */
+      const clear = (m: number) => Math.min(...sides.map((s) => grooveClearance(s.lines, m, width, s.low)));
+      // A side's distance is no use on a board too small for it all round, or whose corners would then meet: the long sides of a narrow
+      // board cannot follow its ends far in. With none that fits, the margin is the distance asked for, as it is with nothing to line up with.
+      /** Whether a groove at a margin leaves the board its middle, and its corners room to turn. */
+      const fits = (m: number) => {
+        // Worked out as the refusals under this are, from the path the margin gives, so that the two never disagree.
+        const span = Math.min((X - a - m) - (m + a), (Z - a - m) - (m + a));
+        return !(span - width < 2) && !(rc > span / 2);
+      };
+      const margin = lined.filter(fits).sort((p, q) => {
+        const more = settled(q) - settled(p), better = clear(q) - clear(p);
+        return more || (Math.abs(better) > 1e-9 ? better : Math.abs(p - inset) - Math.abs(q - inset) || p - q);
+      })[0] ?? settable(inset);
+      x0 = z0 = margin + a;
+      x1 = X - a - margin;
+      z1 = Z - a - margin;
     }
-    // Distance from each edge of the board to the groove's outer edge, as the jig must be set.
-    const walls = { ends: [x0 - a, X - x1 - a], sides: [z0 - a, Z - z1 - a] };
-    const wall = Math.min(...walls.ends, ...walls.sides);
+    // Distance from every edge of the board to the groove's outer edge, as the jig must be set: the same on all four sides.
+    const wall = x0 - a;
     const room = Math.min(x1 - x0, z1 - z0) - width;
-    // A bearing rolling round the square corner of a template carries the centre of the bit round
-    // it at the bearing's own radius, so with a template the path never turns tighter than that.
-    const rc = Math.max(0, finish.groove.cornerRadius, tpl ? a : 0);
     if (!(width > 0) || !(depth > 0) || !(inset >= 0) || room < 2 || depth > T - 0.25 || depth > width || wall < edge) {
       refuse(room < 2
-        ? `A juice groove ${inches(inset)} in from the edge leaves no room on a board ${inches(Math.min(X, Z))} wide.`
+        ? `A juice groove ${inches(wall)} in from the edge leaves no room on a board ${inches(Math.min(X, Z))} wide.`
         : wall < edge
           ? `A juice groove ${inches(wall)} from the edge would cut into the ${inches(edge)} ${(bottom ? under : over) === 'chamfer' ? 'chamfered' : 'rounded'} edge.`
           : `A juice groove ${inches(depth)} deep does not fit: it must be no deeper than it is wide and leave 1/4″ of board under it.`);
@@ -514,10 +571,6 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
         }
         pieces = out;
       }
-      /** One distance if both are the same, otherwise both, in the order low edge then high edge. */
-      const pair = (v: number[]) => (Math.abs(v[0] - v[1]) < 1e-6 ? inches(v[0]) : `${inches(v[0])} and ${inches(v[1])}`);
-      const even = Math.abs(walls.ends[0] - walls.ends[1]) < 1e-6 && Math.abs(walls.sides[0] - walls.sides[1]) < 1e-6
-        && Math.abs(walls.ends[0] - walls.sides[0]) < 1e-6;
       if (tpl) {
         // The bearing is taken to be the same diameter as the cutter, so the template's outside
         // edge is the groove's inner edge.
@@ -543,17 +596,15 @@ export function finishPanel(size: Vec3, before: Piece[], finish: Finish): Finish
             + (solid
               ? `a board ${inches(L)} × ${inches(W)} and ${inches(th)} thick, ${corners}. `
               : `a frame ${inches(L)} × ${inches(W)} of strips ${inches(w)} wide and ${inches(th)} thick, two ${inches(L)} long and two ${inches(W - 2 * w)} long between them, ${corners}. `)
-            + `${bottom ? 'With the board bottom face up, stick it to the bottom face' : 'Stick it to the top of the board'} with double-sided tape, its outside edge ${pair([ix0, X - ix1])} in from the two ends and ${pair([iz0, Z - iz1])} in from the two long sides. `
+            + `${bottom ? 'With the board bottom face up, stick it to the bottom face' : 'Stick it to the top of the board'} with double-sided tape, its outside edge ${inches(ix0)} in from the edge of the board all round. `
             + `The bit's bearing runs along that outside edge, which is the inner edge of the groove. `
             + `This is for a bit whose bearing is the same diameter as its cutter, ${inches(width)}: check yours.`;
         }
       }
       if (finish.groove.on) groovePath = { x0, x1, z0, z1, rc, width, depth, ...(bottom ? { bottom } : {}) };
       if (finish.groove.on) say(`${bottom ? 'With the board bottom face up, rout a juice groove in the bottom face' : 'Rout a juice groove in the top'} with a ${inches(width)} round-bottomed bit, ${inches(depth)} deep, `
-        + (even
-          ? `its outer edge ${inches(walls.ends[0])} in from the edge of the board all round. `
-          : `its outer edge ${pair(walls.ends)} in from the two ends and ${pair(walls.sides)} in from the two long sides. `)
-        + (finish.groove.align ? 'Those distances put it evenly on the pattern, to the nearest 1/8″. ' : '')
+        + `its outer edge ${inches(wall)} in from the edge of the board all round. `
+        + (finish.groove.align ? 'That distance is taken from the pattern, on the nearest 1/8″. ' : '')
         + (tpl
           ? "Keep the router flat on the template with the bit's bearing against its outside edge, and take several light passes of 1/16″ to 1/8″. "
           : 'Use a jig or template and take several light passes of 1/16″ to 1/8″. ')

@@ -4,8 +4,8 @@ import { finishOf } from './finish';
 import { hintsFor } from './hints';
 import { inches } from './fractions';
 import { bbox, boxSize, volume as pieceVolume } from './geometry';
-import { artBox, artFrom, grooveFrame, inlayAsBuilt, inlayOf, inlayWoods, NO_INLAY, offBoard, outlinesBox, placedShapes, snappedMove, shapeKey, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood } from './inlay';
-import { run } from './pipeline';
+import { anchorFrame, anchored, artBox, artFrom, grooveFrame, withAnchor, type Ground, inlayAsBuilt, inlayOf, inlayWoods, NO_INLAY, offBoard, outlinesBox, placedShapes, snappedMove, shapeKey, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood } from './inlay';
+import { groundOf, originFilesOf, run, withAnchors } from './pipeline';
 import { defaultDesign } from './presets';
 import { clearingBit, filesForOrigin, filesForOriginNote, fitNote, grooveSvg, inlayPilot, inlayProblems, passes, piecesCsv, piecesSvg, pocketKind, pocketsSvg, shaperFiles, sheetFor, testDepth, testPockets, testPocketsSvg, turnAdvice } from './shaper';
 import { leftOf, reachOf } from './bitfit';
@@ -13,7 +13,7 @@ import { BUILTIN_SPECIES } from './species';
 import { validateDesign, zipName } from './storage';
 import { boxOf, movedPath, pathRuns, readSvg, svgLength, svgTransform } from './svg';
 import { BEST_SHAPER, DEFAULT_TOOLS, NO_PILOT, TOOL_LIST, originFor, showStep, toolFor, validShaper, validTools, withGrooveBy, withPilot, writeWith } from './tools';
-import type { Design, Inlay, Stage } from './types';
+import type { Anchor, Design, GroovePath, Inlay, Stage } from './types';
 
 /** A drawing like the ones this was written for: a long shape and three 1/4″ dots, in millimetres, with no woods named. */
 const KNIFE = `<?xml version="1.0"?>
@@ -1685,5 +1685,282 @@ describe('what a review of the inlay found', () => {
 
   it('calls the zip of the files after the board', () => {
     expect(zipName('My-board')).toBe('My-board - Shaper Origin files.zip');
+  });
+});
+
+describe('a drawing anchored to the juice groove or to the board\'s edges', () => {
+  /** A groove 1/2″ wide whose outer edge is `margin` in from every edge of an 18″ × 12″ board, or `width` wide. */
+  const grooveAt = (margin: number, width = 0.5, bottom = false): GroovePath => ({ x0: margin + width / 2, x1: 18 - margin - width / 2, z0: margin + width / 2, z1: 12 - margin - width / 2, rc: 0, width, depth: 0.25, ...(bottom ? { bottom } : {}) });
+  /** How far a drawing's outlines, as a 1/8″ bit cuts them, are from the four sides of what it is measured from: end A, end B, edge A, edge B. */
+  const far = (inlay: Inlay, ground: Ground, anchor: Anchor) => {
+    const box = outlinesBox(placedShapes(inlay, ground.size, 0.125), 'art-1')!, f = anchorFrame(ground, anchor)!;
+    return [box.x - f.x0, f.x1 - box.x - box.width, box.y - f.y0, f.y1 - box.y - box.height];
+  };
+  /** An inlay after an edit that left its drawings alone and changed the board under them to `ground`. */
+  const onto = (inlay: Inlay, ground: Ground) => anchored(inlay, inlay, ground, 0.125);
+  /** The knife put so that its outlines are `fromB` inside what `anchor` names at end B and `fromEdgeB` inside it at edge B, anchored to it, as the edit that did so leaves it. */
+  const placed = (ground: Ground, anchor: Anchor, fromB: number, fromEdgeB: number): Inlay => {
+    const at = far(KNIFE_INLAY, ground, anchor), a = KNIFE_INLAY.art[0];
+    return anchored(withAnchor(withArtSet(KNIFE_INLAY, 'art-1', { x: a.x + at[1] - fromB, y: a.y + at[3] - fromEdgeB }), 'art-1', anchor), KNIFE_INLAY, ground, 0.125);
+  };
+  /** A drawing put in the middle of what it is measured from as the window's Centre button puts it, and anchored. */
+  const centred = (inlay: Inlay, ground: Ground, anchor: Anchor): Inlay => {
+    const box = outlinesBox(placedShapes(inlay, ground.size, 0.125), 'art-1')!, f = anchorFrame(ground, anchor)!, a = inlay.art[0];
+    return anchored(withAnchor(withArtSet(inlay, 'art-1', { x: a.x + (f.x0 + f.x1) / 2 - (box.x + box.width / 2), y: a.y + (f.y0 + f.y1) / 2 - (box.y + box.height / 2) }), 'art-1', anchor), inlay, ground, 0.125);
+  };
+  const KNIFE_INLAY = withArtSet(inlayOfSvg(KNIFE), 'art-1', { scale: 1 });
+  const narrow: Ground = { size: [18, 12], groove: grooveAt(0.5) };
+  // The owner's board: a 3/4″ bit moved the groove from 1/2″ to 1 1/8″ in, and its inside edge from 1″ to 1 7/8″.
+  const wide: Ground = { size: [18, 12], groove: grooveAt(1.125, 0.75) };
+
+  it('keeps its distance from the groove at the nearer end and the nearer edge when a wider bit moves the groove in', () => {
+    const inlay = placed(narrow, 'groove', 0.5, 0.5);
+    expect(far(inlay, narrow, 'groove')[1]).toBeCloseTo(0.5, 9);
+    expect(far(inlay, narrow, 'groove')[3]).toBeCloseTo(0.5, 9);
+    // Anchoring it wrote how it is held: 1/2″ from the far side, end B and edge B, both ways.
+    expect(inlay.art[0].held!.along.from).toBe('high');
+    expect(inlay.art[0].held!.along.by).toBeCloseTo(0.5, 9);
+    expect(inlay.art[0].held!.across.from).toBe('high');
+    const moved = onto(inlay, wide);
+    expect(far(moved, wide, 'groove')[1]).toBeCloseTo(0.5, 9);
+    expect(far(moved, wide, 'groove')[3]).toBeCloseTo(0.5, 9);
+    // It went with the groove, 7/8″ toward end A and edge A, and nothing else about it changed.
+    expect(moved.art[0].x - inlay.art[0].x).toBeCloseTo(-0.875, 9);
+    expect(moved.art[0].y - inlay.art[0].y).toBeCloseTo(-0.875, 9);
+    expect({ ...moved.art[0], x: 0, y: 0 }).toEqual({ ...inlay.art[0], x: 0, y: 0 });
+    // Nearer end A and edge A, it is those distances that are kept.
+    const other = anchored(withArtSet(inlay, 'art-1', { x: -inlay.art[0].x, y: -inlay.art[0].y }), inlay, narrow, 0.125);
+    expect(other.art[0].held!.along.from).toBe('low');
+    const [a, , edgeA] = far(other, narrow, 'groove');
+    const back = far(onto(other, wide), wide, 'groove');
+    expect(back[0]).toBeCloseTo(a, 9);
+    expect(back[2]).toBeCloseTo(edgeA, 9);
+  });
+
+  it('stays in the middle when it was put in the middle, at any size, though its outlines are written to four places', () => {
+    // A groove nearer one end than the other: its middle is not the board's.
+    const lopsided: Ground = { size: [18, 12], groove: { ...grooveAt(0.5), x0: 2.75 } };
+    let offGrid = 0;
+    for (const scale of [1, 0.5, 0.37, 0.71, 1.3]) {
+      for (const turn of [0, 1]) {
+        const inlay = centred(withArtSet(KNIFE_INLAY, 'art-1', { scale, turn }), narrow, 'groove');
+        const at = far(inlay, narrow, 'groove');
+        // Centred, the two sides read the same to within the rounding of the outlines, and not always closer than that.
+        expect(Math.abs(at[0] - at[1])).toBeLessThan(0.0005);
+        if (Math.abs(at[0] - at[1]) > 1e-6 || Math.abs(at[2] - at[3]) > 1e-6) offGrid++;
+        expect(inlay.art[0].held, `scale ${scale}, turn ${turn}`).toEqual({ along: { from: 'middle', by: 0 }, across: { from: 'middle', by: 0 } });
+        const d = far(onto(inlay, lopsided), lopsided, 'groove');
+        expect(Math.abs(d[0] - d[1]), `scale ${scale}, turn ${turn}`).toBeLessThan(0.0005);
+        expect(Math.abs(d[2] - d[3]), `scale ${scale}, turn ${turn}`).toBeLessThan(0.0005);
+        expect(d[0]).not.toBeCloseTo(at[0], 1);
+      }
+    }
+    // Some of those are off by the rounding: without them this would not be the test of it.
+    expect(offGrid).toBeGreaterThan(0);
+  });
+
+  it('stays where it is when it has no anchor, or when what it is anchored to has not moved', () => {
+    // With no anchor a drawing is not moved, and holds nothing: the same inlay comes back.
+    const loose = withAnchor(placed(narrow, 'groove', 0.5, 0.5), 'art-1', undefined);
+    expect(loose.art[0]).not.toHaveProperty('anchor');
+    expect(loose.art[0]).not.toHaveProperty('held');
+    expect(onto(loose, wide)).toBe(loose);
+    // A groove that has not moved moves nothing, and nor does one a hair off where it was.
+    const inlay = placed(narrow, 'groove', 0.5, 0.5);
+    expect(onto(inlay, { size: [18, 12], groove: grooveAt(0.5) })).toBe(inlay);
+    expect(onto(inlay, { size: [18, 12], groove: grooveAt(0.5001) })).toBe(inlay);
+    // Anchored to something else, it is held by that from where it is: the old hold does not go with the new anchor.
+    const edged = withAnchor(inlay, 'art-1', 'edges');
+    expect(edged.art[0]).not.toHaveProperty('held');
+    expect(anchored(edged, inlay, narrow, 0.125).art[0].held!.along.by).toBeCloseTo(1.5, 9);
+    expect(anchored(edged, inlay, narrow, 0.125).art[0].x).toBe(inlay.art[0].x);
+  });
+
+  it('goes back to its distance when the groove comes back, unless it was moved while there was none', () => {
+    const inlay = placed(narrow, 'groove', 0.5, 0.5);
+    // A groove taken away, or cut in the bottom face, is nothing to keep a distance from: the drawing stays, and still knows how it was held.
+    const none: Ground = { size: [18, 12] };
+    expect(onto(inlay, none)).toBe(inlay);
+    expect(onto(inlay, { size: [18, 12], groove: grooveAt(1.125, 0.75, true) })).toBe(inlay);
+    // The groove back, and wider: the drawing is 1/2″ inside it again, as it is when the groove was widened in one edit.
+    expect(onto(onto(inlay, none), wide)).toEqual(onto(inlay, wide));
+    expect(far(onto(onto(inlay, none), wide), wide, 'groove')[1]).toBeCloseTo(0.5, 9);
+    // Moved while there was no groove, it is no longer held where it was: it stays where it was put when the groove comes back, and is held from there.
+    const dragged = anchored(withArtSet(inlay, 'art-1', { x: inlay.art[0].x - 2 }), inlay, none, 0.125);
+    expect(dragged.art[0].anchor).toBe('groove');
+    expect(dragged.art[0]).not.toHaveProperty('held');
+    const back = onto(dragged, wide);
+    expect(back.art[0].x).toBe(dragged.art[0].x);
+    expect(back.art[0].held!.along.by).toBeCloseTo(far(dragged, wide, 'groove')[1], 9);
+  });
+
+  it('ends where one edit would have put it when the groove\'s size is typed in two halves', () => {
+    const inlay = placed(narrow, 'groove', 0.5, 0.5);
+    const whole = onto(inlay, wide);
+    // A width typed with a pause part way: for a moment a groove so wide that inside it end A is the nearer end, and then the groove meant.
+    const half: Ground = { size: [18, 12], groove: grooveAt(0.5, 4.2) };
+    const between = onto(inlay, half);
+    expect(far(between, half, 'groove')[0]).toBeLessThan(far(between, half, 'groove')[1]);
+    expect(far(between, half, 'groove')[1]).toBeCloseTo(0.5, 9);
+    expect(onto(between, wide).art[0].x).toBeCloseTo(whole.art[0].x, 9);
+    expect(onto(between, wide).art[0].y).toBeCloseTo(whole.art[0].y, 9);
+    expect(onto(between, wide).art[0].held).toEqual(inlay.art[0].held);
+    // A drawing too long for the groove half typed runs through it at the end it is not held from, and still ends where it should.
+    const long = placed(narrow, 'groove', 0.5, 0.5);
+    const tight: Ground = { size: [18, 12], groove: grooveAt(0.5, 5.4) };
+    expect(far(onto(long, tight), tight, 'groove')[0]).toBeLessThan(0);
+    expect(onto(onto(long, tight), wide).art[0].x).toBeCloseTo(whole.art[0].x, 9);
+  });
+
+  it('is held where it is put when it is itself moved, turned or made another size', () => {
+    const inlay = placed(narrow, 'groove', 0.5, 0.5);
+    // Dragged 1″ toward end A, it is not put back: it is held 1 1/2″ from end B now, and goes with the groove from there.
+    const dragged = anchored(withArtSet(inlay, 'art-1', { x: inlay.art[0].x - 1 }), inlay, narrow, 0.125);
+    expect(dragged.art[0].x).toBe(inlay.art[0].x - 1);
+    expect(dragged.art[0].held!.along.by).toBeCloseTo(1.5, 9);
+    expect(far(onto(dragged, wide), wide, 'groove')[1]).toBeCloseTo(1.5, 9);
+    // Made smaller in the same edit as the groove is moved, it stays where the edit put it.
+    const smaller = anchored(withArtSet(inlay, 'art-1', { scale: 0.5 }), inlay, wide, 0.125);
+    expect(smaller.art[0].x).toBe(inlay.art[0].x);
+    expect(smaller.art[0].held!.along.by).toBeCloseTo(far(smaller, wide, 'groove')[1], 9);
+    // A drawing new to the inlay and already anchored is held where it is.
+    expect(anchored(withAnchor(KNIFE_INLAY, 'art-1', 'groove'), NO_INLAY, narrow, 0.125).art[0].held).toBeDefined();
+  });
+
+  it('anchored to the board\'s edges, keeps its distance from them when the board is measured longer and wider than its recipe', () => {
+    const board: Ground = { size: [18, 12] };
+    const inlay = placed(board, 'edges', 1.5, 1.25);
+    const built: Ground = { size: [18.819, 12.362] };
+    const moved = onto(inlay, built);
+    expect(far(moved, built, 'edges')[1]).toBeCloseTo(1.5, 9);
+    expect(far(moved, built, 'edges')[3]).toBeCloseTo(1.25, 9);
+    // Not anchored, it keeps its place from the middle of the board, and is farther from every edge.
+    const loose = withAnchor(inlay, 'art-1', undefined);
+    expect(far(loose, built, 'edges')[1]).toBeCloseTo(1.5 + 0.819 / 2, 9);
+    // Anchored to the edges, a groove that moves does not move it.
+    const grooved = anchored(inlay, inlay, { ...board, groove: grooveAt(0.5) }, 0.125);
+    expect(anchored(grooved, grooved, { ...board, groove: grooveAt(1.125, 0.75) }, 0.125)).toBe(grooved);
+  });
+
+  it('is kept in a saved design with how it is held, and anything else written there is not', () => {
+    const inlay = placed(narrow, 'groove', 0.5, 0.5);
+    const read = (i: unknown) => inlayOf(JSON.parse(JSON.stringify(i))).art[0];
+    expect(read(inlay).anchor).toBe('groove');
+    expect(read(inlay).held).toEqual(inlay.art[0].held);
+    expect(read(withAnchor(inlay, 'art-1', 'edges')).anchor).toBe('edges');
+    expect(inlayOf({ ...inlay, art: [{ ...inlay.art[0], anchor: 'the moon' as Anchor }] }).art[0]).not.toHaveProperty('anchor');
+    // A hold is kept whole or not at all: half of one, a side that is none, or a distance that is no number.
+    const a = inlay.art[0];
+    expect(read({ ...inlay, art: [{ ...a, held: { along: a.held!.along } }] })).not.toHaveProperty('held');
+    expect(read({ ...inlay, art: [{ ...a, held: { along: { from: 'left', by: 1 }, across: a.held!.across } }] })).not.toHaveProperty('held');
+    expect(read({ ...inlay, art: [{ ...a, held: { along: { from: 'low', by: 'far' }, across: a.held!.across } }] })).not.toHaveProperty('held');
+    // And none without an anchor to hold it.
+    const { anchor: _anchor, ...bare } = a;
+    expect(read({ ...inlay, art: [bare] })).not.toHaveProperty('held');
+    // A design saved before there were anchors has none: its drawings open where they were.
+    expect(read(KNIFE_INLAY)).not.toHaveProperty('anchor');
+  });
+
+  it('goes with the groove when the design\'s groove is given a wider bit, and with the edges when the board is measured, in the one edit', () => {
+    /** The starting board with a juice groove `width` wide, 1/2″ in from its edges, and an inlay. */
+    const grooved = (inlay: Inlay, width = 0.5): Design => {
+      const d = defaultDesign(), f = finishOf(d);
+      return { ...d, finish: { ...f, groove: { ...f.groove, on: true, inset: 0.5, width, depth: 0.25, cornerRadius: 0, align: false, side: 'top' }, inlay: { ...inlay, on: true } } };
+    };
+    /** An edit to the finishing made as the app makes it: the whole of it read again from the design, with the change laid over. */
+    const edit = (d: Design, groove: Partial<Design['finish'] & object>['groove'] | object): Design => ({ ...d, finish: { ...finishOf(d), groove: { ...finishOf(d).groove, ...groove } } });
+    const first = groundOf(grooved(KNIFE_INLAY))!;
+    expect(first.groove).toBeDefined();
+    // What the window that places an inlay draws: the board the inlay's step is cut in, and the groove cut in it.
+    const cut = run(grooved(KNIFE_INLAY)).find((s) => s.finish === 'inlay')!;
+    expect(first.size).toEqual([cut.size[0], cut.size[2]]);
+    // The drawing is put 1/2″ inside the groove and anchored: the edit that does so writes how it is held.
+    const loose = grooved(withArtSet(KNIFE_INLAY, 'art-1', { x: KNIFE_INLAY.art[0].x + far(KNIFE_INLAY, first, 'groove')[1] - 0.5, y: KNIFE_INLAY.art[0].y + far(KNIFE_INLAY, first, 'groove')[3] - 0.5 }));
+    const prev = withAnchors(loose, { ...loose, finish: { ...finishOf(loose), inlay: withAnchor(finishOf(loose).inlay, 'art-1', 'groove') } }, 0.125);
+    expect(finishOf(prev).inlay.art[0].held!.along).toEqual({ from: 'high', by: expect.closeTo(0.5, 9) });
+    const next = edit(prev, { width: 0.75 });
+    const kept = withAnchors(prev, next, 0.125);
+    const now = groundOf(next)!;
+    expect(anchorFrame(now, 'groove')!.x1).toBeCloseTo(anchorFrame(first, 'groove')!.x1 - 0.25, 9);
+    expect(far(finishOf(kept).inlay, now, 'groove')[1]).toBeCloseTo(0.5, 9);
+    expect(far(finishOf(kept).inlay, now, 'groove')[3]).toBeCloseTo(0.5, 9);
+    // Left where it was, the wider groove would be 1/4″ from it and not 1/2″.
+    expect(far(finishOf(next).inlay, now, 'groove')[1]).toBeCloseTo(0.25, 9);
+    // The rest of the edit is as it was made.
+    expect(kept.finish!.groove).toBe(next.finish!.groove);
+    // "19mm" typed with a pause at "19": no board has a groove 19″ wide, so for a moment there is none, and then there is the one meant.
+    const nineteen = edit(prev, { width: 19 });
+    expect(groundOf(nineteen)!.groove).toBeUndefined();
+    const paused = withAnchors(prev, nineteen, 0.125);
+    expect(finishOf(paused).inlay.art[0].x).toBe(finishOf(prev).inlay.art[0].x);
+    const typed = withAnchors(paused, edit(paused, { width: 19 / 25.4 }), 0.125);
+    const whole = withAnchors(prev, edit(prev, { width: 19 / 25.4 }), 0.125);
+    // To the rounding of the outlines, which are written to four places.
+    expect(far(finishOf(typed).inlay, groundOf(typed)!, 'groove')[1]).toBeCloseTo(0.5, 3);
+    expect(far(finishOf(typed).inlay, groundOf(typed)!, 'groove')[3]).toBeCloseTo(0.5, 3);
+    expect(finishOf(typed).inlay).toEqual(finishOf(whole).inlay);
+    // An edit that moves neither the groove nor the board moves no drawing: a name typed gives the design back as it was edited.
+    const named = { ...prev, name: 'Another name' };
+    expect(withAnchors(prev, named, 0.125)).toBe(named);
+    // The inlay's own drawing dragged is left where it was dragged to, held from there.
+    const dragged = withAnchors(prev, { ...prev, finish: { ...finishOf(prev), inlay: withArtSet(finishOf(prev).inlay, 'art-1', { x: 0, y: 0 }) } }, 0.125);
+    expect(finishOf(dragged).inlay.art[0]).toMatchObject({ x: 0, y: 0 });
+    expect(finishOf(dragged).inlay.art[0].held).not.toEqual(finishOf(prev).inlay.art[0].held);
+    // With no anchored drawing nothing is moved, whatever the edit.
+    const wider = edit(loose, { width: 0.75 });
+    expect(withAnchors(loose, wider, 0.125)).toBe(wider);
+    // Anchored to the edges, a board measured longer and wider than its recipe takes the drawing with its end B and its edge B.
+    const free = grooved(withArtSet(KNIFE_INLAY, 'art-1', { x: KNIFE_INLAY.art[0].x + far(KNIFE_INLAY, first, 'edges')[1] - 2, y: KNIFE_INLAY.art[0].y + far(KNIFE_INLAY, first, 'edges')[3] - 2 }));
+    const edged = withAnchors(free, { ...free, finish: { ...finishOf(free), inlay: withAnchor(finishOf(free).inlay, 'art-1', 'edges') } }, 0.125);
+    const measured = { ...edged, built: { length: first.size[0] + 0.5, width: first.size[1] + 0.25 } };
+    const after = groundOf(measured)!;
+    expect(after.size[0]).toBeCloseTo(first.size[0] + 0.5, 9);
+    expect(far(finishOf(withAnchors(edged, measured, 0.125)).inlay, after, 'edges')[1]).toBeCloseTo(2, 9);
+    expect(far(finishOf(withAnchors(edged, measured, 0.125)).inlay, after, 'edges')[3]).toBeCloseTo(2, 9);
+    expect(far(finishOf(measured).inlay, after, 'edges')[1]).toBeCloseTo(2.25, 9);
+  });
+});
+
+describe('the files saved with a board', () => {
+  const names = (id: string) => BUILTIN_SPECIES.find((s) => s.id === id)?.name ?? id;
+  const origin = originFor(withGrooveBy(DEFAULT_TOOLS, true));
+  /** The starting board called `name`, with a juice groove whose margin is taken from the pattern or typed, and the knife inlaid when `inlaid`. */
+  const board = (name: string, inlaid: boolean, align = true): Design => {
+    const d = defaultDesign(), f = finishOf(d);
+    return { ...d, name, finish: { ...f, groove: { ...f.groove, on: true, inset: 0.5, width: 0.5, depth: 0.25, cornerRadius: 0, align, side: 'top' }, inlay: { ...withArtSet(inlayOfSvg(KNIFE), 'art-1', { scale: 1 }), on: inlaid } } };
+  };
+  /** Every file a design's steps give the Origin. */
+  const files = (d: Design) => originFilesOf(d, run(d, names, origin), origin, names);
+
+  it('are every file the steps name, called after the board: the inlay\'s and the juice groove\'s', () => {
+    const d = board('First go', true), got = files(d);
+    // The inlay's four and the groove's one, in that order, each the board's name as a file name can hold it and then what it is.
+    expect(got.all.map((f) => f.name)).toEqual(['First-go - pockets.svg', 'First-go - test pockets.svg', 'First-go - Black walnut pieces.svg', 'First-go - inlay pieces.csv', 'First-go - juice groove.svg']);
+    // What the inlay's card and the groove's card offer one at a time are those same files.
+    expect(got.inlay.map((f) => f.name)).toEqual(got.all.slice(0, 4).map((f) => f.name));
+    expect(got.groove).toBe(got.all[4]);
+    // They are the files the steps name: every one of them is named in an instruction.
+    const said = run(d, names, origin).flatMap((s) => (s.actions ?? []).map((a) => (typeof a === 'string' ? a : JSON.stringify(a)))).join('\n') + run(d, names, origin).map((s) => s.summary ?? '').join('\n');
+    for (const f of got.all.filter((x) => x.name.endsWith('.svg'))) expect(said, f.name).toContain(f.name);
+    // Saved under another name, a board's files take that name: what is beside a board is called after it.
+    expect(files({ ...d, name: 'Second go' }).all.map((f) => f.name.split(' - ')[0])).toEqual(Array(5).fill('Second-go'));
+    // The pockets are cut for the board as it was measured: a board measured longer has its pockets' file drawn on a longer board.
+    const wide = (text: string) => Number(/<svg [^>]*width="([\d.]+)mm"/.exec(text)![1]);
+    const built = files({ ...d, built: { length: 18.5 } }).inlay[0].text;
+    expect(wide(built)).toBeCloseTo(18.5 * 25.4, 1);
+    expect(wide(got.inlay[0].text)).toBeLessThan(wide(built));
+  });
+
+  it('are only what the board has: the groove\'s file alone with no inlay, none for a groove cut inside a rectangle drawn on the Origin, and none for a board with neither', () => {
+    expect(files(board('Plain', false)).all.map((f) => f.name)).toEqual(['Plain - juice groove.svg']);
+    expect(files(board('Plain', false)).inlay).toEqual([]);
+    // A margin that is the value typed is cut inside a rectangle drawn on the tool: there is no file to save.
+    expect(files(board('Plain', false, false)).all).toEqual([]);
+    expect(files(board('Plain', true, false)).all.map((f) => f.name)).toEqual(['Plain - pockets.svg', 'Plain - test pockets.svg', 'Plain - Black walnut pieces.svg', 'Plain - inlay pieces.csv']);
+    // A shop whose Origin does not cut the groove has no file of it, and a board with nothing for the Origin has none at all.
+    const byHand = originFor(DEFAULT_TOOLS), d = board('Plain', false);
+    expect(originFilesOf(d, run(d, names, byHand), byHand, names).all).toEqual([]);
+    const bare: Design = { ...d, finish: { ...d.finish!, groove: { ...d.finish!.groove, on: false } } };
+    expect(originFilesOf(bare, run(bare, names, origin), origin, names).all).toEqual([]);
   });
 });

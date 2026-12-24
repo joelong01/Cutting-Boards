@@ -3,7 +3,7 @@ import { useContext, useState, type ReactNode } from 'react';
 import { accentStrips, patternPeriod, withAccentStrips } from '../model/accent';
 import { dimensionsOf, layupOf, sizingOf, withLayup } from '../model/design';
 import { BUILT_TITLE, FEET_TITLE, FINISH_STEPS, SAND_TITLE, builtDiffers, stepTitle } from '../model/pipeline';
-import { JIG_RADII, finishOf, moved } from '../model/finish';
+import { JIG_RADII, finishOf, grooveMarginNote, moved } from '../model/finish';
 import { roundTo } from '../model/fractions';
 import { grainOf } from '../model/grain';
 import { speciesById } from '../model/species';
@@ -17,7 +17,7 @@ import { drawingFromFile } from './inlayFile';
 import { ATTACH_TITLE, TAPE_TITLE, fileBase, fitNote, grooveFileFor, inlayPilot, shaperFiles, turnAdvice } from '../model/shaper';
 import { groovePlan } from '../model/pilot';
 import { PilotPlan } from './PilotPlan';
-import { download } from '../model/storage';
+import { desktop, download } from '../model/storage';
 import { BEST_SHAPER } from '../model/tools';
 import { UnitsContext, useShow } from './show';
 import { originFor, pilotInUse, pilots, showStep, toolFor, withGrooveBy, withPilotJob, type Job, type OriginUse, type Tools, type Write } from '../model/tools';
@@ -134,10 +134,13 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   // The Origin as the shop uses it: its setup, and which of its jobs BenchPilot does.
   const origin: OriginUse = tools ? originFor(tools, board) : BEST_SHAPER;
   const grooveByPilot = pilots(origin, 'groove'), inlayByPilot = pilots(origin, 'inlay');
-  // The file of a groove lined up with the pattern, or cut with BenchPilot, which the Origin's steps load: the same one Export writes with the inlay's.
+  // The file of a groove lined up with the pattern, or cut with BenchPilot, which the Origin's steps load: the same one Save writes beside the board with the inlay's.
   const grooveSaved = grooveFileFor(stages, finish.groove.align, origin, fileBase(design.name));
+  // What to say under the groove's two choices of margin when the pattern sets it: the margin it gave, from the step that cuts the groove.
+  const grooveStep = stages.find((st) => st.finish === 'groove' && st.groovePath);
+  const grooveMargins = grooveStep ? grooveMarginNote(grooveStep.groovePath!, finish.groove) : undefined;
   // The step that cuts that groove, which says where it goes.
-  const grooveCut = grooveSaved ? stages.find((st) => st.finish === 'groove' && st.groovePath) : undefined;
+  const grooveCut = grooveSaved ? grooveStep : undefined;
   // The groove as BenchPilot is to cut it: the same plan its steps are written from.
   const groovePilot = grooveCut && grooveByPilot ? groovePlan(grooveCut.groovePath!, [grooveCut.size[0], grooveCut.size[2]], origin, grooveCut.lies === 'turned') : undefined;
   // A groove the Origin cuts in the face the inlay is in is cut while the board is fixed down for the inlay, wherever its card is: the step
@@ -160,7 +163,10 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   /**
    * Set the length or the width the board was measured at, up to the 120 inches a saved design
    * keeps. Only a side that was typed is kept, and one that is the recipe's own is no measurement:
-   * it is left off, so that side goes on following the recipe.
+   * it is left off, so that side goes on following the recipe. The fields that call this take a
+   * measurement up on Enter or on leaving, never at a pause in typing, and mark one over the 120
+   * inches without taking it: a figure half typed, such as the 314 of 314mm in a design in
+   * inches, would otherwise be read as inches and come back as 120.
    */
   const setBuilt = (patch: NonNullable<Design['built']>) => {
     if (!glued) return;
@@ -315,7 +321,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
             )}
             {originFiles.length > 0 && (
               <div className="origin-files">
-                <small className="hint">{inlayByPilot ? 'Files for the Origin, made for BenchPilot: the pockets are marked to be emptied in one cut, and the pieces carry no depth. Copy them to the Origin (ShaperHub, or a USB stick).' : 'Files for the Origin: copy them to it (ShaperHub, or a USB stick).'} The instructions name each one where it is used.</small>
+                <small className="hint">{inlayByPilot ? 'Files for the Origin, made for BenchPilot: the pockets are marked to be emptied in one cut, and the pieces carry no depth. Copy them to the Origin (ShaperHub, or a USB stick).' : 'Files for the Origin: copy them to it (ShaperHub, or a USB stick).'} The instructions name each one where it is used.{desktop ? ' Save writes them all beside the board; a button here saves one by itself.' : ''}</small>
                 {originFiles.map((f) => <button key={f.name} onClick={() => saveFile(f)} title={`Save ${f.name}`}>{f.name.slice(fileBase(design.name).length + 3)}</button>)}
               </div>
             )}
@@ -323,7 +329,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           </div>
         )}
         {st?.warning && <p className="warning">{say(st.warning, st)}</p>}
-        {placing && panel && <InlayEditor inlay={inlay} board={panel} species={species} bit={(tools?.shaper ?? BEST_SHAPER).detailBit} first={placeArt} groove={finish.groove.on ? stages.find((st, n) => n >= firstFinish && st.groovePath)?.groovePath : undefined} onChange={setInlay} onClose={() => setPlacing(false)} />}
+        {placing && panel && <InlayEditor inlay={inlay} board={panel} species={species} bit={(tools?.shaper ?? BEST_SHAPER).detailBit} first={placeArt} measured={{ length: design.built?.length !== undefined, width: design.built?.width !== undefined }} groove={finish.groove.on ? stages.find((st, n) => n >= firstFinish && st.groovePath)?.groovePath : undefined} onChange={setInlay} onClose={() => setPlacing(false)} />}
       </div>
     );
   };
@@ -745,9 +751,9 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           <div className={`step touch built${selected === at ? ' selected' : ''}`} onClick={() => onSelect(at)}>
             <header><em>{numberOf(at)}</em><strong>{BUILT_TITLE}</strong></header>
             <div className="row" onClick={(e) => e.stopPropagation()}>
-              <Len label="Length as built" value={design.built?.length ?? glued.size[0]} min={1} title="The length of the glued board as you measured it, from end A to end B." onChange={(length) => setBuilt({ length })} />
-              <Len label="Width as built" value={design.built?.width ?? glued.size[2]} min={1} title="The width of the glued board as you measured it, from edge A to edge B." onChange={(width) => setBuilt({ width })} />
-              {inlay.on && <Len label="Inlay wood as built" value={cut.stock} min={1 / 16} max={Math.min(2, glued.size[1])} title={`The thickness of the wood milled for the inlay's pieces, as you measured it, in ${fieldMark(board) === 'mm' ? 'millimetres' : 'inches: for millimetres type mm after the number, as 6.7mm'}. It cannot be thicker than the board. The pieces are cut through it, and the pockets are made deeper or shallower by the difference from the design.`} onChange={(stock) => setBuilt({ inlay: stock })} />}
+              <Len onLeave label="Length as built" value={design.built?.length ?? glued.size[0]} min={1} max={120} title="The length of the glued board as you measured it, from end A to end B." onChange={(length) => setBuilt({ length })} />
+              <Len onLeave label="Width as built" value={design.built?.width ?? glued.size[2]} min={1} max={120} title="The width of the glued board as you measured it, from edge A to edge B." onChange={(width) => setBuilt({ width })} />
+              {inlay.on && <Len onLeave label="Inlay wood as built" value={cut.stock} min={1 / 16} max={Math.min(2, glued.size[1])} title={`The thickness of the wood milled for the inlay's pieces, as you measured it, in ${fieldMark(board) === 'mm' ? 'millimetres' : 'inches: for millimetres type mm after the number, as 6.7mm'}. It cannot be thicker than the board. The pieces are cut through it, and the pockets are made deeper or shallower by the difference from the design.`} onChange={(stock) => setBuilt({ inlay: stock })} />}
               <button className="as-designed" disabled={!differs} onClick={() => setBuilt({ length: glued.size[0], width: glued.size[2], inlay: inlay.stock })} title="Take the board, and the inlay's wood, to be the size the design makes them">As designed</button>
             </div>
             <small className="hint built-note">
@@ -818,10 +824,21 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
       ), grooved),
       groove: touchCard('groove', (
         <>
-          <label className="check" title="Moves each side of the groove to the nearest place that sits evenly on the pattern: centred in a row of blocks or on an accent line.">
-            <input type="checkbox" checked={finish.groove.align} onChange={(e) => setFinish({ groove: { ...finish.groove, align: e.target.checked } })} />
-            Line the groove up with the pattern
-          </label>
+          <div className="groove-margin" role="radiogroup" aria-label="How the juice groove's margin is set">
+            <div>
+              <label className="check" title="The groove's outer edge is exactly this far in from every edge of the board.">
+                <input type="radio" name="groove-margin" checked={!finish.groove.align} onChange={() => setFinish({ groove: { ...finish.groove, align: false } })} />
+                Set the juice groove margin to this value:
+              </label>
+              <Len name="Juice groove margin" value={finish.groove.inset} title="How far the groove's outer edge is in from every edge of the board. With the margin based on the board pattern, it is where the groove aims." onChange={(inset) => setFinish({ groove: { ...finish.groove, inset } })} />
+            </div>
+            <label className="check" title="Moves the groove to the nearest place to that value that sits evenly on the pattern: centred in a row of blocks or on an accent line. All four sides move together, so the margin is the same all round.">
+              <input type="radio" name="groove-margin" checked={finish.groove.align} onChange={() => setFinish({ groove: { ...finish.groove, align: true } })} />
+              Set the juice groove margin based on the board pattern
+            </label>
+            {/* In the units the field beside it is in, which are the groove's tool's and not always the design's. */}
+            {grooveMargins && <small className="hint groove-margins">{sayFor('groove')(grooveMargins)}</small>}
+          </div>
           <div className="row">
             <label className="field" title="The face the groove is cut in. The bottom keeps it clear of an inlay in the top, and leaves a plain face to turn up."><span>Face</span>
               <select aria-label="Juice groove face" value={finish.groove.side ?? 'top'} onChange={(e) => setFinish({ groove: { ...finish.groove, side: e.target.value as GrooveSide } })}>
@@ -829,7 +846,6 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                 <option value="bottom">Bottom</option>
               </select>
             </label>
-            <Len label={finish.groove.align ? 'About, from edge' : 'In from edge'} value={finish.groove.inset} onChange={(inset) => setFinish({ groove: { ...finish.groove, inset } })} />
             <Len label="Width (bit)" value={finish.groove.width} min={0.125} onChange={(width) => setFinish({ groove: { ...finish.groove, width } })} />
             <Len label="Depth" value={finish.groove.depth} min={0.0625} onChange={(depth) => setFinish({ groove: { ...finish.groove, depth } })} />
             <Len
@@ -851,7 +867,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           {grooveByOrigin && !grooveSaved && <small className="hint origin-groove">Cut with the Shaper Origin: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
           {grooveSaved && (
             <div className="origin-files">
-              <small className="hint origin-groove">{grooveByPilot ? 'Cut with BenchPilot from a file, whose line the Origin follows by itself' : 'Cut with the Shaper Origin from a file, because the groove is lined up with the pattern'}: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.</small>
+              <small className="hint origin-groove">{grooveByPilot ? 'Cut with BenchPilot from a file, whose line the Origin follows by itself' : 'Cut with the Shaper Origin from a file, because the groove\'s margin is based on the board pattern'}: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.{desktop ? ' Save writes it beside the board.' : ''}</small>
               <button onClick={() => saveFile(grooveSaved)} title={`Save ${grooveSaved.name}`}>{grooveSaved.name.slice(fileBase(design.name).length + 3)}</button>
             </div>
           )}

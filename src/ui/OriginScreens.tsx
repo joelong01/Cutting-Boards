@@ -81,7 +81,10 @@ function Switch({ x, y, on }: { x: number; y: number; on: boolean }) {
  * A drawing of the pass settings for one cut, under the drawing of the screen: what is opened
  * from the top left of the screen, and what each setting in it is to be. For a run BenchPilot
  * makes that is the blue pill that counts the passes, and behind it "Roughing Passes" off, "Pass
- * Depth" on at its figure, and "Adaptive Speed" as the shop has it. For a cut by hand with
+ * Depth" on at its figure, and "Adaptive Speed" as the shop has it, with the feed the step starts
+ * the run at under them, so that everything BenchPilot is set to for the run is in one picture.
+ * The feed is not one of the pass settings on the tool: it is on the display and on BenchPilot's
+ * knob, which the step says. For a cut by hand with
  * AutoPass it is the AutoPass button, lit, and "Pass Depth". A cut by hand without AutoPass has
  * no such settings and no drawing. The settings are named as the Origin names them and each is
  * drawn as it is to be left; how the Origin lays them out is not copied, so it is a list to check
@@ -90,8 +93,9 @@ function Switch({ x, y, on }: { x: number; y: number; on: boolean }) {
 function PassSettings({ screen, show }: { screen: OriginScreen; show: (text: string) => string }) {
   const p = screen.pilot;
   if (!p && !screen.auto) return null;
-  const rows: { name: string; on: boolean; value: string }[] = p
-    ? [{ name: 'Roughing Passes', on: false, value: 'off' }, { name: 'Pass Depth', on: true, value: show(p.pass) }, { name: 'Adaptive Speed', on: p.adaptive, value: p.adaptive ? 'on' : 'off' }]
+  // A setting that is a switch is drawn with one (`on`); the feed is a figure, set on the display or with BenchPilot's knob, and has none.
+  const rows: { name: string; on?: boolean; value: string }[] = p
+    ? [{ name: 'Roughing Passes', on: false, value: 'off' }, { name: 'Pass Depth', on: true, value: show(p.pass) }, { name: 'Adaptive Speed', on: p.adaptive, value: p.adaptive ? 'on' : 'off' }, { name: 'Feed rate', value: p.feed.shown }]
     : [{ name: 'Pass Depth', on: true, value: show(screen.auto!) }];
   const height = 26 + rows.length * 15;
   const passes = p ? `${p.passes} ${p.passes === 1 ? 'Pass' : 'Passes'}` : '';
@@ -120,8 +124,8 @@ function PassSettings({ screen, show }: { screen: OriginScreen; show: (text: str
         <g key={r.name}>
           {i > 0 && <line x1="82" x2="208" y1={19.5 + i * 15} y2={19.5 + i * 15} stroke="#333" strokeWidth="0.5" />}
           <text x="82" y={29.5 + i * 15} fontSize="6.5" fill="#fff">{r.name}</text>
-          <Switch x={140} y={23 + i * 15} on={r.on} />
-          <text x="162" y={29.5 + i * 15} fontSize="6.5" fontWeight="700" fill="#fff">{r.value}</text>
+          {r.on !== undefined && <Switch x={140} y={23 + i * 15} on={r.on} />}
+          <text x={r.on === undefined ? 140 : 162} y={29.5 + i * 15} fontSize="6.5" fontWeight="700" fill="#fff">{r.value}</text>
         </g>
       ))}
     </svg>
@@ -129,12 +133,12 @@ function PassSettings({ screen, show }: { screen: OriginScreen; show: (text: str
 }
 
 /**
- * Under a step cut with a Shaper Origin, a table with a row for each cut the step makes: on the
+ * At the head of a step cut with a Shaper Origin, before its words, a table with a row for each cut the step makes: on the
  * left a drawing of the Origin's screen set for that cut, and under it one of its pass settings
  * when it has them (`PassSettings`), on the right which cut it is and the
  * same settings in words, with the bit that is fitted for it named. `show` writes a length the way the step's own words are written, in
  * the Origin's units. A run BenchPilot makes has more to it: the file and the paths selected,
- * whether its depth is the file's or the screen's, the passes, and the settings of Pilot Mode.
+ * whether its depth is the file's or the screen's, the passes, the settings of Pilot Mode, and the feed to start the run at.
  */
 export function OriginScreens({ screens, show }: { screens: OriginScreen[]; show: (text: string) => string }) {
   if (!screens.length) return null;
@@ -160,6 +164,7 @@ export function OriginScreens({ screens, show }: { screens: OriginScreen[]; show
                   <span>Passes: {s.pilot.passes}, Pass Depth {show(s.pilot.pass)}</span>
                   <span>Roughing Passes: off</span>
                   <span>Adaptive Speed: {s.pilot.adaptive ? 'on' : 'off'}</span>
+                  <span>Feed: {s.pilot.feed.said}</span>
                 </>
               ) : <span>AutoPass: {s.auto ? `on, Pass Depth ${show(s.auto)}` : 'off'}</span>}
             </td>

@@ -106,6 +106,11 @@ export interface OriginScreen {
     depthFrom: 'file' | 'screen';
     /** Whether "Adaptive Speed" is on. */
     adaptive: boolean;
+    /**
+     * The feed the step starts the run at: `said` as the step's words have it, after "Feed:", and `shown` short, for the drawing of
+     * the run's settings. A figure is the app's opinion to start from (`feedStart`); a run made at the feed a trial found says that instead.
+     */
+    feed: { said: string; shown: string };
   };
 }
 
@@ -460,8 +465,9 @@ export interface Finish {
    * `cornerRadius` is the radius of the path the centre of the bit follows at each corner. Zero is
    * a router guided by straight rails: the path turns a square corner, which leaves the outside of
    * the groove rounded to the bit's own radius and the inside sharp. With `align` on, `inset` is
-   * only where to aim: each side of the groove moves to the nearest place that sits evenly on the
-   * pattern, centred in a row of blocks or on an accent line. `clear` is not the person's: it is the
+   * only where to aim: the groove moves to the nearest place that sits evenly on the pattern,
+   * centred in a row of blocks or on an accent line. It is the same distance in on all four sides
+   * either way: with `align` every side takes the distance of one side, which of those the board has room for all round is the one that sits evenly on the pattern on the most sides, and then the one that leaves the groove clearest of the pattern's lines (`finishPanel`). `clear` is not the person's: it is the
    * size of the edge detail on the groove's own face (the top's, or the bottom's for a groove with `side` bottom) that the groove must stay clear of, given to a groove cut before that
    * edge is, so that it is put where it will still fit once the edge is cut.
    */
@@ -537,8 +543,31 @@ export interface InlayArt {
   scale: number;
   /** Quarter turns clockwise seen from above, 0 to 3. Absent is none. */
   turn?: number;
+  /**
+   * What the drawing keeps its distance from when the board or its juice groove changes: the
+   * inside of a groove in the top of the board, or the board's edges (see `anchored`). `x` and
+   * `y` are still where it is: they are moved when what it is anchored to moves. Absent is
+   * nothing: it stays where it is from the board's middle.
+   */
+  anchor?: Anchor;
+  /**
+   * How an anchored drawing is held by what it is anchored to, along the board and across it:
+   * written when it is anchored or moved, and what puts it back when the board or the groove
+   * changes. Absent while there is nothing to measure it from, a groove not in the top.
+   */
+  held?: { along: Hold; across: Hold };
   shapes: InlayShape[];
 }
+
+/** What a drawing of an inlay is anchored to: see `InlayArt.anchor`. */
+export type Anchor = 'groove' | 'edges';
+
+/**
+ * How an anchored drawing is held in one direction (`InlayArt.held`): its outlines `by` from the
+ * side of what it is anchored to that it was nearer, `low` being end A or edge A and `high` end B
+ * or edge B, or in the middle between the two, where `by` says nothing.
+ */
+export interface Hold { from: 'low' | 'high' | 'middle'; by: number }
 
 /**
  * Inlays cut with a Shaper Origin: pockets routed `depth` deep in the top of the board and a

@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-23**.
+Last true on **2026-12-24**.
 
 ## What it is
 
@@ -11,12 +11,17 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.25.0** (pull requests 37, 38 and 39 are merged; 39 added Export → Movie of
-  the build). The working branch `ui/attach-once-per-face` attaches a face of the board once,
-  cuts a trial half as deep with its fit cut in the step, and says how fast BenchPilot feeds:
-  its merge would release 0.26.0 (a `model:`
+- `main` is at **0.26.0** (pull requests 37 to 40 are merged; 40 attached a face of the board
+  once, cut a trial half as deep with its fit cut in the step, and said how fast BenchPilot
+  feeds). The working branch `ui/groove-margin-and-flowed-steps` gives
+  a juice groove one margin on all four sides, takes the groove out of the pockets' run, and
+  flows the printed steps round their pictures with the Origin's screens at the head of each:
+  it also takes the as-built sizes when their field is left, writes the sizes of the board and the
+  groove round the plan that places an inlay, anchors a drawing to the groove or the edges, has
+  Save write the Origin's files beside the board, and keeps a reopened board's file.
+  Its merge would release 0.27.0 (a `model:`
   or `ui:` change is a minor one; the workflow works the number out from the last tag). On
-  Electron 45. 862 tests (`npm test`) and 107 checks of the real window (`npm run smoke`) pass.
+  Electron 45. 878 tests (`npm test`) and 115 checks of the real window (`npm run smoke`) pass.
 - The movie of a build is laid out in `src/model/movie.ts` as shots (`shotsOf`): the stage on
   screen, the words beside it fitted to the panel (`pagesOf`, with a measure of text passed in so
   the model draws nothing), and how long each lasts at a pace (`PACES`: Play speed, the default,
@@ -69,8 +74,29 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   `OriginUse.metric` from `originFor(tools, board)`); every run is preceded by `PILOT_SECURE`
   and followed in its step by `pilotStopped`; an inlay with nothing cuttable has one step and no
   files. Shaper's pages, read again that day, do not name the control that stops a run.
-- Export's "SVG files for the Shaper Origin" is every file the steps name (`filesForOrigin`): the
-  inlay's and, when it is cut from a file, the juice groove's (`grooveFileFor`).
+- Every file the steps name for the Origin (`originFilesOf` in `src/model/pipeline.ts`: the inlay's
+  and, when it is cut from a file, the juice groove's) is written beside the design by Save in the
+  desktop app (`designs:writeBeside` in `electron/main.cts`, which writes only a drawing or a list,
+  only beside a design the person chose a place for, and deletes nothing). A browser is given them
+  as a zip under Export, where alone that item is.
+- The design the app reopens at the start keeps the file it was saved to. The page says which file
+  the open design has, or that it has none (`designs:keep` in `electron/main.cts`, which notes it
+  only when it is a file the person chose); at the next start the desktop program hands that file
+  back if it is still there (`designs:resume`, which takes no path from the page). The page keeps
+  the name and a mark (`loadSavedAs` in `src/model/storage.ts`), and the file is handed back only
+  under that mark: a copy of the app with its own designs cannot save over another copy's file.
+  What the app started with is state (`started` in `src/App.tsx`), so hot reload does not lose it. A window check that starts the app more
+  than once names the profile the runs share (`launch` in `scripts/smoke.mjs`).
+- Save saves the design the screen shows: the length fields hand over text typed and not yet taken
+  up (`takeUpTyping` in `src/ui/inputs.tsx`), which a field that waits to be left would otherwise
+  still hold at Ctrl+S. A file for the Origin that could not be written is named, and word of
+  anything that went wrong stays up longer than word that all went well.
+- A drawing of an inlay can be anchored to the juice groove or to the board's edges
+  (`InlayArt.anchor`), and carries how it is held (`InlayArt.held`: the nearer side and how far, or
+  the middle). `withAnchors` in `src/model/pipeline.ts`, called where the app takes an edit
+  (`setDesign`), runs the recipe once and has `anchored` in `src/model/inlay.ts` put a drawing the
+  edit left alone where its hold says, and write the hold again for one the edit moved. The hold
+  is kept through a groove that is for a moment not there. Its place is still `x` and `y`.
 - Board feet are never converted (`showBoardFeet`). In print and in the preview the last row of a
   table does not start a page alone (`KEEPS` in `src/ui/paginate.ts`, and the print styles).
 - An inlay's outlines are fitted to the Origin's small bit unless `Inlay.round` is false
@@ -94,6 +120,11 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   (`feedStart`), which the owner asked for as an opinion to test and adjust: Shaper's one figure, for an Origin moved
   by hand (`FEED_BASE`), changed by rules of the app's own for the depth of the pass, a cut that only skims a wall, and
   woods harder than hard maple (`HARDER`). The step says it is the app's opinion. A trial is cut at the board's feed.
+  The same figure is on the drawing of the run's settings (`OriginScreen.pilot.feed`, from `pilotScreen`), since the owner
+  asked for what BenchPilot is set to beside what the Origin is. The pockets' run in a face that already has its groove has
+  an action of its own that takes the groove's line out of the selection (`leaveOut`, from what is left in the workspace, `LeftIn`:
+  a groove BenchPilot cut, one cut by hand, or, in the second face attached on a Workstation, what was drawn for the cut made in the first): the owner found it still selected
+  at the bench, and was saved only by a first pass shallower than the groove.
   The board's stages go the same way, as the owner asked: a stage is something made, with one picture, and not one operation.
   Fixing the board down, scanning it and setting the grid are one stage (`attachBoard`; titled `ATTACH_TITLE` on a Workstation
   and `TAPE_TITLE` on a bench, with no "Inlay:" or "Juice groove:" in it: `Stage.finish` says whose it is). Placing the
@@ -140,7 +171,10 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   newer file (`withArtReplaced`) and removed in that window too; `src/ui/inlayFile.ts` reads one. The Origin is a tool in the
   list with the jobs `inlay` and `groove`; `originFor(tools)` says whether it cuts the juice groove,
   and then `grooveStages` writes the groove as an attaching and a cut from `Stage.groovePath`,
-  with no template; a groove lined up with the pattern is cut from a file instead (`grooveFile`),
+  with no template; a groove whose margin is taken from the pattern (`Finish.groove.align`) is cut from a file instead (`grooveFile`).
+  A groove's margin is one distance on all four sides: the value typed, or from the pattern the
+  side's own distance that sits evenly on the pattern on the most sides, then the one that leaves the groove clearest of the
+  pattern's lines (`grooveClearance` in `finishPanel`), of those the board has room for all round, which the card says (`grooveMarginNote`),
   and the groove card's tick sets the tool (`withGrooveBy`). `ShaperSetup.workstation` swaps the taping for a Shaper Workstation. Each bit has
   a flute (`clearFlute`, `detailFlute`) that the steps name and follow, and a larger bit, the
   clearing bit or an optional `wideBit`, clears a pocket only where it reaches 80% of the outline
