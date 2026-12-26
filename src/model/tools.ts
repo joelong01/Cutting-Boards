@@ -168,6 +168,8 @@ export interface PilotSetup {
   inlay: boolean;
   /** Whether a juice groove that is the Origin's job is cut in Pilot Mode. */
   groove: boolean;
+  /** Whether a side detail, handles or a space for a sheet pan, is cut in Pilot Mode. Absent is yes, as it is in tools saved before there were side details: only a job taken back into the hand is saved. */
+  sides?: boolean;
   /** The shelf of the Workstation: its own, or the larger one of the Shelf Upgrade Kit. It changes what holds the board up, not how far the bit travels. */
   shelf: 'standard' | 'upgrade';
   /**
@@ -209,10 +211,18 @@ export const UPGRADE_SHELF: [number, number] = [410 / 25.4, 280 / 25.4];
  * `metric` is set for an Origin read in millimetres: a figure is then entered to a hundredth of
  * a millimetre, and what follows from the figures entered, the number of passes, is counted from those.
  */
-export type OriginUse = ShaperSetup & { groove?: boolean; byPilot?: { inlay: boolean; groove: boolean }; metric?: boolean };
+export type OriginUse = ShaperSetup & { groove?: boolean; byPilot?: { inlay: boolean; groove: boolean; sides?: boolean }; metric?: boolean };
 
-/** Whether one of the Origin's jobs is done in Pilot Mode, as the shop is set up. */
-export const pilots = (setup: OriginUse, job: 'inlay' | 'groove'): boolean => setup.byPilot?.[job] === true;
+/** Whether one of the Origin's jobs is done in Pilot Mode, as the shop is set up. A side detail is, with a BenchPilot in use, unless it was taken back into the hand (`PilotSetup.sides`). */
+export const pilots = (setup: OriginUse, job: 'inlay' | 'groove' | 'sides'): boolean => (job === 'sides' ? !!setup.byPilot && setup.byPilot.sides !== false : setup.byPilot?.[job] === true);
+
+/**
+ * The longest side of a board that can be cut stood up at a Shaper Workstation, in inches: 422 mm.
+ * It is the owner's figure, from the bench, given on 2026-12-25. A side longer than that is not
+ * stood up there: a space for a sheet pan under it is cut through the bottom face, the board
+ * lying face down, and a handle in it is not cut at all.
+ */
+export const STAND_MOST = 422 / 25.4;
 
 /** How the BenchPilot of a setup is mounted: on the Workstation when the Origin is used on one. */
 export const mountOf = (setup: ShaperSetup): PilotMount => (setup.workstation ? 'workstation' : 'bench');
@@ -263,6 +273,7 @@ export function validPilot(raw: unknown): PilotSetup {
     have: r.have === true,
     inlay: typeof r.inlay === 'boolean' ? r.inlay : NO_PILOT.inlay,
     groove: typeof r.groove === 'boolean' ? r.groove : NO_PILOT.groove,
+    ...(r.sides === false ? { sides: false } : {}),
     shelf: r.shelf === 'upgrade' ? 'upgrade' : 'standard',
     // A figure saved is the shop's own and is kept; none, or one no bit could cut, is none.
     pass: typeof r.pass === 'number' && Number.isFinite(r.pass) && r.pass >= 0.01 && r.pass <= 1 ? r.pass : NO_PILOT.pass,
@@ -453,7 +464,7 @@ export function originFor(tools: Tools, board: Units = IMPERIAL): OriginUse {
   const read = unitsFor(tools.tools.shaperOrigin.measure, board);
   return {
     ...tools.shaper, groove,
-    ...(pilotInUse(tools) ? { byPilot: { inlay: pilot.inlay, groove: pilot.groove && groove } } : {}),
+    ...(pilotInUse(tools) ? { byPilot: { inlay: pilot.inlay, groove: pilot.groove && groove, ...(pilot.sides === false ? { sides: false } : {}) } } : {}),
     ...(read.metric && !read.imperial ? { metric: true } : {}),
   };
 }
@@ -477,9 +488,13 @@ export const pilotInUse = (tools: Tools): boolean => tools.shaper.pilot.have && 
 /**
  * The tools with one of the Origin's jobs given to BenchPilot or taken back to be cut by hand.
  * Nothing else is changed: the settings for cutting by hand are kept for when it is switched back.
+ * A side detail is BenchPilot's unless it is taken back, so giving it back leaves nothing saved for it.
  */
-export const withPilotJob = (tools: Tools, job: 'inlay' | 'groove', pilot: boolean): Tools =>
-  ({ ...tools, shaper: { ...tools.shaper, pilot: { ...tools.shaper.pilot, [job]: pilot } } });
+export function withPilotJob(tools: Tools, job: 'inlay' | 'groove' | 'sides', pilot: boolean): Tools {
+  if (job !== 'sides') return { ...tools, shaper: { ...tools.shaper, pilot: { ...tools.shaper.pilot, [job]: pilot } } };
+  const { sides: _was, ...rest } = tools.shaper.pilot;
+  return { ...tools, shaper: { ...tools.shaper, pilot: pilot ? rest : { ...rest, sides: false } } };
+}
 
 /**
  * The tools as Reset leaves them: the defaults, but for what was measured on the shop's own
@@ -535,6 +550,8 @@ const JOB_OF: Partial<Record<ActionType, StepJob>> = {
   ripPanel: 'rip', trim: 'rip',
   flatten: 'flatten',
   roundCorners: 'rout', chamfer: 'rout', roundOver: 'rout', grooveTemplate: 'groove', groove: 'groove',
+  // A side detail is cut with the Shaper Origin, and its sizes are read as an inlay's are: on the Origin.
+  sides: 'inlay',
 };
 
 /** The job an action is, or undefined when it sets no size at a tool. */

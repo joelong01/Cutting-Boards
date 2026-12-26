@@ -1,3 +1,4 @@
+import { grooveLeft } from '../model/groove';
 import type { Stage } from '../model/types';
 
 /**
@@ -12,7 +13,8 @@ export type Box2 = [number, number, number, number];
  * The parts of the top a juice groove leaves: the field inside its inner edge, and the rim
  * outside its outer edge as four boxes that do not overlap. The band between is taken as square
  * at its corners, which is how the inside of a groove is; outside, the little the round of the
- * bit leaves in each corner is not counted.
+ * bit leaves in each corner is not counted. A groove with a gap in it (`GroovePath.gaps`)
+ * also leaves the stretch of that band in each gap (`grooveLeft`).
  */
 export function clearOfGroove(g: NonNullable<Stage['groovePath']>): Box2[] {
   const a = g.width / 2, far = Infinity;
@@ -20,6 +22,7 @@ export function clearOfGroove(g: NonNullable<Stage['groovePath']>): Box2[] {
   return [
     [g.x0 + a, g.z0 + a, g.x1 - a, g.z1 - a],
     [-far, -far, o[0], far], [o[2], -far, far, far], [o[0], -far, o[2], o[1]], [o[0], o[3], o[2], far],
+    ...grooveLeft(g),
   ];
 }
 

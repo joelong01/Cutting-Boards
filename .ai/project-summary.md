@@ -1,6 +1,6 @@
 # Project summary
 
-Last true on **2026-12-24**.
+Last true on **2026-12-25**.
 
 ## What it is
 
@@ -11,17 +11,87 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.26.0** (pull requests 37 to 40 are merged; 40 attached a face of the board
+- `main` is at **0.27.0** (pull requests 37 to 41 are merged; 40 attached a face of the board
   once, cut a trial half as deep with its fit cut in the step, and said how fast BenchPilot
-  feeds). The working branch `ui/groove-margin-and-flowed-steps` gives
+  feeds). Pull request 41, merged on 2026-12-24, gives
   a juice groove one margin on all four sides, takes the groove out of the pockets' run, and
   flows the printed steps round their pictures with the Origin's screens at the head of each:
   it also takes the as-built sizes when their field is left, writes the sizes of the board and the
   groove round the plan that places an inlay, anchors a drawing to the groove or the edges, has
   Save write the Origin's files beside the board, and keeps a reopened board's file.
-  Its merge would release 0.27.0 (a `model:`
-  or `ui:` change is a minor one; the workflow works the number out from the last tag). On
-  Electron 45. 878 tests (`npm test`) and 115 checks of the real window (`npm run smoke`) pass.
+  A `model:` or `ui:` change is a minor one; the workflow works the number out from the last tag.
+  The branch `model/side-handles-and-sheet-pan-space` adds the side detail and a juice groove
+  left off over a sheet pan's space (below): its merge would release 0.28.0, which
+  `package.json` says (2026-12-25). On Electron 45. 900 tests (`npm test`) and
+  119 checks of the real window (`npm run smoke`) pass.
+- A side detail (`Finish.sides`; `'sides'` is the first of `TOUCH_ORDER`, and it is off in a new
+  design and in one saved before there was one) is, for each of the four sides (`each`), nothing,
+  a handle or a space for a sheet pan cut into the side at the bottom: the owner asked for a choice a side,
+  with a handle picked for the side across too (`withSide`). `sidePlans` in
+  `src/model/finish.ts` works the cuts out from the board in the order they are made, with why
+  for each that does not fit, and `finishPanel` cuts them (`sideRegion`; `upTo` for the pictures
+  between). `sideStages` in `src/model/shaper.ts` writes the steps: two for each cut, the
+  board stood up with that side up, and the cut made from its file. On a Workstation the board
+  stands against its stops, the Vertical Alignment Pins on the left of the Clamping Face and the
+  Support Bar, which the owner asked for on 2026-12-25: one scan and one grid, made for the
+  first cut; a second handle cut from the outline placed for the first; another file placed on
+  the same grid; and a longer side shown to the Origin with "Add to Scan". What the screen shows
+  as cut is erased before each cut after the first. On a bench each side is scanned afresh.
+  A space is cut on edge unless the card's "Cut the space" has it face down (`Finish.sides.panFace`),
+  and on a Workstation a side longer than 422 mm (`STAND_MOST` in `tools.ts`, the owner's figure,
+  given on 2026-12-25) cannot be stood up: a space under it is cut face down whatever was picked
+  (`cutThroughFace`), through the bottom face with the board attached as for any face cut
+  (`panLies`, `panFaceFile`), and a handle in it is left off. Every side file carries the
+  depth of its cut, by hand as well as for BenchPilot, which the owner asked for. The owner's
+  Origin would not go the 31.8 mm of a space cut face down with the 1/2″ groove bit: it said
+  "Cut depth is too large; defaulting to maximum cut depth" and set 17.4 mm (2026-12-25). The
+  app does not know how deep an Origin reaches with a bit, so it refuses nothing: every step
+  that cuts a side says to cut nothing on that message (`originReaches`), and has a hint
+  (`DEPTH_REACH`). A figure of the bit's reach in Tools would let the card refuse the cut. By
+  hand a side's "Pocket" passes end with an "Inside" cut to the line (`cutting`), since the
+  Origin holds a pocket a quarter of the bit's width off it (Shaper's "Pocketing Procedure");
+  in Pilot Mode none follows ("Pocket Cuts on BenchPilot"). The owner's screen showed a hatched
+  band inside the line during a Pilot run (2026-12-25): what it means is not in Shaper's pages.
+  A space is drawn the width of its bit past the edge it runs out through (`panPast`), on edge
+  and face down, and its file placed that far beyond the zero (`placeFile`): closed at the
+  edge it left the bit's round in each corner and a tapered skin, and the owner cut it again at
+  an offset of −2.3 mm to get the square entry wanted (2026-12-25). A review of the side detail
+  (2026-12-25) left these unchecked, none of them written yet: an inlay's pocket over a space or
+  a handle (nothing compares the two cuts), a foot under the mouth of a space (`feet` are placed
+  without regard to it), the reach of a stood-up cut with BenchPilot's limits measured (it is
+  rated as if the board could go anywhere), an edge detail's step still saying "all the way
+  round" along a space cut before it, and a groove's gap outliving a space that is later refused. The
+  handles come first and then the spaces, the owner's order. A space is cut through its side
+  and not through the bottom face, which the owner corrected on 2026-12-25: so cut it is only
+  as deep as it goes into the side, and the board stands with its top face against the
+  Workstation and its bottom face toward the person, where the bit runs out. `sidesFilesFor`
+  gives the Origin's files for the board as measured, each a side seen square on: a handle's
+  for the ends and one for the edges, and the same of the spaces. BenchPilot cuts them unless
+  `PilotSetup.sides` is false, which only the tick on the card sets. Shaper says the Workstation's Clamping Face holds a board on end and gives no
+  method for it: the steps that stand the board up and set its grid are written by analogy
+  with a board lying flat. That the left pins are the ones to use is this project's choice, made
+  so that the grid's zero is at the pins: the owner did not say which side. The steps as they
+  are written have not been tried at a bench.
+- A sheet pan's space is cut with the bit its cut is told (`Finish.sides.bit`, which the
+  pipeline's `sidesGiven` gives from the person's `panBit`: the Origin's clearing bit, or the
+  juice groove's round-bottomed one, the owner's two). `sideRegion` cuts it as one convex
+  region, the two upper corners seen on the side rounded to the bit's radius and, for a
+  round-bottomed bit, a cove where the back of the space meets its walls; the file's corners and the bit the step fits come
+  from the plan (`SidePlan.pan.bit` and `round`). It is 1/2″ deep into the side unless more is typed (the
+  owner: a full inch adds nothing) and 3/16″ higher than the pan typed (`PAN_CLEAR`, checked
+  against one maker's pan listed as 13″ × 9.6″ × 1.1″, the page in `SOURCES`). Nobody has cut
+  one at a bench.
+- A juice groove can be left off over a sheet pan's space (`Finish.groove.forPan`, the
+  person's; the pipeline's `pansOf` hands the groove's cut the side detail as `pans`, and
+  `finishPanel` makes each space a gap, `GroovePath.gaps`). The owner's rule is that a space
+  takes away the groove over it and nothing more, so the groove still turns every corner and
+  stops in a round end either side of the space. `src/model/groove.ts` works everything out
+  from the path: the runs, the corners, the round ends, the open lines the bit follows
+  (`grooveChains`), what is cut of the face and what is left. The runs are cut in the order
+  edge A, edge B, end A, end B, which the golden snapshots depend on. A groove with a gap is
+  always the Origin's from a file (`grooveBroken`, in `originFilesOf` and `grooveStages`),
+  each line followed from end to end with its passes set by hand, AutoPass being used only for
+  a line that closes. A router's step has the stops marked on the board (`grooveStopWords`).
 - The movie of a build is laid out in `src/model/movie.ts` as shots (`shotsOf`): the stage on
   screen, the words beside it fitted to the panel (`pagesOf`, with a measure of text passed in so
   the model draws nothing), and how long each lasts at a pace (`PACES`: Play speed, the default,
@@ -74,8 +144,8 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   `OriginUse.metric` from `originFor(tools, board)`); every run is preceded by `PILOT_SECURE`
   and followed in its step by `pilotStopped`; an inlay with nothing cuttable has one step and no
   files. Shaper's pages, read again that day, do not name the control that stops a run.
-- Every file the steps name for the Origin (`originFilesOf` in `src/model/pipeline.ts`: the inlay's
-  and, when it is cut from a file, the juice groove's) is written beside the design by Save in the
+- Every file the steps name for the Origin (`originFilesOf` in `src/model/pipeline.ts`: the inlay's,
+  the side detail's and, when it is cut from a file, the juice groove's) is written beside the design by Save in the
   desktop app (`designs:writeBeside` in `electron/main.cts`, which writes only a drawing or a list,
   only beside a design the person chose a place for, and deletes nothing). A browser is given them
   as a zip under Export, where alone that item is.
@@ -107,6 +177,11 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   written for the wood as designed, so that the wood can be measured in the same step. The measuring
   stage has that wood beside the board (`Stage.beside`), as thick as it was measured. The stage
   carries `Stage.entered`: what was typed into the app and what follows, drawn under its actions.
+  `Design.built.thickness` is the board's own thickness as measured, which the owner asked for
+  on 2026-12-25 because a side detail's files are as wide as the board is thick: `asBuilt`
+  stretches the board to it from the bottom face, and the stage asks for it to be measured only
+  where a side detail has a side picked or a thickness was typed, so other boards' steps are as
+  they were.
   `Inlay.test` ("Cut Test Pocket" on the card) adds the stages of a trial in scrap, titled
   "Test Inlay: …", before the stage that attaches the board: `inlayStages` writes the cut of the
   pockets once, for the board or the scrap (`Where`, which carries the depth). A trial is cut half as deep as the board's

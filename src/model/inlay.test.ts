@@ -897,6 +897,11 @@ describe('an inlay at the bench', () => {
     expect(inlayProblems(withArtSet(inlay, 'art-1', { x: 6 }), size, BEST_SHAPER)).toMatch(/1 outline is not wholly on the board/);
     expect(inlayProblems(withArtSet(inlay, 'art-1', { scale: 0.25 }), size, BEST_SHAPER)).toMatch(/3 outlines are narrower than the 1\/8″ bit/);
     expect(inlayProblems({ ...inlay, depth: 0.25 }, size, BEST_SHAPER)).toMatch(/would sit below the top of a pocket/);
+    // The pieces must stand above the board, where wood varies in thickness: 0.3 mm at the least, which is wood 6.1 mm thick in a pocket 5.8 mm deep.
+    const mm = (v: number) => v / 25.4;
+    expect(inlayProblems({ ...inlay, stock: mm(6.1), depth: mm(5.8) }, size, BEST_SHAPER)).toBeUndefined();
+    expect(inlayProblems({ ...inlay, stock: mm(6.1), depth: mm(6) }, size, BEST_SHAPER))
+      .toBe('The pieces would stand only 0.004″ above the board. Inlay wood is not all one thickness, and a piece that sits low cannot be brought up: leave at least 0.012″, which is sanded down in no time. Make the pocket a little shallower, or the wood thicker.');
     expect(inlayProblems({ ...inlay, depth: 1.1, stock: 1.2 }, size, BEST_SHAPER)).toMatch(/leaves less than 1\/4″/);
     const off = run(withInlay(defaultDesign(), withArtSet(inlay, 'art-1', { x: 60 })));
     expect(off.find((s) => s.finish === 'inlay')!.warning).toMatch(/not wholly on the board/);

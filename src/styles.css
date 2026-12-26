@@ -604,7 +604,7 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .modal.about .safety-more { font-size: 14px; }
 .modal.about .safety-terms { margin: 6px 0 0; font-size: 13px; color: var(--dim); }
 /* Opened to be read, the box has the sources under the terms and is wider for them, so that all of it is in view without scrolling. */
-.modal.about:not(.safety-notice) { width: min(800px, calc(100vw - 24px)); }
+.modal.about:not(.safety-notice) { width: min(880px, calc(100vw - 24px)); }
 .modal.about .sources-intro, .modal.about .sources { margin: 5px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
 .modal.about .sources strong { color: var(--ink); }
 .modal.about .sources a { color: var(--accent); text-decoration: none; }

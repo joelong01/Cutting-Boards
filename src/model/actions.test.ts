@@ -339,7 +339,28 @@ describe('primitive actions', () => {
     // A board with feet and no other finishing step is measured too: the feet are set in from its real edges.
     const feet = run({ ...bareFinish, built }, names).slice(at).map((s) => s.finish);
     expect(feet).toEqual(['built', 'feet']);
+    // The thickness is measured too, when it is typed: the board is drawn that thick, stretched up from its bottom face, and the step says so.
+    const T = glued.size[1], thin = run({ ...design, built: { thickness: T - 0.0625 } }, names).slice(at);
+    expect(builtDiffers(glued.size, { thickness: T - 0.0625 })).toBe(true);
+    expect(builtDiffers(glued.size, { thickness: T })).toBe(false);
+    for (const s of thin) expect(s.size, s.title).toEqual([glued.size[0], T - 0.0625, glued.size[2]]);
+    expect(vol(thin[0])).toBeCloseTo(vol(glued) * ((T - 0.0625) / T), 6);
+    const flat = bbox(thin[0].slices.flatMap((s) => s.pieces)), was0 = bbox(glued.slices.flatMap((s) => s.pieces));
+    expect(flat.min[1]).toBeCloseTo(was0.min[1], 9);
+    expect(flat.max[1] - flat.min[1]).toBeCloseTo(T - 0.0625, 9);
+    expect(thin[0].exact).toBe(true);
+    expect(thin[0].actions![2]).toBe(`Measure the thickness of the board with calipers, at the middle of each of its four sides. It should be ${inches(T - 0.0625)}, to within 1/32″.`);
+    expect(thin[0].actions).toHaveLength(6);
+    expect(thin[0].entered!.said).toBe(`You entered nothing for the length or the width of the board, so they are taken to be as the recipe makes them: ${inches(glued.size[0])} long and ${inches(glued.size[2])} wide. You entered a thickness of ${inches(T - 0.0625)} for the board.`);
+    expect(thin[0].entered!.means).toBe('The steps from here on are written for that board: a juice groove, an inlay and every distance from an edge are worked out from it. '
+      + `A handle or a space for a sheet pan in a side is measured across the board's thickness, and its file for the Shaper Origin is drawn as wide as the board is thick: ${inches(T - 0.0625)}, not the ${inches(T)} the recipe makes.`);
+    // With a length typed as well, each is said.
+    expect(run({ ...design, built: { length: 18.9, thickness: T - 0.0625 } }, names)[at].entered!.said)
+      .toBe(`You entered a length of 18.9″ for the board. Its width is taken to be as the recipe makes it: ${inches(glued.size[2])}. You entered a thickness of ${inches(T - 0.0625)} for the board.`);
     // It is saved in the design, and a size no board could be is dropped.
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { thickness: 1.4 } }))).built).toEqual({ thickness: 1.4 });
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { thickness: 0.1 } }))).built).toBeUndefined();
+    expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { thickness: 40, width: 12.4 } }))).built).toEqual({ width: 12.4 });
     expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built }))).built).toEqual(built);
     expect(validateDesign(JSON.parse(JSON.stringify({ ...design, built: { length: -3, width: 'wide' } }))).built).toBeUndefined();
   });
@@ -404,20 +425,21 @@ describe('primitive actions', () => {
   it('the finishing steps are done in the order the design gives, the template with its groove and the corners before the edges; a groove cut first is put where the edge to come leaves it room', () => {
     // An order is made whole: each step once, the missing after the rest, the corners ahead of both edges.
     expect(orderOf(undefined)).toEqual(TOUCH_ORDER);
-    // An order saved before there were inlays has none: the inlay goes first in it.
-    expect(orderOf(['groove'])).toEqual(['inlay', 'groove', 'corners', 'chamfer', 'roundover']);
-    expect(orderOf(['groove', 'inlay'])).toEqual(['groove', 'inlay', 'corners', 'chamfer', 'roundover']);
-    expect(orderOf(['roundover', 'groove', 'corners', 'chamfer', 'groove', 'feet'])).toEqual(['inlay', 'corners', 'roundover', 'groove', 'chamfer']);
+    // An order saved before there were side details or inlays has neither: the side detail goes first in it, the inlay after it.
+    expect(orderOf(['groove'])).toEqual(['sides', 'inlay', 'groove', 'corners', 'chamfer', 'roundover']);
+    expect(orderOf(['groove', 'inlay'])).toEqual(['sides', 'groove', 'inlay', 'corners', 'chamfer', 'roundover']);
+    expect(orderOf(['roundover', 'groove', 'corners', 'chamfer', 'groove', 'feet'])).toEqual(['sides', 'inlay', 'corners', 'roundover', 'groove', 'chamfer']);
     // A step moves one place, unless that would put the corners after an edge.
-    expect(moved(TOUCH_ORDER, 'groove', -1)).toEqual(['inlay', 'corners', 'chamfer', 'groove', 'roundover']);
-    expect(moved(TOUCH_ORDER, 'chamfer', 1)).toEqual(['inlay', 'corners', 'roundover', 'chamfer', 'groove']);
-    // The inlay moves among the rest like any of them.
-    expect(moved(TOUCH_ORDER, 'inlay', 1)).toEqual(['corners', 'inlay', 'chamfer', 'roundover', 'groove']);
-    expect(moved(TOUCH_ORDER, 'inlay', -1)).toBeNull();
+    expect(moved(TOUCH_ORDER, 'groove', -1)).toEqual(['sides', 'inlay', 'corners', 'chamfer', 'groove', 'roundover']);
+    expect(moved(TOUCH_ORDER, 'chamfer', 1)).toEqual(['sides', 'inlay', 'corners', 'roundover', 'chamfer', 'groove']);
+    // The inlay and the side detail move among the rest like any of them.
+    expect(moved(TOUCH_ORDER, 'inlay', 1)).toEqual(['sides', 'corners', 'inlay', 'chamfer', 'roundover', 'groove']);
+    expect(moved(TOUCH_ORDER, 'inlay', -1)).toEqual(['inlay', 'sides', 'corners', 'chamfer', 'roundover', 'groove']);
+    expect(moved(TOUCH_ORDER, 'sides', -1)).toBeNull();
     expect(moved(TOUCH_ORDER, 'corners', 1)).toBeNull();
     expect(moved(TOUCH_ORDER, 'chamfer', -1)).toBeNull();
     expect(moved(TOUCH_ORDER, 'groove', 1)).toBeNull();
-    expect(moved(['inlay', 'groove', 'corners', 'chamfer', 'roundover'], 'corners', -1)).toEqual(['inlay', 'corners', 'groove', 'chamfer', 'roundover']);
+    expect(moved(['sides', 'inlay', 'groove', 'corners', 'chamfer', 'roundover'], 'corners', -1)).toEqual(['sides', 'inlay', 'corners', 'groove', 'chamfer', 'roundover']);
 
     const design = PRESETS.find((p) => p.key === 'maple-purpleheart')!.make();
     const first = design.steps.length + 1; // after the step that measures the board

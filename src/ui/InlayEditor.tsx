@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { boardFrame, grooveFrame, inlayWoods, offBoard, outlinesBox, placedShapes, snappedMove, withAnchor, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood, type Placed } from '../model/inlay';
+import { grooveBroken } from '../model/groove';
+import { grooveTrack } from '../model/pilot';
 import { speciesById } from '../model/species';
 import { turnAdvice } from '../model/shaper';
 import { fieldLength, fieldMark } from '../model/units';
@@ -324,7 +326,9 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, measure
           >
             <rect x={0} y={0} width={size[0]} height={size[1]} fill="#d9c8a6" />
             {top.map((f, i) => <polygon key={i} points={f.points} fill={speciesById(species, f.wood).color} stroke="rgba(40,30,20,0.25)" strokeWidth={hair / 2} />)}
-            {groove && <rect className={`plan-groove${groove.bottom ? ' under' : ''}`} x={groove.x0} y={groove.z0} width={groove.x1 - groove.x0} height={groove.z1 - groove.z0} rx={groove.rc} strokeWidth={groove.width} strokeDasharray={groove.bottom ? `${hair * 6} ${hair * 5}` : undefined}><title>{groove.bottom ? 'The juice groove, in the bottom face' : 'The juice groove'}</title></rect>}
+            {groove && !grooveBroken(groove) && <rect className={`plan-groove${groove.bottom ? ' under' : ''}`} x={groove.x0} y={groove.z0} width={groove.x1 - groove.x0} height={groove.z1 - groove.z0} rx={groove.rc} strokeWidth={groove.width} strokeDasharray={groove.bottom ? `${hair * 6} ${hair * 5}` : undefined}><title>{groove.bottom ? 'The juice groove, in the bottom face' : 'The juice groove'}</title></rect>}
+            {/* A groove with a gap over a space for a sheet pan is a line with ends, or several: each is drawn as wide as the bit, its ends round as the bit leaves them. */}
+            {groove && grooveBroken(groove) && grooveTrack(groove).map((d, i) => <path key={`groove${i}`} className={`plan-groove open${groove.bottom ? ' under' : ''}`} d={d} strokeWidth={groove.width} strokeLinecap={groove.bottom ? undefined : 'round'} strokeDasharray={groove.bottom ? `${hair * 6} ${hair * 5}` : undefined}><title>{groove.bottom ? 'The juice groove, in the bottom face' : 'The juice groove'}</title></path>)}
             <g className="plan-names" fontSize={margin * 0.42} textAnchor="middle">
               <text x={size[0] / 2} y={margin * 0.15 - rows.names}>Edge A{inlay.turned ? ' · you stand here at the Origin' : ''}</text>
               <text x={size[0] / 2} y={size[1] + margin * 0.7}>Edge B{inlay.turned ? '' : ' · you stand here at the Origin'}</text>

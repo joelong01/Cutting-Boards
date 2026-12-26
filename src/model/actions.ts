@@ -7,7 +7,7 @@ import { FEET } from './species';
 import { NO_FINISH, finishPanel } from './finish';
 import { inches } from './fractions';
 import { jobOf } from './tools';
-import type { AccentStrip, CornerTool, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Layup, Piece, Selector, Slice, Stage, Step, StockLine, StripSpec, Vec3 } from './types';
+import type { AccentStrip, CornerTool, EdgeProfile, EdgeTool, Finish, BoardSide, FinishPart, GrooveSide, Layup, Piece, Selector, SideCut, Slice, Stage, Step, StockLine, StripSpec, Vec3 } from './types';
 
 /**
  * The primitive actions: the things that are actually done to wood at the bench. Each one is a
@@ -103,7 +103,9 @@ export type Action =
    */
   | { type: 'grooveTemplate'; stripWidth: number; thickness: number; groove: Omit<Finish['groove'], 'on'> }
   /** Rout a juice groove round the top, or the bottom when `side` says so. See `Finish.groove` for what each number is. */
-  | { type: 'groove'; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number; side?: GrooveSide }
+  | { type: 'groove'; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number; side?: GrooveSide; pans?: NonNullable<Finish['sides']> }
+  // A side detail: in each side a handle, a space for a sheet pan, or nothing (`Finish.sides`). `lift` is the height of the feet the board will stand on, if any, and `upTo` how many of the cuts are made so far.
+  | { type: 'sides'; each: Record<BoardSide, SideCut>; depth: number; pan: { length: number; width: number; height: number }; reach: number; lift?: number; upTo?: number; bit?: { width: number; round?: boolean }; panFace?: boolean; stand?: number; small?: number }
   /** Screw a round foot under each corner: `diameter` across, `height` tall, its centre `inset` in from both edges. Nothing is cut. */
   | { type: 'addFeet'; diameter: number; height: number; inset: number }
   /** Sand and oil the board. Nothing is cut. */
@@ -143,6 +145,7 @@ const TITLES: Record<ActionType, string> = {
   roundOver: 'Top edge detail',
   grooveTemplate: 'Juice groove template',
   groove: 'Juice groove',
+  sides: 'Side detail',
   sand: 'Sand and oil',
 };
 
@@ -1283,7 +1286,7 @@ function ripPanel(prev: Stage, a: Extract<Action, { type: 'ripPanel' }>): Stage 
 }
 
 /** What each finishing touch is called in the options that describe it. */
-const TOUCH_TITLE: Record<FinishPart, ActionType> = { corners: 'roundCorners', chamfer: 'chamfer', roundover: 'roundOver', template: 'grooveTemplate', groove: 'groove' };
+const TOUCH_TITLE: Record<FinishPart, ActionType> = { corners: 'roundCorners', chamfer: 'chamfer', roundover: 'roundOver', template: 'grooveTemplate', groove: 'groove', sides: 'sides' };
 
 /**
  * One finishing touch: cut it into the panel together with the touches already made. The panel
@@ -1291,18 +1294,21 @@ const TOUCH_TITLE: Record<FinishPart, ActionType> = { corners: 'roundCorners', c
  * with the earlier ones, since they have to clear each other. The stage says only what this touch
  * is, or why it does not fit.
  */
-function touch<P extends Exclude<FinishPart, 'template'>>(prev: Stage, part: P, options: Omit<Finish[P], 'on'>): Stage {
+function touch<P extends Exclude<FinishPart, 'template'>>(prev: Stage, part: P, options: Omit<NonNullable<Finish[P]>, 'on'>): Stage {
   const base = prev.finishing ?? { pieces: prev.slices[0].pieces, size: prev.size, applied: NO_FINISH };
   const applied = { ...base.applied, [part]: { ...options, on: true } } as Finish;
   const cutUp = finishPanel(base.size, base.pieces, applied);
   // A touch cut earlier that no longer fits now this one is cut: said here, where the two meet.
-  const undone = (Object.keys(cutUp.skipped) as FinishPart[]).find((p) => p !== part && !(base.skipped ?? {})[p]);
+  // A side detail may have had some of its cuts left off already: it is undone here when it loses another.
+  const was = base.skipped ?? {};
+  const undone = (Object.keys(cutUp.skipped) as FinishPart[]).find((p) => p !== part && (!was[p] || (p === 'sides' && was[p] !== cutUp.skipped[p])));
   return {
     kind: 'panel', slices: [{ pieces: cutUp.pieces }], size: base.size, title: TITLES[TOUCH_TITLE[part]],
     summary: cutUp.done[part] ?? '',
     warning: cutUp.skipped[part] ?? (undone ? `This does not fit with a step before it. ${cutUp.skipped[undone]}` : undefined),
     finish: part, finishing: { ...base, applied, skipped: cutUp.skipped },
     ...(part === 'groove' && cutUp.groovePath ? { groovePath: cutUp.groovePath } : {}),
+    ...(part === 'sides' && cutUp.sides ? { sides: cutUp.sides } : {}),
   };
 }
 
@@ -1375,7 +1381,7 @@ function addFeet(prev: Stage, a: Extract<Action, { type: 'addFeet' }>): Stage {
 }
 
 /** The actions that finish a board. Once one is done, only these can follow. */
-const FINISHING: ActionType[] = ['roundCorners', 'chamfer', 'roundOver', 'grooveTemplate', 'groove', 'sand', 'addFeet'];
+const FINISHING: ActionType[] = ['roundCorners', 'chamfer', 'roundOver', 'grooveTemplate', 'groove', 'sides', 'sand', 'addFeet'];
 
 /** A clear bench with nothing on it and nothing set aside: where a design starts. */
 export const EMPTY: Stage = { kind: 'slices', slices: [], size: [0, 0, 0], title: '', summary: '' };
@@ -1412,7 +1418,8 @@ export const ACTIONS: { [K in ActionType]: Apply<K> } = {
   chamfer: (prev, a) => touch(prev, 'chamfer', { size: a.size, profile: a.profile, by: a.by }),
   roundOver: (prev, a) => touch(prev, 'roundover', { radius: a.radius, profile: a.profile, by: a.by }),
   grooveTemplate,
-  groove: (prev, a) => touch(prev, 'groove', { inset: a.inset, width: a.width, depth: a.depth, cornerRadius: a.cornerRadius, align: a.align, clear: a.clear, side: a.side }),
+  groove: (prev, a) => touch(prev, 'groove', { inset: a.inset, width: a.width, depth: a.depth, cornerRadius: a.cornerRadius, align: a.align, clear: a.clear, side: a.side, pans: a.pans }),
+  sides: (prev, a) => touch(prev, 'sides', { each: a.each, depth: a.depth, pan: a.pan, reach: a.reach, lift: a.lift, upTo: a.upTo, bit: a.bit, ...(a.panFace ? { panFace: true } : {}), ...(a.stand ? { stand: a.stand } : {}), ...(a.small ? { small: a.small } : {}) }),
   sand,
   addFeet,
 };
