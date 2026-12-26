@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitToBit, offsetPath, ringsOf } from './bitfit';
+import { depthsOf, fitToBit, offsetPath, ringsOf } from './bitfit';
 import { boxOf } from './svg';
 
 /** The area inside an outline's rings, holes taken off: by the shoelace rule on the biggest ring less the rest. */
@@ -137,5 +137,27 @@ describe('fitting an outline to a bit', () => {
     // Shrunk by more than half its width there is nothing left; by nothing, it is the outline.
     expect(offsetPath('M0 0L2 0L2 1L0 1Z', -0.6)).toBe('');
     expect(boxOf(offsetPath('M0 0L2 0L2 1L0 1Z', 0))).toEqual({ x: 0, y: 0, width: 2, height: 1 });
+  });
+});
+
+describe('a piece of an inlay set into another piece', () => {
+  it('counts for each outline how many of the others it lies inside', () => {
+    const body = 'M0 0L10 0L10 10L0 10Z', eye = 'M2 2L4 2L4 4L2 4Z', pupil = 'M2.5 2.5L3.5 2.5L3.5 3.5L2.5 3.5Z';
+    const beside = 'M12 0L14 0L14 2L12 2Z', across = 'M9 4L11 4L11 6L9 6Z';
+    // The eye is in the body and the pupil in both; one beside the body, or only partly over it, is in neither.
+    expect(depthsOf([body, eye, pupil, beside, across])).toEqual([0, 1, 2, 0, 0]);
+    // The order they are given in does not matter.
+    expect(depthsOf([pupil, beside, eye, body])).toEqual([2, 0, 1, 0]);
+  });
+
+  it('does not count an outline in the hole of another as inside it', () => {
+    const ring = 'M0 0L10 0L10 10L0 10ZM3 3L7 3L7 7L3 7Z', inHole = 'M4 4L6 4L6 6L4 6Z', inWood = 'M0.5 0.5L2 0.5L2 2L0.5 2Z';
+    expect(depthsOf([ring, inHole, inWood])).toEqual([0, 0, 1]);
+  });
+
+  it('gives two of the same outline neither as inside the other', () => {
+    const square = 'M0 0L4 0L4 4L0 4Z';
+    expect(depthsOf([square, square])).toEqual([0, 0]);
+    expect(depthsOf([])).toEqual([]);
   });
 });
