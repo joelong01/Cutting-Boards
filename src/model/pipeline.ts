@@ -2,11 +2,12 @@ import { Defaults } from './defaults';
 import { BEVEL_TITLE, BOARDS_TITLE, EMPTY, PICK_TITLE, act, failed, type Action, type Names } from './actions';
 import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, type Sizing } from './design';
 import { inches, roundTo } from './fractions';
-import { finishOf } from './finish';
+import { BOARD_SIDES, finishOf } from './finish';
+import { grooveBroken } from './groove';
 import { newId } from './ids';
-import { ATTACH_TITLE, INLAY_MILL_TITLE, INLAY_THROUGH, TAPE_TITLE, fileBase, filesForOrigin, grooveCrossesInlay, grooveFileFor, grooveName, grooveStages, inlayStages, pocketDepthWords, shaperFiles, type ShaperFile } from './shaper';
+import { ATTACH_TITLE, INLAY_MILL_TITLE, INLAY_THROUGH, TAPE_TITLE, fileBase, filesForOrigin, grooveCrossesInlay, grooveFileFor, grooveName, grooveStages, inlayStages, pocketDepthWords, shaperFiles, sideStages, sidesFilesFor, type ShaperFile } from './shaper';
 import { anchored, inlayAsBuilt, type Ground } from './inlay';
-import { BEST_SHAPER, pilots, type OriginUse } from './tools';
+import { BEST_SHAPER, STAND_MOST, pilots, type OriginUse, type ShaperSetup } from './tools';
 import type { AccentStrip, Design, Finish, FinishPart, Inlay, PatternStrip, Slice, Stage, Step, StripSpec } from './types';
 
 export { describeSelector, expandStrips, matches } from './actions';
@@ -161,9 +162,12 @@ function rounded(a: Action, grid: number): Action {
     case 'roundOver': return { ...a, radius: r(a.radius) };
     case 'chamfer': return { ...a, size: r(a.size) };
     case 'addFeet': return { ...a, diameter: r(a.diameter), height: r(a.height), inset: r(a.inset) };
-    case 'groove': return { ...a, inset: r(a.inset), width: r(a.width), depth: r(a.depth), cornerRadius: r(a.cornerRadius), ...(a.clear ? { clear: r(a.clear) } : {}) };
+    case 'groove': return { ...a, inset: r(a.inset), width: r(a.width), depth: r(a.depth), cornerRadius: r(a.cornerRadius), ...(a.clear ? { clear: r(a.clear) } : {}), ...(a.pans ? { pans: { ...a.pans, depth: r(a.pans.depth), reach: r(a.pans.reach) } } : {}) };
+    // A sheet pan's sizes are the pan's, as a jig's radius is the jig's: they are not moved to the board's steps. Nor is the height of the feet,
+    // which are bought and not cut: feet 0.35″ tall taken as 3/8″ would leave the space that much too shallow, and the board resting on the pan.
+    case 'sides': return { ...a, depth: r(a.depth), reach: r(a.reach) };
     case 'grooveTemplate':
-      return { ...a, stripWidth: r(a.stripWidth), thickness: r(a.thickness), groove: { ...a.groove, inset: r(a.groove.inset), width: r(a.groove.width), depth: r(a.groove.depth), cornerRadius: r(a.groove.cornerRadius), ...(a.groove.clear ? { clear: r(a.groove.clear) } : {}) } };
+      return { ...a, stripWidth: r(a.stripWidth), thickness: r(a.thickness), groove: { ...a.groove, inset: r(a.groove.inset), width: r(a.groove.width), depth: r(a.groove.depth), cornerRadius: r(a.groove.cornerRadius), ...(a.groove.clear ? { clear: r(a.groove.clear) } : {}), ...(a.groove.pans ? { pans: { ...a.groove.pans, depth: r(a.groove.pans.depth), reach: r(a.groove.pans.reach) } } : {}) } };
     default: return a;
   }
 }
@@ -219,20 +223,43 @@ const clearOf = (f: Required<Finish>): { clear?: number } => {
 };
 
 /**
+ * The side detail as its cut is told it: what the person picked, and two things that are not theirs. A space for a sheet pan is
+ * shallower by what feet hold the board up, so the cut is told the height of the feet the design has. And it is told the bit that
+ * empties the space, so that the space is drawn as that bit leaves it: the Origin's clearing bit, or the juice groove's, which is
+ * round-bottomed. A bit's width is the bit's, and is not moved to the board's steps. A third is the shop's: the longest side a
+ * Workstation takes stood up (`STAND_MOST`), past which a space is cut through the bottom face and a handle is not cut. A fourth
+ * is the Origin's small bit, which a handle has to be wider than to be cut at all.
+ */
+const sidesGiven = (f: Required<Finish>, setup: ShaperSetup) => ({
+  each: f.sides.each, depth: f.sides.depth, pan: f.sides.pan, reach: f.sides.reach, ...(f.feet.on ? { lift: f.feet.height } : {}),
+  bit: f.sides.panBit === 'groove' ? { width: f.groove.width, round: true } : { width: setup.clearBit },
+  ...(f.sides.panFace ? { panFace: true } : {}), ...(setup.workstation ? { stand: STAND_MOST } : {}), small: setup.detailBit,
+});
+
+/**
+ * What a groove that is not to be cut over a space for a sheet pan (`Finish.groove.forPan`) is told: the side detail the design
+ * has, as its own cut is told it, so that the groove leaves a gap over each space whichever of the two is cut first and is the
+ * same wherever its step is in the order. Nothing when the groove goes all the way round, or no side has a space.
+ */
+const pansOf = (f: Required<Finish>, setup: ShaperSetup): { pans?: NonNullable<Finish['sides']> } =>
+  (f.groove.forPan && f.sides.on && BOARD_SIDES.some((at) => f.sides.each[at] === 'pan') ? { pans: { on: true, ...sidesGiven(f, setup) } } : {});
+
+/**
  * The finishing steps a design can have. They are not in its list of steps: each is on or off in
  * the design's `finish`, they always come last, and they are done in the order the design gives
  * (`Finish.order`), not the order of this list. One thing overrides that order: a juice groove the
  * Origin cuts in the face an inlay is cut in is done just ahead of the inlay (`together` in `run`).
  */
-export const FINISH_STEPS: { part: FinishPart; title: string; action: (f: Required<Finish>) => Action }[] = [
+export const FINISH_STEPS: { part: FinishPart; title: string; action: (f: Required<Finish>, setup: ShaperSetup) => Action }[] = [
   { part: 'corners', title: 'Corner detail', action: (f) => ({ type: 'roundCorners', radius: f.corners.radius, ...(f.corners.by === 'jig' ? { by: 'jig' as const } : {}) }) },
   { part: 'chamfer', title: 'Bottom edge detail', action: (f) => ({ type: 'chamfer', size: f.chamfer.size, ...(f.chamfer.profile === 'roundover' ? { profile: 'roundover' as const } : f.chamfer.by === 'saw' ? { by: 'saw' as const } : {}) }) },
   { part: 'roundover', title: 'Top edge detail', action: (f) => ({ type: 'roundOver', radius: f.roundover.radius, ...(f.roundover.profile === 'chamfer' ? { profile: 'chamfer' as const, ...(f.roundover.by === 'saw' ? { by: 'saw' as const } : {}) } : {}) }) },
   {
     part: 'template', title: 'Juice groove template',
-    action: (f) => ({ type: 'grooveTemplate', stripWidth: f.template.stripWidth, thickness: f.template.thickness, groove: { inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, side: f.groove.side, ...clearOf(f) } }),
+    action: (f, setup) => ({ type: 'grooveTemplate', stripWidth: f.template.stripWidth, thickness: f.template.thickness, groove: { inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, side: f.groove.side, ...clearOf(f), ...pansOf(f, setup) } }),
   },
-  { part: 'groove', title: 'Juice groove', action: (f) => ({ type: 'groove', inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, side: f.groove.side, ...clearOf(f) }) },
+  { part: 'groove', title: 'Juice groove', action: (f, setup) => ({ type: 'groove', inset: f.groove.inset, width: f.groove.width, depth: f.groove.depth, cornerRadius: f.groove.cornerRadius, align: f.groove.align, side: f.groove.side, ...clearOf(f), ...pansOf(f, setup) }) },
+  { part: 'sides', title: 'Side detail', action: (f, setup) => ({ type: 'sides', ...sidesGiven(f, setup) }) },
 ];
 export const SAND_TITLE = 'Sand and oil';
 export const FEET_TITLE = 'Add the feet';
@@ -525,7 +552,7 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
       if (together && (p === 'groove' || p === 'template')) continue;
       if (p === 'inlay' && together) {
         const base = fileBase(design.name), t = FINISH_STEPS.find((s) => s.part === 'groove')!;
-        const cut = perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names);
+        const cut = perform(before, [rounded(t.action(finish, shaper), sizing.grid)], t.title, names);
         if (cut.groovePath) {
           // The inlay's stages up to the one that attaches the board, the groove's cut in the board as it then lies, and the rest of the
           // inlay's, made afresh from the board with the groove in it so that every stage after them starts from that board.
@@ -533,7 +560,7 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
           const attached = first.findIndex((s) => s.title === ATTACH_TITLE || s.title === TAPE_TITLE);
           finishing.push(...first.slice(0, attached + 1));
           const lying = inlay.turned ? { near: 'A' as const, left: 'B' as const } : { near: 'B' as const, left: 'A' as const };
-          for (const s of grooveStages(before, cut, shaper, finish.groove.align || pilots(shaper, 'groove') ? grooveName(base) : undefined, lying)) add(s);
+          for (const s of grooveStages(before, cut, shaper, finish.groove.align || pilots(shaper, 'groove') || grooveBroken(cut.groovePath) ? grooveName(base) : undefined, lying)) add(s);
           const rest = inlayStages(finishing[finishing.length - 1], inlay, shaper, names, base, cut.groovePath).slice(attached + 1);
           finishing.push(...rest.map((s) => (grooved ? { ...s, groovePath: grooved } : s)));
           inlaid = rest[rest.length - 1]?.inlay ?? inlaid;
@@ -554,15 +581,24 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
         continue;
       }
       const t = FINISH_STEPS.find((s) => s.part === p)!;
-      // A groove cut with the Origin follows a rectangle drawn on the tool, or the line in a file of its own when it is
-      // lined up with the pattern or BenchPilot cuts it, not a template: no template is made, and the cut is the Origin's steps.
-      if (shaper.groove && p === 'template') continue;
-      if (shaper.groove && p === 'groove' && finish.groove.on) {
-        const cut = perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names);
-        for (const s of cut.groovePath ? grooveStages(before, cut, shaper, finish.groove.align || pilots(shaper, 'groove') ? grooveName(fileBase(design.name)) : undefined) : [cut]) add(s);
+      if (p === 'sides') {
+        // A side detail is the Origin's work whatever the shop has: two stages for each handle, and two each time the board is laid down for its spaces for a sheet pan (`sideStages`). Ticked with nothing picked for any side, it is no step.
+        if (!finish.sides.on || BOARD_SIDES.every((at) => finish.sides.each[at] === 'none')) continue;
+        const action = rounded(t.action(finish, shaper), sizing.grid) as Extract<Action, { type: 'sides' }>;
+        const cut = perform(before, [action], t.title, names);
+        // The board between the cuts: the first of them made, and the rest not yet.
+        for (const s of sideStages(before, cut, shaper, fileBase(design.name), (upTo) => perform(before, [{ ...action, upTo }], t.title, names))) add(s);
         continue;
       }
-      if (finish[t.part].on && (t.part !== 'template' || finish.groove.on)) add(perform(before, [rounded(t.action(finish), sizing.grid)], t.title, names));
+      // A groove cut with the Origin follows a rectangle drawn on the tool, or the line in a file of its own when it is
+      // lined up with the pattern, BenchPilot cuts it, or it does not go all the way round, not a template: no template is made, and the cut is the Origin's steps.
+      if (shaper.groove && p === 'template') continue;
+      if (shaper.groove && p === 'groove' && finish.groove.on) {
+        const cut = perform(before, [rounded(t.action(finish, shaper), sizing.grid)], t.title, names);
+        for (const s of cut.groovePath ? grooveStages(before, cut, shaper, finish.groove.align || pilots(shaper, 'groove') || grooveBroken(cut.groovePath) ? grooveName(fileBase(design.name)) : undefined) : [cut]) add(s);
+        continue;
+      }
+      if (finish[t.part].on && (t.part !== 'template' || finish.groove.on)) add(perform(before, [rounded(t.action(finish, shaper), sizing.grid)], t.title, names));
     }
     // A groove through an inlay in the same face cuts the inlay away: said on the step that cuts the groove.
     const crossed = finish.inlay.on && finish.groove.on ? finishing.find((s) => s.finish === 'groove' && s.groovePath && grooveCrossesInlay(s.groovePath, finish.inlay, [last.size[0], last.size[2]])) : undefined;
@@ -598,7 +634,9 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
         const { inlay: _inlaid, groovePath: _grooved, exact: _exact, warning: _warning, ...asDesigned } = inlay === finish.inlay ? mill : inlayStages(last, finish.inlay, shaper, names, fileBase(design.name))[0];
         first.push({ ...asDesigned, slices: last.slices, size: last.size, finishing: last.finishing, ...(mill.warning ? { warning: mill.warning } : {}) });
       }
-      finishing.unshift(...first, measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper), wood } : undefined));
+      // A side detail with a side picked is cut across the board's thickness, so that is measured too.
+      const across = finish.sides.on && Object.values(finish.sides.each).some((c) => c !== 'none');
+      finishing.unshift(...first, measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper), wood } : undefined, across));
     }
   }
   return { parts, steps, finishing };
@@ -607,25 +645,25 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
 /** What the card and the step that measure the glued board are called. */
 export const BUILT_TITLE = 'Design meets reality';
 
-/** Whether a board measured as `built` is a different size from the one the recipe makes, `size`: by more than a hair. */
+/** Whether a board measured as `built` is a different size from the one the recipe makes, `size`: longer, wider or thicker by more than a hair. */
 export const builtDiffers = (size: [number, number, number], built: Design['built']): boolean =>
-  !!built && (Math.abs((built.length ?? size[0]) - size[0]) > 1e-4 || Math.abs((built.width ?? size[2]) - size[2]) > 1e-4);
+  !!built && (Math.abs((built.length ?? size[0]) - size[0]) > 1e-4 || Math.abs((built.width ?? size[2]) - size[2]) > 1e-4 || Math.abs((built.thickness ?? size[1]) - size[1]) > 1e-4);
 
 /**
  * The glued board as it was measured (`Design.built`): the same board drawn to the measured
- * length and width (a side not measured is the recipe's), every piece stretched evenly from end A and edge A, so the pattern's lines
+ * length, width and thickness (a size not measured is the recipe's), every piece stretched evenly from end A, edge A and the bottom face, so the pattern's lines
  * stay in proportion. How a real board came to be a different size is not known, and an even
  * stretch is the fairest guess. With nothing measured, or the size the recipe gives, it is the board as it is.
  */
 function asBuilt(glued: Stage, built: Design['built']): Stage {
   if (!builtDiffers(glued.size, built)) return glued;
-  const length = built!.length ?? glued.size[0], width = built!.width ?? glued.size[2];
+  const length = built!.length ?? glued.size[0], width = built!.width ?? glued.size[2], thickness = built!.thickness ?? glued.size[1];
   const all = glued.slices.flatMap((s) => s.pieces.flatMap((p) => p.faces.flat()));
-  const x0 = Math.min(...all.map((v) => v[0])), z0 = Math.min(...all.map((v) => v[2]));
-  const sx = length / glued.size[0], sz = width / glued.size[2];
+  const x0 = Math.min(...all.map((v) => v[0])), y0 = Math.min(...all.map((v) => v[1])), z0 = Math.min(...all.map((v) => v[2]));
+  const sx = length / glued.size[0], sy = thickness / glued.size[1], sz = width / glued.size[2];
   return {
-    ...glued, size: [length, glued.size[1], width],
-    slices: glued.slices.map((s) => ({ ...s, pieces: s.pieces.map((p) => ({ ...p, faces: p.faces.map((f) => f.map((v): [number, number, number] => [x0 + (v[0] - x0) * sx, v[1], z0 + (v[2] - z0) * sz])) })) })),
+    ...glued, size: [length, thickness, width],
+    slices: glued.slices.map((s) => ({ ...s, pieces: s.pieces.map((p) => ({ ...p, faces: p.faces.map((f) => f.map((v): [number, number, number] => [x0 + (v[0] - x0) * sx, y0 + (v[1] - y0) * sy, z0 + (v[2] - z0) * sz])) })) })),
   };
 }
 
@@ -638,6 +676,11 @@ function asBuilt(glued: Stage, built: Design['built']): Stage {
  * of every cut in it and in the pockets follows from its thickness. The wood lies beside the
  * board in the step's picture, as it is and not as designed: it is what is measured.
  *
+ * The board's own thickness is measured where something is cut across it (`across`: a handle
+ * or a space for a sheet pan in a side, whose file is as wide as the board is thick), and where
+ * a thickness was typed. A board with neither is measured for its length and width alone, as
+ * it was before there was a thickness to type.
+ *
  * The step is three things, kept apart. Its summary and actions are the instruction: measure,
  * and come back to the app if a measurement is off. `entered.said` is what the app was told,
  * and `entered.means` what follows from that for the steps after it.
@@ -645,27 +688,33 @@ function asBuilt(glued: Stage, built: Design['built']): Stage {
  * A board may be off by 1/32″. The inlay's wood may be off by half of what the cut that frees
  * the pieces goes past it (`INLAY_THROUGH`): thicker than that and the pieces are not cut free.
  */
-function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay; deep: string; wood?: Slice[] }): Stage {
-  const [L, , W] = board.size;
+function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut: Inlay; deep: string; wood?: Slice[] }, across = false): Stage {
+  const [L, T, W] = board.size;
   const changed = board !== glued;
+  // Whether the board was typed thicker or thinner than the recipe makes it, and whether its thickness is spoken of at all.
+  const thicker = Math.abs(T - glued.size[1]) > 1e-9, thick = across || thicker;
   // Which of the two sides differs from the recipe's: only a side that does was typed, or it was typed as the recipe has it, which comes to the same.
   const longer = Math.abs(L - glued.size[0]) > 1e-9, wider = Math.abs(W - glued.size[2]) > 1e-9;
   // The inlay's wood, when a thickness other than the design's was typed for it.
   const wood = !!inlay && inlay.cut !== inlay.designed;
   const said = [
-    changed
+    longer || wider
       ? (longer && wider
         ? `You entered a board ${inches(L)} long and ${inches(W)} wide.`
         : `You entered a ${longer ? 'length' : 'width'} of ${inches(longer ? L : W)} for the board. Its ${longer ? 'width' : 'length'} is taken to be as the recipe makes it: ${inches(longer ? W : L)}.`)
-      : `You entered nothing for the board, so it is taken to be as the recipe makes it: ${inches(L)} long and ${inches(W)} wide.`,
+      : `You entered nothing for the ${thicker ? 'length or the width of the board, so they are' : 'board, so it is'} taken to be as the recipe makes ${thicker ? 'them' : 'it'}: ${inches(L)} long and ${inches(W)} wide.`,
+    ...(thick ? [thicker
+      ? `You entered a thickness of ${inches(T)} for the board.`
+      : `You entered nothing for its thickness, so that is taken to be as the recipe makes it: ${inches(T)}.`] : []),
     ...(inlay ? [wood
       ? `You entered inlay wood ${inches(inlay.cut.stock)} thick.`
       : `You entered nothing for the inlay's wood, so it is taken to be as designed: ${inches(inlay.cut.stock)} thick.`] : []),
   ];
   const means = [
-    changed
+    longer || wider
       ? `The steps from here on are written for the board as you measured it, not for the ${inches(glued.size[0])} × ${inches(glued.size[2])} the recipe makes: a juice groove, an inlay and every distance from an edge are worked out from it. The steps before this one are the recipe's, and are not changed.`
       : 'The steps from here on are written for that board: a juice groove, an inlay and every distance from an edge are worked out from it.',
+    ...(thick ? [`A handle or a space for a sheet pan in a side is measured across the board's thickness, and its file for the Shaper Origin is drawn as wide as the board is thick: ${inches(T)}${thicker ? `, not the ${inches(glued.size[1])} the recipe makes` : ''}.`] : []),
     ...(inlay ? [`The inlay's pieces are cut through ${inches(inlay.cut.stock)}${wood ? `, not the ${inches(inlay.designed.stock)} of the design` : ''}, and the pockets ${inlay.deep} deep, so the pieces stand ${inches(inlay.cut.stock - inlay.cut.depth)} above the board until they are made flush.`] : []),
   ];
   return {
@@ -678,6 +727,7 @@ function measureStage(glued: Stage, board: Stage, inlay?: { designed: Inlay; cut
     actions: [
       `Measure the length of the board, from end A to end B, along edge A and along edge B. It should be ${inches(L)}, to within 1/32″.`,
       `Measure the width of the board, from edge A to edge B, at end A and at end B. It should be ${inches(W)}, to within 1/32″.`,
+      ...(thick ? [`Measure the thickness of the board with calipers, at the middle of each of its four sides. It should be ${inches(T)}, to within 1/32″${across ? ': a handle or a space for a sheet pan is placed across it' : ''}.`] : []),
       ...(inlay ? [`Measure the thickness of the wood milled for the inlay's pieces, with calipers. It should be ${inches(inlay.cut.stock)}, to within ${INLAY_THROUGH / 2} inch: the cut that frees the pieces goes only ${INLAY_THROUGH} inch past that thickness.`] : []),
       'If every measurement is within that, go on to the next step.',
       `If one is not, come back to the app: open the design and type what you measured into "${BUILT_TITLE}", under Finishing. Save the design, which updates its .board file.`,
@@ -703,14 +753,15 @@ export function run(design: Design, names: Names = (id) => id, shaper?: OriginUs
  * when the groove is cut from a file (`grooveFileFor`). `stages` are the design's own, from `run`
  * with the same `setup`. They are what Save writes beside the design. The inlay's and the groove's
  * cards offer the same files one at a time, and make them the same way, from `shaperFiles` and
- * `grooveFileFor`.
+ * `grooveFileFor`. A side detail's files, the handles' and the sheet pan spaces', are with them (`sidesFilesFor`).
  */
-export function originFilesOf(design: Design, stages: Stage[], setup: OriginUse, names: Names): { inlay: ShaperFile[]; groove: ShaperFile | undefined; all: ShaperFile[] } {
+export function originFilesOf(design: Design, stages: Stage[], setup: OriginUse, names: Names): { inlay: ShaperFile[]; groove: ShaperFile | undefined; sides: ShaperFile[]; all: ShaperFile[] } {
   // The board the inlay is cut into is the one measured: the last of the inlay's steps has it, where the first, milling the wood, comes before the measuring.
   const at = [...stages].reverse().find((s) => s.finish === 'inlay');
   const inlay = at ? shaperFiles(inlayAsBuilt(finishOf(design).inlay, design.built?.inlay), [at.size[0], at.size[2]], setup, names, fileBase(design.name)) : [];
   const groove = grooveFileFor(stages, finishOf(design).groove.align, setup, fileBase(design.name));
-  return { inlay, groove, all: filesForOrigin(inlay, groove) };
+  const sides = sidesFilesFor(stages, setup, fileBase(design.name));
+  return { inlay, groove, sides, all: filesForOrigin(inlay, groove, sides) };
 }
 
 /**

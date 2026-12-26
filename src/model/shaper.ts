@@ -1,11 +1,13 @@
+import { BIT_ROOM, facedPans, grooveGapWords, isEnd, sideName, sideWords } from './finish';
+import { grooveBroken, grooveGapped, grooveStrips } from './groove';
 import { inches } from './fractions';
 import { box, volume } from './geometry';
 import { inlayWoods, offBoard, placedShapes, rounds, type Placed } from './inlay';
 import { movedPath } from './svg';
 import { leftOf, reachOf } from './bitfit';
-import { boardAt, exact, fitOut, freeReach, grooveLies, grooveLine, groovePlan, limitsOf, pocketPlan, RATING_WORDS, SIDE_WORDS, type Lies, type PilotPlan, type PilotReach } from './pilot';
-import { passFor, FLUTES, pilots, type Flute, type OriginUse, type ShaperSetup } from './tools';
-import type { GroovePath, Inlay, OriginScreen, Slice, Stage, StockLine } from './types';
+import { boardAt, exact, fitOut, freeReach, grooveLies, grooveLines, groovePlan, limitsOf, pilotReach, pilotSupport, pocketPlan, RATING_WORDS, roundRect, SIDE_WORDS, type Lies, type PilotPlan, type PilotReach } from './pilot';
+import { mountOf, passFor, FLUTES, pilots, STAND_MOST, type Flute, type OriginUse, type ShaperSetup } from './tools';
+import type { BoardSide, GroovePath, Inlay, OriginScreen, SidePlan, Slice, Stage, StockLine } from './types';
 
 /**
  * An inlay at the bench, cut with a Shaper Origin: the steps, each written out one action at a
@@ -44,6 +46,12 @@ const SKIN = 1 / 64;
 
 /** How far above the board an inlay's pieces may stand before the card says so: more is a lot to take down, with the thin parts standing unsupported. */
 const PROUD_MOST = 1 / 16;
+/**
+ * How far above the board an inlay's pieces should stand at the least, before they are made flush: 0.3 mm, the owner's judgement, given
+ * on 2026-12-25 (wood 6.1 mm thick in a pocket about 5.8 mm deep). Wood is not all one thickness, a piece that sits low cannot be
+ * brought up, and what stands above the board is sanded down in no time.
+ */
+const PROUD_LEAST = 0.3 / 25.4;
 
 /** How much deeper than the wood is thick a cut that frees a piece goes: Shaper's own example cuts 0.51″ through 0.5″. The step that measures that wood says how far off it may be from this (`measureStage` in pipeline.ts). */
 export const INLAY_THROUGH = 0.01;
@@ -455,6 +463,7 @@ export function inlayProblems(inlay: Inlay, size: [number, number, number], setu
   if (apart.length) out.push(`${count(apart.length, 'outline comes', 'outlines come')} apart into separate pieces where a neck is thinner than the ${inches(setup.detailBit)} bit: make the drawing bigger, or set a smaller bit under Tools.`);
   if (inlay.stock - inlay.depth > PROUD_MOST + 1e-4) out.push(`The pieces would stand more than ${inches(PROUD_MOST)} above the board, which is a lot to take down, with their thin parts unsupported while it is done: a deeper pocket or thinner wood would leave less.`);
   if (inlay.stock <= inlay.depth) out.push(`The inlay wood, ${inches(inlay.stock)} thick, would sit below the top of a pocket ${inches(inlay.depth)} deep: make the pocket shallower than the wood is thick.`);
+  else if (inlay.stock - inlay.depth < PROUD_LEAST - 1e-4) out.push(`The pieces would stand only ${inches(inlay.stock - inlay.depth)} above the board. Inlay wood is not all one thickness, and a piece that sits low cannot be brought up: leave at least ${inches(PROUD_LEAST)}, which is sanded down in no time. Make the pocket a little shallower, or the wood thicker.`);
   if (inlay.depth > size[1] - 0.25) out.push(`A pocket ${inches(inlay.depth)} deep leaves less than 1/4″ of a board ${inches(size[1])} thick under it.`);
   return out.length ? out.join(' ') : undefined;
 }
@@ -537,9 +546,12 @@ const levelAndScan = (what: string, spare: string, kit = false, again = ''): str
   `Look at the tape indicator, the domino at the top right of the screen, with the Origin over each place a cut will be made: it should count 15 or more. With fewer than 8, lay strips of ShaperTape ${spare}, tap "Scan" and then "Add to Scan", and scan them in.`,
 ];
 
+/** What a bit is called in a step: its width and how its flutes are wound, or the words of its own (`kind`, led by a space) that name one that is not a plain bit. */
+const bitCalled = (bit: number, kind: Flute | string): string => (FLUTES.some((f) => f.flute === kind) ? bitName(bit, kind as Flute) : `${inches(bit)}${kind}`);
+
 /** The actions that put a bit in and tell the Origin about it. `kind` says what sort of bit when it is not a plain straight one: how its flutes are wound, or words of its own led by a space. */
 const fitBit = (bit: number, speed: number, kind: Flute | string = 'straight'): string[] => [
-  `Switch the spindle off and unplug it, fit the ${FLUTES.some((f) => f.flute === kind) ? bitName(bit, kind as Flute) : `${inches(bit)}${kind}`} bit, and put the spindle back and plug it in.`,
+  `Switch the spindle off and unplug it, fit the ${bitCalled(bit, kind)} bit, and put the spindle back and plug it in.`,
   `Tap "Cut". Tap the bit diameter and set it to ${across(bit)}, exactly. If you have measured what this bit really cuts, set that.`,
   'With the Origin sitting flat on the work, the bit over wood that has not been cut, and your hands off the handles, tap "Z Touch" and wait for the green tick. Over a groove or a pocket that is already cut the bit finds its floor, and the next cut is that much too deep. This is done every time a bit is changed.',
   `Turn the speed dial on the spindle to ${speed}.`,
@@ -754,6 +766,20 @@ const leftFromOtherFace = (again: string): LeftIn => ({
 });
 
 /**
+ * What is left in the workspace from the sides of the board cut before this one, on a Workstation: the board is stood against the
+ * same stops for every side, so the one workspace is kept and what was placed for an earlier side is still in it. `outlines` names
+ * what was placed, and `many` is set when that is more than one thing.
+ */
+const leftFromEarlierSides = (outlines: string, many: boolean): LeftIn => ({
+  out: outlines,
+  there: `${many ? 'They are' : 'It is'} still in this workspace, which is kept from one side of the board to the next, and Pilot Mode may have ${many ? 'them' : 'it'} selected`,
+  round: `round ${many ? 'them' : 'it'}, in this side,`,
+  rest: 'no other path',
+  head: ` ${outlines[0].toUpperCase()}${outlines.slice(1)} ${many ? 'are' : 'is'} still in the workspace: ${many ? 'they are' : 'it is'} taken out of this run before the cut starts, which the step says how to do.`,
+  alone: outlines,
+});
+
+/**
  * The actions that check a run in Pilot Mode and make it, the same words every time so that each
  * stands on its own: BenchPilot checked, the passes counted, the preview read, and the cut
  * started, watched and switched off. `more` is added to the preview's action: what to look for
@@ -832,7 +858,9 @@ function pilotPlace(plan: PilotPlan, setup: ShaperSetup): string {
     return `Before the board is fixed down, put it where Tools has it, measured from the point BenchPilot's limits were measured from: ${corner}, goes ${where}. The reach was checked with the board there.`;
   }
   const { span } = plan;
-  return `Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel. The middle of the bit goes from ${ruled(span.x0)} to ${ruled(span.x1)} from end ${plan.left}, and from ${ruled(span.y0)} to ${ruled(span.y1)} from edge ${far}, the edge away from you.`;
+  // A cut that runs out through the end on the left takes the middle of the bit past that end: it is said so, where a distance from the end would be less than nothing.
+  const along = span.x0 < -1e-9 ? `from ${ruled(-span.x0)} outside end ${plan.left} to ${ruled(span.x1)} inside it` : `from ${ruled(span.x0)} to ${ruled(span.x1)} from end ${plan.left}`;
+  return `Before the board is fixed down, put it so that the cut lies under the middle of BenchPilot's travel. The middle of the bit goes ${along}, and from ${ruled(span.y0)} to ${ruled(span.y1)} from edge ${far}, the edge away from you.`;
 }
 
 /**
@@ -866,7 +894,8 @@ export function inlayPilot(inlay: Inlay, size: [number, number], setup: ShaperSe
  * `near` is the edge toward the person and `left` the end on their left. Top face up that is
  * edge B and end A, or edge A and end B with the board turned end for end (`Inlay.turned`).
  * Bottom face up, the board is turned over on its length: edge A is toward the person and end A
- * stays on the left.
+ * stays on the left. That is the face `near` and `left` give unless `up` says which: a space for
+ * a sheet pan is cut in the bottom face with either edge toward the person (`panLies`).
  *
  * A board is scanned once. On a Workstation, with `again` naming the cut it was scanned for
  * earlier in the build (`scannedFor`), which was in its other face, it is fixed down and brought
@@ -874,13 +903,13 @@ export function inlayPilot(inlay: Inlay, size: [number, number], setup: ShaperSe
  * so the grid is still set afresh. On the bench the tape is laid on the board and comes off with
  * it, so there every attaching has its own scan and `again` changes nothing.
  */
-const attachBoard = (setup: ShaperSetup, size: [number, number], near: 'A' | 'B', left: 'A' | 'B', grid: string[], again = ''): { title: string; summary: string; actions: string[] } => (setup.workstation ? {
+const attachBoard = (setup: ShaperSetup, size: [number, number], near: 'A' | 'B', left: 'A' | 'B', grid: string[], again = '', up: 'top' | 'bottom' = near === 'B' || left === 'B' ? 'top' : 'bottom'): { title: string; summary: string; actions: string[] } => (setup.workstation ? {
   title: ATTACH_TITLE,
   summary: again
     ? `Attach the board to the Workstation again, the other face up. It is not scanned again: the Workstation's tape was scanned for ${again} and has not changed, so the Origin goes back to that workspace. The grid is set afresh from the edges of the board, which has been off the Shelf since. What was drawn for ${again} is still in the workspace, where the board lay then: leave it, and cut nothing of it.`
     : 'Attach the board to the Workstation and show it to the Origin: it is fixed to the Shelf, brought level with the Workstation\'s tape and scanned, and two of its edges are touched so that the Origin knows where it lies. The Workstation has its own tape, so none is laid on the board.',
   actions: [
-    `Fix the board to the Shelf of the Workstation ${near === 'B' || left === 'B' ? 'top' : 'bottom'} face up, with edge ${near === 'B' ? 'A' : 'B'} toward the Workstation's tape, edge ${near} toward you and end ${left} on your left: thin double-sided tape under it, or clamps kept clear of where the Origin will run. Where the board, ${inches(size[0])} × ${inches(size[1])}, is bigger than the Shelf, prop up whatever hangs past the Shelf so that the board cannot tip or move.`,
+    `Fix the board to the Shelf of the Workstation ${up} face up, with edge ${near === 'B' ? 'A' : 'B'} toward the Workstation's tape, edge ${near} toward you and end ${left} on your left: thin double-sided tape under it, or clamps kept clear of where the Origin will run. Where the board, ${inches(size[0])} × ${inches(size[1])}, is bigger than the Shelf, prop up whatever hangs past the Shelf so that the board cannot tip or move.`,
     ...levelAndScan('board', 'across the face of the board, clear of the cuts', kitShelf(setup), again),
     ...grid,
   ],
@@ -888,7 +917,7 @@ const attachBoard = (setup: ShaperSetup, size: [number, number], near: 'A' | 'B'
   title: TAPE_TITLE,
   summary: 'Fix the board down and show it to the Origin: it is clamped, taped and scanned, and two of its edges are touched so that the Origin knows where it lies.',
   actions: [
-    `Lay the board on the bench ${near === 'B' || left === 'B' ? 'top' : 'bottom'} face up, with edge ${near} toward you and end ${left} on your left, and clamp or wedge it so that it cannot move. Keep the clamps clear of where the Origin will run.`,
+    `Lay the board on the bench ${up} face up, with edge ${near} toward you and end ${left} on your left, and clamp or wedge it so that it cannot move. Keep the clamps clear of where the Origin will run.`,
     ...tapeAndScan(`across the face of the board, over where the cuts go as well, and on scraps of the same thickness set against edge ${near === 'B' ? 'A' : 'B'}, the edge away from you, for the tape to reach past the board`),
     ...grid,
   ],
@@ -901,10 +930,18 @@ export const ATTACH_TITLE = 'Attach the board to the Workstation', TAPE_TITLE = 
  * Origin, as the steps call it, or nothing if this is the first: the board is scanned once
  * (`attachBoard`). `before` is the board as it comes: it has an inlay in it once the inlay's stages
  * are done, and a groove's line once the groove is cut, which `byOrigin` says was with the Origin.
+ * A side detail's cuts made with the board stood up are no scan of the board as it lies: they
+ * are made in a workspace of their own. A space for a sheet pan cut through the bottom face is
+ * one, and counts for a cut in the top: `bottomUp` is the board coming to a cut in its bottom
+ * face, which is that space's own face.
  */
-const scannedFor = (before: Stage, setup: ShaperSetup, byOrigin: boolean): string => {
+const scannedFor = (before: Stage, setup: ShaperSetup, byOrigin: boolean, bottomUp = false): string => {
   if (!setup.workstation) return '';
-  return before.inlay ? 'the inlay' : before.groovePath && byOrigin ? 'the juice groove' : '';
+  if (before.inlay) return 'the inlay';
+  if (before.groovePath && byOrigin) return 'the juice groove';
+  // Where a cut of the side detail was left off, which may have been that space, the board is scanned again: that is never wrong.
+  const sides = before.finishing?.applied.sides;
+  return sides?.on && facedPans(before.size, sides).length && !before.finishing?.skipped?.sides && !bottomUp ? 'the space for the sheet pan' : '';
 };
 
 /**
@@ -954,10 +991,17 @@ const GRID_B = [
 ];
 
 /** The actions that put a file of a whole face of the board on the grid, its corner on the grid's zero. `check` is what to measure before it is placed. */
-const placeFile = (file: string, check: string): string[] => [
+const placeFile = (file: string, check: string, past: [number, number] = [0, 0], scrap = false): string[] => [
   `Tap "Import", then "My Files", and choose "${file}".`,
   'Tap "Anchor" and choose the bottom left corner.',
-  'Tap "Position". Tap "X" and type 0, then tap "Y" and type 0.',
+  // Stood between two pieces of scrap, the board's face is behind the scrap the grid was set from (`sideGrid`): the file goes that scrap's thickness further away, which only calipers give.
+  scrap
+    ? `Measure the thickness of the scrap that stands between you and the board with calipers. Tap "Position". Tap "X" and type 0, then tap "Y" and type that thickness${past[1] > 1e-9 ? `, less ${typed(past[1]).replace('+', '')}` : ''}: the grid's zero is on the face of that scrap, and the board starts its thickness beyond it${past[1] > 1e-9 ? ', while the file is drawn past the board toward you, where the bit runs out of the wood' : ''}.`
+    :
+  // A file that draws a cut past the board (`past`: how far to the left, and how far toward the person) has its corner that far beyond the board's.
+  past[0] > 1e-9 || past[1] > 1e-9
+    ? `Tap "Position". Tap "X" and type ${past[0] > 1e-9 ? typed(-past[0]) : '0'}, then tap "Y" and type ${past[1] > 1e-9 ? typed(-past[1]) : '0'}. The file is drawn that far past the board, where the bit runs out of the wood, so its corner goes that far beyond the grid's zero.`
+    : 'Tap "Position". Tap "X" and type 0, then tap "Y" and type 0.',
   `Check it before placing it: the blue outline on the screen should lie on the edges of the board${check}.`,
   'Press the green button to place it.',
 ];
@@ -965,11 +1009,17 @@ const placeFile = (file: string, check: string): string[] => [
 /**
  * Whether a juice groove cut in the top runs through an inlay: whether any outline reaches into
  * the band the bit cuts, taken as the ring between the groove's outer and inner edges. A groove
- * in the bottom never does.
+ * in the bottom never does. Of a groove with a gap in it (`GroovePath.gaps`) the band
+ * is only the strips it does run along (`grooveStrips`): an outline over the stretch that is not
+ * cut is not cut into.
  */
 export function grooveCrossesInlay(path: GroovePath, inlay: Inlay, size: [number, number]): boolean {
   if (path.bottom) return false;
   const a = path.width / 2;
+  if (grooveBroken(path)) {
+    const strips = grooveStrips(path);
+    return placedShapes(inlay, size).some(({ box: b }) => strips.some(([x0, z0, x1, z1]) => b.x < x1 && b.x + b.width > x0 && b.y < z1 && b.y + b.height > z0));
+  }
   return placedShapes(inlay, size).some(({ box: b }) => {
     const reaches = b.x < path.x1 + a && b.x + b.width > path.x0 - a && b.y < path.z1 + a && b.y + b.height > path.z0 - a;
     const within = b.x >= path.x0 + a && b.x + b.width <= path.x1 - a && b.y >= path.z0 + a && b.y + b.height <= path.z1 - a;
@@ -1000,15 +1050,20 @@ export const grooveName = (board: string) => `${board} - juice groove.svg`;
  * A groove that is not the same at both ends, or at all four corners, is therefore the right way
  * round in the file whichever way the board is fixed down. A design's own groove is the same
  * distance in on all four sides (`finishPanel`), so today that is a line given here from elsewhere.
+ *
+ * A groove with a gap over a space for a sheet pan (`GroovePath.gaps`)
+ * is one line with two ends, or more such lines: each is a path of its own in the file, not
+ * closed, and the bit follows it from one end to the other. Such a groove is one way round and
+ * not the other, so it is these lines, moved as the board lies, that put it on the right side.
  */
 export function grooveSvg(path: GroovePath, size: [number, number], turned = false): string {
   const [X, Z] = size;
-  // The groove's one line, every point of it moved to where the board lies for the cut, in millimetres as the inlay's files are.
-  const d = grooveLine(path, size, grooveLies(path, turned), 25.4);
+  // The groove's lines, every point of them moved to where the board lies for the cut, in millimetres as the inlay's files are.
+  const lines = grooveLines(path, size, grooveLies(path, turned), 25.4);
   return [
     svgOpen(X, Z),
     `<path d="M0 0H${mm(X)}V${mm(Z)}H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="board" data-role="guide" />`,
-    `<path d="${d}" fill="none" stroke="#808080" stroke-width="0.05" shaper:cutDepth="${mm(path.depth)}mm" id="juice-groove" data-role="groove" data-bit="${mm(path.width)}mm" />`,
+    ...lines.map((d, i) => `<path d="${d}" fill="none" stroke="#808080" stroke-width="0.05" shaper:cutDepth="${mm(path.depth)}mm" id="juice-groove${lines.length > 1 ? `-${i + 1}` : ''}" data-role="groove" data-bit="${mm(path.width)}mm" />`),
     '</svg>', '',
   ].join('\n');
 }
@@ -1019,37 +1074,48 @@ export const grooveFile = (path: GroovePath, size: [number, number], board: stri
 /**
  * The juice groove's file for a design whose steps are `stages`, or nothing when its steps name
  * none. The Origin cuts a groove from a file when the groove is lined up with the pattern
- * (`aligned`) or BenchPilot cuts it; otherwise it cuts inside a rectangle drawn on the tool, and a
+ * (`aligned`), when BenchPilot cuts it, or when it does not go all the way round, having a gap
+ * over a space for a sheet pan; otherwise it cuts inside a rectangle drawn on the tool, and a
  * groove that is not the Origin's job is cut against a template. The file is made from the step
  * that cuts the groove, so it is the board as it was measured, and as it lies for that cut
  * (`Stage.lies`): turned end for end when the groove is cut in a board attached that way round.
  */
 export function grooveFileFor(stages: Stage[], aligned: boolean, setup: OriginUse, board: string): ShaperFile | undefined {
-  if (!setup.groove || !(aligned || pilots(setup, 'groove'))) return undefined;
+  if (!setup.groove) return undefined;
   const cut = stages.find((s) => s.finish === 'groove' && s.groovePath);
+  if (!(aligned || pilots(setup, 'groove') || (cut?.groovePath && grooveBroken(cut.groovePath)))) return undefined;
   return cut?.groovePath ? grooveFile(cut.groovePath, [cut.size[0], cut.size[2]], board, cut.lies === 'turned') : undefined;
 }
 
 /**
  * Every file a design gives the Origin, as they are saved together with the board: the inlay's files
- * (`shaperFiles`) and then the juice groove's, when the groove is cut from one. They are every
- * file the steps name, so nothing the instructions ask for has to be fetched from somewhere else.
+ * (`shaperFiles`), then the juice groove's, when the groove is cut from one, and then a side
+ * detail's (`sidesFilesFor`). They are every file the steps name, so nothing the instructions ask
+ * for has to be fetched from somewhere else.
  */
-export const filesForOrigin = (inlay: ShaperFile[], groove: ShaperFile | undefined): ShaperFile[] => [...inlay, ...(groove ? [groove] : [])];
+export const filesForOrigin = (inlay: ShaperFile[], groove: ShaperFile | undefined, sides: ShaperFile[] = []): ShaperFile[] => [...inlay, ...(groove ? [groove] : []), ...sides];
 
 /**
  * What that set of files is, in a sentence or two for a browser's Export menu: how many, what each is
  * for, and that the inlay's are BenchPilot's own when they are (`pilotName`). Nothing when there
- * is no file.
+ * is no file. A side detail's files (`sides`) are counted and named with the rest.
  */
-export function filesForOriginNote(inlay: ShaperFile[], groove: ShaperFile | undefined): string {
-  const n = inlay.length + (groove ? 1 : 0);
+export function filesForOriginNote(inlay: ShaperFile[], groove: ShaperFile | undefined, sides: ShaperFile[] = []): string {
+  const n = inlay.length + (groove ? 1 : 0) + sides.length;
+  /** Several things as a list in a sentence. */
+  const listed = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')}, and ${all.at(-1)}`);
   const parts = 'the pockets, the same pockets alone for a trial cut in scrap, the pieces of each wood, and a list of the pieces';
   const line = 'the juice groove, as the line the middle of the bit follows';
+  const sided = sides.map((f) => (f.name.includes(' - end handle') ? 'the handle for the ends, which is placed on each in turn'
+    : f.name.includes(' - edge handle') ? 'the handle for the edges, which is placed on each in turn'
+    : f.name.includes(' - end sheet pan space') ? 'the space for a sheet pan under an end, which is placed on each end that has one'
+    : f.name.includes(' - edge sheet pan space') ? 'the space for a sheet pan under an edge, which is placed on each edge that has one'
+    : f.name.includes(', bottom face, edge A') ? 'the space for the sheet pan under edge A, drawn on the bottom face' : 'the space for the sheet pan, drawn on the bottom face'));
+  const side = listed(sided);
   if (!n) return '';
-  if (!inlay.length) return `1 file: ${line}.`;
+  if (!inlay.length) return `${n} file${n === 1 ? '' : 's'}: ${listed([...(groove ? [line] : []), ...sided])}.`;
   const pilot = inlay.some((f) => f.name.endsWith(pilotName('.svg'))) ? ` The inlay's are made for BenchPilot, and named so.` : '';
-  return (groove ? `${n} files. The inlay's ${inlay.length}: ${parts}. And ${line}.` : `The inlay's ${n} files: ${parts}.`) + pilot;
+  return (groove || side ? `${n} files. The inlay's ${inlay.length}: ${parts}.${groove ? ` And ${line}.` : ''}${side ? ` And ${side}.` : ''}` : `The inlay's ${n} files: ${parts}.`) + pilot;
 }
 
 /**
@@ -1080,6 +1146,12 @@ export function filesForOriginNote(inlay: ShaperFile[], groove: ShaperFile | und
  *
  * In a face of its own on a Workstation, after an inlay cut in the other face, the groove is cut in the workspace the inlay was
  * (`scannedFor`). What was drawn for the inlay is still there, so BenchPilot's run takes it out of its selection before it starts (`leaveOut`).
+ *
+ * A groove with a gap over a space for a sheet pan (`GroovePath.gaps`) does not go
+ * all the way round: it is a line with two ends, or more such lines. No rectangle drawn on the
+ * tool is that, so it is always cut from its file, and `run` always gives one. The steps then
+ * speak of a line followed from one end to the other, and by hand every pass is set by hand:
+ * the steps for AutoPass are written for a line that comes back to where it began.
  */
 export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?: string, on?: Lies): Stage[] {
   const path = cut.groovePath;
@@ -1098,7 +1170,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
   // Every touch is on a straight and flat part of an edge: clear of a rounded corner, and of an edge detail already cut.
   const grid = gridFrom(near, left, shapedEdges(before, !!path.bottom), !!before.finishing?.applied.corners.on);
   // Scanned for the inlay already, in its other face, the board is not scanned again on a Workstation.
-  const again = scannedFor(before, setup, false);
+  const again = scannedFor(before, setup, false, !!path.bottom);
   const at = attachBoard(setup, [X, Z], near, left, grid, again);
   /** One distance if both are the same, otherwise both. */
   const pair = (v: number[]) => (Math.abs(v[0] - v[1]) < 1e-6 ? inches(v[0]) : `${inches(v[0])} and ${inches(v[1])}`);
@@ -1107,10 +1179,17 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
   /** Whether the groove is the same distance in on all four sides. */
   const allRound = [ends[1], sides[0], sides[1]].every((v) => Math.abs(v - ends[0]) < 1e-6);
   const even = path.rc <= 1e-9 && allRound;
-  // Where the groove is, said as a design's own is cut, the same all round, and side by side for a line that is not.
-  const margins = allRound
+  // A groove with a gap over a space for a sheet pan: how many lines it is, each with two ends.
+  const open = grooveBroken(path), lineCount = open ? grooveLines(path, [X, Z], { near, left }).length : 1;
+  // Where the groove is, said as a design's own is cut, the same all round, side by side for a line that is not, and side by side with where it stops for one that does.
+  const margins = open
+    ? grooveGapWords(path)
+    : allRound
     ? `Its outer edge is ${inches(ends[0])} in from the edge of the board all round.`
     : `Its outer edge is ${pair(ends)} in from the two ends and ${pair(sides)} in from the two long sides.`;
+  /** How the line in the file is followed: right round, or from end to end of each line of a groove that stops. */
+  const along = !open ? 'along the line in the file all the way round'
+    : lineCount === 1 ? 'along the line in the file from one end of it to the other' : `along each of the ${lineCount} lines in the file from one end to the other`;
   // The rectangle drawn on the Origin: the board itself, or the groove's outer edge. It is put on the grid from the end on the left and the edge toward the person.
   const box = even
     ? { w: X, h: Z, x: 0, y: 0, r: 0, offset: ends[0] }
@@ -1123,8 +1202,14 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
   const deep = passes(path.depth, grooveMost);
   const last = inches(path.depth + GROOVE_CLEAN);
   const round = 'Go all the way round, back to where the cut began.';
-  /** The passes and the last one a hair deeper, by hand or with AutoPass: the same whatever line is followed. */
-  const down = setup.autoPass ? [
+  // A line with two ends is cut from one to the other, and every line at a depth before the depth is changed.
+  const ended = `Switch the spindle on, put the Origin over one end of ${lineCount === 1 ? 'the line' : 'a line'}, press the green button to plunge, wait for the bar on the screen to go, and follow the dashed line to its other end, keeping the small dot inside the circle. Press the orange button on the left handle to lift the bit.`
+    + (lineCount === 1 ? '' : ` Cut ${lineCount === 2 ? 'the other line' : 'each other line'} the same way before the depth is changed.`);
+  /** The passes and the last one a hair deeper, by hand or with AutoPass: the same whatever line is followed. Along a line with two ends every pass is set by hand. */
+  const down = open ? [
+    ...deep.map((d, i) => `Pass ${i + 1} of ${deep.length}: set "Depth" to ${depthOf(d)}. ${ended}`),
+    `Final pass: set "Depth" to ${last}, a tenth of a millimetre deeper. ${ended}`,
+  ] : setup.autoPass ? [
     `Set "Depth" to ${inches(path.depth)}. Tap the AutoPass button at the top left of the screen so that it shows blue, tap the passes button beside it, and set "Pass Depth" to ${inches(grooveMost)}: ${deep.length} ${deep.length === 1 ? 'pass' : 'passes'}.`,
     `Switch the spindle on, put the Origin over the line, press the green button to plunge, and follow the dashed line round and round, keeping the small dot inside the circle. Each time you come back to where a pass began the Origin ramps down to the next depth by itself, and it lifts the bit after the last pass.`,
     `Final pass: tap the AutoPass button to turn it off, and set "Depth" to ${last}, a tenth of a millimetre deeper. ${CUT} ${round}`,
@@ -1135,7 +1220,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
   /** What the screen reads for each of those cuts, given the cut type and offset of the line followed. */
   const screens = (type: OriginScreen['type'], offset: string): OriginScreen[] => {
     const set = { type, offset, bit: across(path.width), kind: bitKind(path.width, GROOVE_BIT) };
-    return setup.autoPass
+    return setup.autoPass && !open
       ? [{ ...set, name: 'Every pass but the last', depth: inches(path.depth), auto: inches(grooveMost) }, { ...set, name: 'Final pass', depth: last }]
       : [...deep.map((d, i) => ({ ...set, name: `Pass ${i + 1} of ${deep.length}`, depth: depthOf(d) })), { ...set, name: 'Final pass', depth: last }];
   };
@@ -1153,7 +1238,8 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
   /** What placing the groove's file is: a sentence for the cut's summary, and the actions. */
   const placed = file ? {
     summary: `Put "${file}" on the grid. It is the whole ${path.bottom ? 'bottom face' : 'top'} of the board with the middle of the groove drawn on it${turned ? ', turned end for end as the board lies' : ''}, so with its corner on the grid's zero the groove is where the design has it.`,
-    actions: placeFile(file, `, and the groove's line should be ${ruled(lineX)} in from end ${left} and ${ruled(lineY)} in from edge ${near}: measure it on the board`),
+    actions: placeFile(file, `, and the groove's line should be ${ruled(lineX)} in from end ${left} and ${ruled(lineY)} in from edge ${near}: measure it on the board`
+      + (open ? `. The line stops either side of the space for a sheet pan under ${grooveGapped(path).map(sideName).join(' and under ')}, and nothing is drawn over it` : '')),
   } : undefined;
   if (file && placed && pilots(setup, 'groove')) {
     const plan = groovePlan(path, [X, Z], setup, turned);
@@ -1169,7 +1255,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
       ...attach(`${again ? UNDOCKED_AGAIN : UNDOCKED} The board must not move until the groove is cut.`, [pilotPlace(plan, setup)], said.warning ? { warning: said.warning } : {}),
       {
         ...cut, title: 'Juice groove: cut the groove with BenchPilot', job: 'groove', ...lies,
-        summary: `${placed.summary} ${UNDOCKED_FILE} Cut the juice groove in the ${path.bottom ? 'bottom face' : 'top'} with BenchPilot and a ${inches(path.width)} juice groove bit, ${reads} deep, along the line in the file all the way round, in ${count(n, 'pass', 'passes')}. The depth is the file's, and nothing is cut deeper than the groove is drawn. `
+        summary: `${placed.summary} ${UNDOCKED_FILE} Cut the juice groove in the ${path.bottom ? 'bottom face' : 'top'} with BenchPilot and a ${inches(path.width)} juice groove bit, ${reads} deep, ${along}, in ${count(n, 'pass', 'passes')}. The depth is the file's, and nothing is cut deeper than the groove is drawn. `
           + `The line is the middle of the groove. ${margins} ${corners}${said.said}${again ? leftFromOtherFace(again).head : ''}`,
         actions: [
           ...placed.actions,
@@ -1178,7 +1264,7 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
           ...dock(setup),
           pilotSettings(most, setup, over),
           pilotFeed(setup, { bit: path.width, deep: path.depth / n, kind: 'full', woods: woodsOf(before) }),
-          `Groove run: push the Origin by hand over the groove's line and check that the cut type on the left of the screen reads "On-line", as the file marks it. An "On-line" cut takes no offset. "Depth" should read ${reads}: that is the depth in the file, and Pilot Mode cuts to it in place of the Origin's own depth. Leave it as it reads.`,
+          `Groove run: push the Origin by hand over ${lineCount === 1 ? 'the groove\'s line' : 'each of the groove\'s lines'} and check that the cut type on the left of the screen reads "On-line", as the file marks it. An "On-line" cut takes no offset. "Depth" should read ${reads}: that is the depth in the file, and Pilot Mode cuts to it in place of the Origin's own depth. Leave it as it reads.`,
           PILOT_TRAVEL,
           // In the board's other face after an inlay, the pockets' outlines are still in the workspace: they are taken out of the run.
           ...pilotRun(n, most, '', again ? [leaveOut(leftFromOtherFace(again), 'the groove\'s line', 'the groove\'s line')] : []),
@@ -1196,12 +1282,13 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
       ...attach('The board must not move until the groove is cut.'),
       {
         ...cut, title: 'Juice groove: rout the groove', job: 'groove', ...lies,
-        summary: `${placed.summary} Rout the juice groove in the ${path.bottom ? 'bottom face' : 'top'} with the Origin and a ${inches(path.width)} juice groove bit, ${inches(path.depth)} deep, along the line in the file all the way round${setup.autoPass ? ', with AutoPass taking it down a pass at a time' : ''}, then once more a hair deeper to clean up the bottom. `
-          + `The line is the middle of the groove. ${margins} ${corners}`,
+        summary: `${placed.summary} Rout the juice groove in the ${path.bottom ? 'bottom face' : 'top'} with the Origin and a ${inches(path.width)} juice groove bit, ${inches(path.depth)} deep, ${along}${setup.autoPass && !open ? ', with AutoPass taking it down a pass at a time' : ''}, then once more a hair deeper to clean up the bottom. `
+          + `The line is the middle of the groove. ${margins} ${corners}${open && setup.autoPass ? ' Each pass is set by hand, with AutoPass off: these steps use AutoPass only for a line that comes back to where it began.' : ''}`,
         actions: [
           ...placed.actions,
           ...fitBit(path.width, setup.speed, GROOVE_BIT),
-          'Tap the groove\'s line and check its cut type reads "On-line": the file marks it so. An "On-line" cut takes no offset.',
+          `Tap ${lineCount === 1 ? 'the groove\'s line and check its cut type' : 'each of the groove\'s lines and check its cut type'} reads "On-line": the file marks it so. An "On-line" cut takes no offset.`,
+          ...(open && setup.autoPass ? ['Tap the AutoPass button at the top left of the screen if it shows blue, so that it is off.'] : []),
           ...down,
           off,
         ],
@@ -1235,6 +1322,593 @@ export function grooveStages(before: Stage, cut: Stage, setup: OriginUse, file?:
       screens: screens('Inside', box.offset ? inches(box.offset) : '0'),
     },
   ];
+}
+
+// ---- side detail: in each side of the board a handle, a space for a sheet pan, or nothing
+//
+// What is said of holding a board on end is from Shaper's pages where they speak: that the
+// Workstation's Clamping Face holds work vertically and that BenchPilot cuts "on end" there, the
+// Vertical Alignment Pins on either side of the Clamping Face, the Hold Down Clamps, and the
+// Support Bar, which holds up the side of the Origin nearest the person and is set to leave room
+// for the cutter. Those pages give no method for bringing an end level or for setting a grid on
+// it: both are written here as the board's own steps are, a Support Bar used as a stop and three
+// touches of the probe.
+//
+// That the pins and the Support Bar are stops a board comes back to is the owner's, from the
+// bench: every side is stood against the same pins and brought up to the Support Bar, so one scan
+// and one grid serve them all, and a second handle is cut from the outline placed for the first.
+// The pins used are those on the left, where the grid's zero is: a longer side then starts at the
+// same zero. What Shaper's pages add is how a scan is added to ("Add to Scan", which keeps the
+// workspace) and how what the screen shows as cut is erased ("Erase Cuts", for the whole
+// workspace), and that a run in Pilot Mode goes on from that history.
+
+/** Whether BenchPilot cuts a side of the board stood up: where it cuts the side detail at all (`pilots`), and only at a Workstation. A BenchPilot fixed to a bench reaches a board lying on it, not the top of one stood on end. */
+const pilotsStood = (setup: OriginUse): boolean => pilots(setup, 'sides') && !!setup.workstation;
+
+/** What a handle's file is called, after the board: one for the two ends and one for the two edges, which are not the same length. Each is placed on its sides in turn. */
+export const handleName = (board: string, ends: boolean) => `${board} - ${ends ? 'end' : 'edge'} handle.svg`;
+/** What the file of a sheet pan's space is called, after the board: one for the ends and one for the edges, which are not the same length, as a handle's are. It is placed on each side that has such a space in turn. */
+export const panName = (board: string, ends: boolean) => `${board} - ${ends ? 'end' : 'edge'} sheet pan space.svg`;
+/** What the file of the spaces for a sheet pan cut through the bottom face is called, after the board. `turned` is the second such file, for the space under edge A where the board is turned round for it (`panLies`). */
+export const panFaceName = (board: string, turned = false) => `${board} - sheet pan space, bottom face${turned ? ', edge A' : ''}.svg`;
+
+/**
+ * The bit a cut of a side detail is made with: the Origin's clearing bit, or its small one for a
+ * handle narrower than that, with how its flutes are wound. Nothing when the handle is narrower
+ * than either: a slot is cut with a bit a little narrower than it is (`BIT_ROOM`), and such a
+ * handle is not planned at all (`sidePlans`, told the small bit).
+ */
+function sideBit(plan: SidePlan, setup: ShaperSetup): { bit: number; flute: Flute } | undefined {
+  /** Whether a bit that wide cuts it. */
+  const fits = (bit: number) => plan.cut === 'pan' || bit + BIT_ROOM <= plan.wide + 1e-9;
+  return fits(setup.clearBit) ? { bit: setup.clearBit, flute: setup.clearFlute } : fits(setup.detailBit) ? { bit: setup.detailBit, flute: setup.detailFlute } : undefined;
+}
+
+/**
+ * The bit a sheet pan's space is emptied with, as its plan has it (`SidePlan.pan`): its width, and what sort it is, the way
+ * the clearing bit's flutes are wound or, for the juice groove's bit, the words that name that bit (`GROOVE_BIT`).
+ */
+const panTool = (plan: SidePlan, setup: ShaperSetup): { bit: number; kind: Flute | string } =>
+  ({ bit: plan.pan?.bit ?? setup.clearBit, kind: plan.pan?.round ? GROOVE_BIT : setup.clearFlute });
+
+
+/** The outline of a handle, as path data in inches in its file, with the box round it: the side of the board seen square on, x along the side from the corner on the left, y across the thickness, a slot with ends rounded to half its width. */
+function handleOutline(plan: SidePlan): { d: string; x0: number; y0: number; x1: number; y1: number } {
+  const x0 = plan.from, x1 = plan.from + plan.long, y0 = (plan.thick - plan.wide) / 2, y1 = y0 + plan.wide;
+  return { d: roundRect(x0, y0, x1, y1, plan.wide / 2), x0, y0, x1, y1 };
+}
+
+/**
+ * The outline of a space for a sheet pan, as path data in inches in its file, with the box round
+ * it: the side of the board seen square on as it stands to be cut, its bottom face toward the
+ * person, x along the side from the corner on the left and y across the thickness from the top
+ * face, which is away from them. The space is against the bottom face and open there; its two
+ * corners away from that face are turned at the radius of the bit (`r`), which is what the bit
+ * leaves. It is drawn past the bottom face by the width of the bit (`panPast`), so that the bit
+ * runs right out of the wood there: the ends of the space then meet that face square, where an
+ * outline closed at the face leaves the bit's own round in each corner and a skin of wood
+ * between, which the owner's first space had (2026-12-25).
+ */
+function panOutline(plan: SidePlan, r: number): { d: string; x0: number; y0: number; x1: number; y1: number } {
+  /** A number of the path, to a ten-millionth of an inch. */
+  const n = (v: number) => String(Math.round(v * 1e7) / 1e7);
+  /** A point of the path. */
+  const p = (x: number, y: number) => `${n(x)} ${n(y)}`;
+  const x0 = plan.from, x1 = plan.from + plan.long, y0 = plan.thick - plan.deep, y1 = plan.thick + panPast(r);
+  const q = Math.min(r, plan.long / 2, plan.deep), k = q * 0.5522847498;
+  return { d: `M${p(x0, y1)}L${p(x0, y0 + q)}C${p(x0, y0 + q - k)} ${p(x0 + q - k, y0)} ${p(x0 + q, y0)}L${p(x1 - q, y0)}C${p(x1 - q + k, y0)} ${p(x1, y0 + q - k)} ${p(x1, y0 + q)}L${p(x1, y1)}Z`, x0, y0, x1, y1 };
+}
+/**
+ * How far past the edge of the board a space for a sheet pan is drawn, where it runs out: the width of its bit, of radius `r`. The middle
+ * of the bit then goes half its width beyond the edge, so the whole bit leaves the wood and the walls of the space are straight to the edge.
+ */
+const panPast = (r: number) => 2 * r;
+
+/**
+ * The lines of a side detail's file, at true size in millimetres: the outline of what it is drawn on in blue, which the Origin reads as
+ * a guide and does not cut, and each cut as a pocket to be emptied, with its depth. `w` and `h` are what it is drawn on, a side of the
+ * board or its bottom face. `past` is how far a pocket is drawn beyond that, to the left, to the right and below: the file is that much
+ * bigger, and what is drawn in it is moved right by the first, so that nothing is left of the file's own corner.
+ */
+const sideSvg = (w: number, h: number, guide: string, pockets: { d: string; id: string; role: string }[], deep: number | undefined, past: [number, number, number] = [0, 0, 0]): string => [
+  svgOpen(w + past[0] + past[1], h + past[2]),
+  `<path d="M${mm(past[0])} 0H${mm(past[0] + w)}V${mm(h)}H${mm(past[0])}Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="${guide}" data-role="guide" />`,
+  ...pockets.map(({ d, id, role }) => `<path d="${movedPath(d, [25.4, 0, 0, 25.4, past[0] * 25.4, 0])}" fill="#808080" stroke="none"${deep === undefined ? '' : ` shaper:cutDepth="${mm(deep)}mm"`} id="${id}" data-role="${role}" />`),
+  '</svg>', '',
+].join('\n');
+
+/**
+ * The file of a handle, for the Origin: one side of the board seen square on, with the handle a
+ * pocket in the middle of it. It is placed on each side that has such a handle in turn: the
+ * handle is in the middle both ways, so it is the same whichever way round the board stands.
+ * The pocket carries its depth, which the owner asked of every file for the Origin: Pilot Mode
+ * cuts it in place of the Origin's own, and by hand it is what the last pass comes to, each pass
+ * being set on the screen. For BenchPilot (`pilots`) the file is named for it (`pilotName`).
+ */
+export function handleFile(plan: SidePlan, setup: OriginUse, board: string): ShaperFile {
+  const pilot = pilotsStood(setup), name = handleName(board, isEnd(plan.at));
+  const text = sideSvg(plan.side, plan.thick, 'side', [{ d: handleOutline(plan).d, id: 'handle', role: 'handle' }], plan.deep);
+  return { name: pilot ? pilotName(name) : name, text, type: 'image/svg+xml' };
+}
+
+/**
+ * The file of a sheet pan's space, for the Origin: one side of the board seen square on as it
+ * stands to be cut, its bottom face toward the person, with the space a pocket against that face
+ * (`panOutline`). It is placed on each side that has such a space in turn: the space is in the
+ * middle of its side, so it is the same whichever end of the side is on the left. The pocket
+ * carries its depth, which is how far the space goes into the side, and for BenchPilot the file
+ * is named for it, as a handle's is. The pocket is drawn past the bottom face (`panPast`), so
+ * the file is that much taller than the side, and is placed that far toward the person.
+ */
+export function panFile(plan: SidePlan, setup: OriginUse, board: string): ShaperFile {
+  const pilot = pilotsStood(setup), name = panName(board, isEnd(plan.at));
+  const r = panTool(plan, setup).bit / 2;
+  const text = sideSvg(plan.side, plan.thick, 'side', [{ d: panOutline(plan, r).d, id: 'sheet-pan-space', role: 'pan' }], plan.wide, [0, 0, panPast(r)]);
+  return { name: pilot ? pilotName(name) : name, text, type: 'image/svg+xml' };
+}
+
+/**
+ * The spaces for a sheet pan that are cut through the bottom face with the board lying one way,
+ * bottom face up, and the way it lies. `turned` is the second time the board is laid down for them.
+ */
+export interface PanLie { lies: Lies; plans: SidePlan[]; turned: boolean }
+
+/**
+ * How the board lies to have the spaces for a sheet pan that are cut through its bottom face
+ * cut (`SidePlan.pan.face`), and which are cut each time. A space runs out through the edge of
+ * the board, so it is never cut at the side that is against the Workstation, where the bit has
+ * nowhere to go: the spaces under the ends and under one edge are cut with that edge toward the
+ * person, in one attaching of the bottom face. With a space under both edges the board is turned
+ * round for the one under edge A, and attached again. Bottom face up, the end on the person's
+ * left is the B end with edge B toward them, and the A end with edge A toward them.
+ */
+export function panLies(plans: SidePlan[]): PanLie[] {
+  const pans = plans.filter((p) => p.cut === 'pan' && p.pan?.face);
+  if (!pans.length) return [];
+  const a = pans.filter((p) => p.at === 'edgeA'), rest = pans.filter((p) => p.at !== 'edgeA');
+  // With no space under edge B, edge A is the one toward the person, and every space is cut as the board lies so.
+  if (a.length && !rest.some((p) => p.at === 'edgeB')) return [{ lies: { near: 'A', left: 'A' }, plans: pans, turned: false }];
+  return [{ lies: { near: 'B', left: 'B' }, plans: rest, turned: false }, ...(a.length ? [{ lies: { near: 'A' as const, left: 'A' as const }, plans: a, turned: true }] : [])];
+}
+
+/** Where a side of the board is as it lies bottom face up to have a space cut under it (`lies`), in the words of a step: an end is on the left or the right, and an edge with a space under it is the one toward the person. */
+const lain = (at: BoardSide, lies: Lies): string => (isEnd(at) ? `${sideName(at)}, on your ${at === `end${lies.left}` ? 'left' : 'right'}` : `${sideName(at)}, the edge toward you`);
+
+/**
+ * The outline of a space for a sheet pan cut through the bottom face, as path data in inches in
+ * its file, with the box round it: the bottom face as the board lies to be cut (`lies`), from
+ * the far left corner, x running to the right and y toward the person. The space is against the
+ * end on the left or on the right, or against the edge toward the person, and open there; its
+ * two inside corners are turned at the radius of the bit (`r`), which is what the bit leaves.
+ * It is drawn past the edge of the board by the width of the bit (`panPast`), as a space cut on
+ * edge is past its face (`panOutline`), so that the bit runs right out of the wood and the space
+ * meets the edge square. `size` is the board's length and width.
+ */
+function panFaceOutline(plan: SidePlan, size: [number, number], lies: Lies, r: number): { d: string; x0: number; y0: number; x1: number; y1: number } {
+  const [X, Z] = size;
+  /** A number of the path, to a ten-millionth of an inch. */
+  const n = (v: number) => String(Math.round(v * 1e7) / 1e7);
+  /** A point of the path. */
+  const p = (x: number, y: number) => `${n(x)} ${n(y)}`;
+  /** Where a place along the board, and one across it, is in the file as the board lies. */
+  const fx = (x: number) => (lies.left === 'A' ? x : X - x), fy = (z: number) => (lies.near === 'B' ? z : Z - z);
+  const q = Math.min(r, plan.wide / 2, plan.long / 2), k = q * 0.5522847498;
+  if (isEnd(plan.at)) {
+    const xs = (plan.at === 'endA' ? [0, plan.wide] : [X - plan.wide, X]).map(fx), ys = [plan.from, plan.from + plan.long].map(fy);
+    const onLeft = Math.min(...xs) < 1e-9;
+    const x0 = Math.min(...xs) - (onLeft ? panPast(r) : 0), x1 = Math.max(...xs) + (onLeft ? 0 : panPast(r)), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    // Under the end on the left it is open to the left, and under the end on the right to the right.
+    const d = onLeft
+      ? `M${p(x0, y0)}L${p(x1 - q, y0)}C${p(x1 - q + k, y0)} ${p(x1, y0 + q - k)} ${p(x1, y0 + q)}L${p(x1, y1 - q)}C${p(x1, y1 - q + k)} ${p(x1 - q + k, y1)} ${p(x1 - q, y1)}L${p(x0, y1)}Z`
+      : `M${p(x1, y0)}L${p(x0 + q, y0)}C${p(x0 + q - k, y0)} ${p(x0, y0 + q - k)} ${p(x0, y0 + q)}L${p(x0, y1 - q)}C${p(x0, y1 - q + k)} ${p(x0 + q - k, y1)} ${p(x0 + q, y1)}L${p(x1, y1)}Z`;
+    return { d, x0, y0, x1, y1 };
+  }
+  // Under the edge toward the person: open at the bottom of the drawing.
+  const xs = [plan.from, plan.from + plan.long].map(fx);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Z - plan.wide, y1 = Z + panPast(r);
+  return { d: `M${p(x0, y1)}L${p(x0, y0 + q)}C${p(x0, y0 + q - k)} ${p(x0 + q - k, y0)} ${p(x0 + q, y0)}L${p(x1 - q, y0)}C${p(x1 - q + k, y0)} ${p(x1, y0 + q - k)} ${p(x1, y0 + q)}L${p(x1, y1)}Z`, x0, y0, x1, y1 };
+}
+
+/**
+ * The file of the spaces for a sheet pan cut through the bottom face as the board lies one way
+ * (`lie`), for the Origin: the whole bottom face as it lies, with each space a pocket against
+ * its edge (`panFaceOutline`). The pockets carry their depth, which is how high the space is,
+ * and for BenchPilot the file is named for it, as a handle's is. Each pocket is drawn past its
+ * edge of the board, so the file is bigger than the face by that much on those sides (`panFacePast`). `size` is the board's length and width.
+ */
+export function panFaceFile(lie: PanLie, size: [number, number], setup: OriginUse, board: string): ShaperFile {
+  const pilot = pilots(setup, 'sides'), name = panFaceName(board, lie.turned);
+  const [w, h] = size;
+  const pockets = lie.plans.map((plan) => ({ d: panFaceOutline(plan, size, lie.lies, panTool(plan, setup).bit / 2).d, id: `sheet-pan-space-${sideName(plan.at).toLowerCase().replace(' ', '-')}`, role: 'pan' }));
+  return { name: pilot ? pilotName(name) : name, text: sideSvg(w, h, 'board', pockets, lie.plans[0].deep, panFacePast(lie, setup)), type: 'image/svg+xml' };
+}
+
+/**
+ * How far the spaces cut through the bottom face as the board lies one way (`lie`) are drawn past it: to the left, to the right, and
+ * toward the person. A space under an end runs out to the left or the right, and one under an edge toward the person.
+ */
+function panFacePast(lie: PanLie, setup: ShaperSetup): [number, number, number] {
+  const past = panPast(panTool(lie.plans[0], setup).bit / 2);
+  /** Whether a space is cut under that side. */
+  const under = (at: BoardSide) => lie.plans.some((p) => p.at === at);
+  const leftEnd: BoardSide = `end${lie.lies.left}`, rightEnd: BoardSide = lie.lies.left === 'A' ? 'endB' : 'endA';
+  return [under(leftEnd) ? past : 0, under(rightEnd) ? past : 0, lie.plans.some((p) => !isEnd(p.at)) ? past : 0];
+}
+
+/** The spaces for a sheet pan cut through the bottom face as the board lies one way, planned for Pilot Mode: the middle of the bit stays half its width inside each outline all round, and each outline is drawn the bit's width past the edge of the board, so the middle of the bit goes half its width beyond the edge. What has to be within reach is the box round all of them. */
+export function panPlan(lie: PanLie, size: [number, number], setup: ShaperSetup): PilotPlan {
+  const r = panTool(lie.plans[0], setup).bit / 2;
+  const outlines = lie.plans.map((plan) => panFaceOutline(plan, size, lie.lies, r));
+  const spans = outlines.map((o) => ({ x0: o.x0 + r, x1: o.x1 - r, y0: o.y0 + r, y1: o.y1 - r }));
+  const span = { x0: Math.min(...spans.map((s) => s.x0)), x1: Math.max(...spans.map((s) => s.x1)), y0: Math.min(...spans.map((s) => s.y0)), y1: Math.max(...spans.map((s) => s.y1)) };
+  return {
+    mount: mountOf(setup), face: 'bottom', ...lie.lies, board: size, cuts: outlines.map((o) => o.d), paths: spans.map((s) => roundRect(s.x0, s.y0, s.x1, s.y1, 0)), span,
+    reach: pilotReach({ what: lie.plans.length > 1 ? 'the spaces for the sheet pan' : 'the space for the sheet pan', path: span }, setup), support: pilotSupport(size, setup),
+  };
+}
+
+/** The handles of a side detail that the Origin has a bit for, the first in the ends and the first in the edges: one file each. */
+const filedHandles = (plans: SidePlan[], setup: ShaperSetup): SidePlan[] =>
+  [true, false].map((ends) => plans.find((p) => p.cut === 'handle' && isEnd(p.at) === ends && sideBit(p, setup))).filter((p): p is SidePlan => !!p);
+
+/** The spaces for a sheet pan of a side detail that are cut through their side, the first under the ends and the first under the edges: one file each. */
+const filedPans = (plans: SidePlan[]): SidePlan[] => [true, false].map((ends) => plans.find((p) => p.cut === 'pan' && !p.pan?.face && isEnd(p.at) === ends)).filter((p): p is SidePlan => !!p);
+
+/**
+ * The side detail's files for a design whose steps are `stages`, or none when no side detail is
+ * cut: a handle's for the ends and one for the edges, and the same of the spaces for a sheet
+ * pan. They are made from the step that cuts the detail, so they are for the board as it was
+ * measured.
+ */
+export function sidesFilesFor(stages: Stage[], setup: OriginUse, board: string): ShaperFile[] {
+  const cut = [...stages].reverse().find((s) => s.finish === 'sides' && s.sides?.length);
+  if (!cut?.sides) return [];
+  const size: [number, number] = [cut.size[0], cut.size[2]];
+  return [
+    ...filedHandles(cut.sides, setup).map((p) => handleFile(p, setup, board)), ...filedPans(cut.sides).map((p) => panFile(p, setup, board)),
+    ...panLies(cut.sides).map((lie) => panFaceFile(lie, size, setup, board)),
+  ];
+}
+/**
+ * The actions that set the Origin's grid on the side of a board stood up (`up`, as the steps
+ * name it): two touches on the face toward the person and one on the side on their left.
+ * `shaped` adds what to do where the corners or the edges are cut already.
+ */
+const sideGrid = (up: string, shaped: boolean, scrap = false): string[] => (scrap ? [
+  ...GRID_B.slice(0, 3),
+  'Hold the Origin with the probe just off the face toward you of the scrap that stands between you and the board: the board\'s own face is behind it. Press the green button to lower the probe until it is beside that face, then tap "Set Depth".',
+  'Point 1: slide the Origin until the probe touches that face of the scrap gently, near its left, and press the green button.',
+  'Point 2: touch the same face again, near its right, as far from point 1 as you can, and press the green button.',
+  'Point 3: touch the side of the board on your left, and press the green button.',
+  `Look at the grid on the screen: its zero should be level with the face of the scrap toward you, in line with the side of the board on your left, with X running along the scrap and Y running away from you. The corner of ${up} is the thickness of that scrap further from you: the file is placed that far away. If the grid is anywhere else, tap "Grid" and probe again.`,
+] : [
+  ...GRID_B.slice(0, 3),
+  'Hold the Origin with the probe just off the face of the board that is toward you. Press the green button to lower the probe until it is beside that face, then tap "Set Depth".',
+  ...(shaped ? ['The corners or the edges of the board are already shaped, and a probe that meets a shaped part finds the board short of where it is: lower the probe until it is beside flat wood, below the shaped part, and make every touch there.'] : []),
+  'Point 1: slide the Origin until the probe touches the face toward you gently, near its left, and press the green button.',
+  'Point 2: touch the same face again, near its right, as far from point 1 as you can, and press the green button.',
+  'Point 3: touch the side of the board on your left, and press the green button.',
+  `Look at the grid on the screen: its zero should be at the corner of ${up} where the face toward you meets the side on your left, with X running along the face toward you and Y running away from you, across the thickness of the board. If it is not, tap "Grid" and probe again.`,
+]);
+
+/** The action that checks a bit can cut as deep as a side detail is: these are the deepest cuts the Origin makes in a board. */
+const bitReaches = (deep: string) => `Check that this bit can cut ${deep} deep before anything is cut: its cutting edges must be at least that long. One that is shorter rubs its shank on the wall of the cut, and burns it.`;
+
+/**
+ * The action that finds out whether the Origin can go as deep as a side detail is with the bit that is in it, before wood is cut. The
+ * Origin goes down only as far as its spindle travels from where the bit touched the wood, so a short bit leaves it little. Shaper's
+ * page "Cut Depth" says that a depth too deep for the Origin gets a message and is replaced with the most the Origin can provide; the
+ * message's words are the ones the owner's Origin showed for a space cut face down, 2026-12-25. In Pilot Mode the depth is the file's
+ * and the message comes of itself; by hand the first passes are shallow, so the whole depth is tried first, the spindle off.
+ */
+const originReaches = (deep: string, pilot: boolean) => (pilot
+  ? `If the Origin says "Cut depth is too large; defaulting to maximum cut depth", cut nothing: it cannot go ${deep} deep with this bit as it is fitted, and "Depth" then reads the deepest it can go, which is not deep enough.`
+  : `Before anything is cut, see that the Origin can go ${deep} deep with this bit: with the spindle off, set "Depth" to ${deep}, the whole depth of this cut. If the Origin says "Cut depth is too large; defaulting to maximum cut depth", cut nothing: "Depth" then reads the deepest it can go with this bit as it is fitted, which is not deep enough.`);
+
+/**
+ * A side detail cut with the Origin, in the order it is done. `before` is the board as it comes
+ * and `cut` the stage that has every cut of the detail in it and says what they are
+ * (`Stage.sides`); one that has none is passed on as it is, with why. `shown` is the board with
+ * the first so many of the cuts made, for the pictures between. `board` is what the files are
+ * called after.
+ *
+ * The handles come first, two stages each: the board stood up with that side up, and the handle
+ * cut from its file (`handleFile`). A board stood up is not the board lying on the Shelf, so
+ * nothing cut later goes back to these scans (`scannedFor`). A handle narrower than the Origin's
+ * small bit cannot be cut: its stages are left out, and the cuts that remain say so.
+ *
+ * On a Workstation the board is stood against its stops, which is the owner's way of it: the side
+ * on the left against the Vertical Alignment Pins on that side of the Clamping Face, and the side
+ * that is up against the Support Bar. Every side then lies where the first did, with its corner on
+ * the grid's zero, so the scan and the grid are made once, for the first cut. A side cut from a
+ * file that is placed already, the second handle of a pair, has nothing placed: the outline is
+ * where it goes. A side cut from another file has that file placed on the same grid, and what was
+ * placed before is left alone, or taken out of a run in Pilot Mode. A side longer than any
+ * scanned so far has the scan added to, so that the screen shows the whole of it: the zero is
+ * right without that. What the screen shows as cut is the side before's, and is erased before
+ * each of these cuts. Away from a Workstation there are no stops, and each side is scanned
+ * afresh: in the workspace of the one before, the handle placed there lies where this one goes.
+ *
+ * Last come the spaces that are cut through the bottom face (`SidePlan.pan.face`): the ones
+ * picked to be, and on a Workstation the ones under a side too long to stand up there
+ * (`STAND_MOST`), which the owner gave. They are two stages each time the board is laid down
+ * for them (`panLies`): the board attached bottom face up, and every space it then has within
+ * reach emptied from one file (`panFaceFile`), as deep as the space is high. That is one
+ * attaching of the bottom face for all of them, but for a space under edge A where edge B has one
+ * too: the board is turned round for that one, and scanned afresh so that the spaces already cut
+ * are not in its workspace. Scanned already for a cut in its top face, the board is not scanned
+ * again on a Workstation the first time, and a run in Pilot Mode leaves out what was drawn for
+ * that cut (`leaveOut`).
+ *
+ * The spaces for a sheet pan follow, each cut the same way, through its side: the board stood
+ * up with that side up, and the space emptied from its file (`panFile`) as deep as it goes into
+ * the side. That is the owner's way of it: cut through the bottom face, the same space would be
+ * as deep as the pan is tall. The top face goes against the Workstation and the bottom face
+ * toward the person, since the space is at the bottom face and the bit runs out through it.
+ *
+ * Every cut is made by hand a pass at a time, the depth set on the screen, or with BenchPilot
+ * (`pilots`), whose file carries the depth.
+ */
+export function sideStages(before: Stage, cut: Stage, setup: OriginUse, board: string, shown: (upTo: number) => Stage = () => cut): Stage[] {
+  const plans = cut.sides;
+  if (!plans?.length) return [cut];
+  // BenchPilot cuts a board lying down wherever it is mounted. One stood up it cuts only at a Workstation, whose Clamping Face holds the board under it.
+  const pilotFace = pilots(setup, 'sides'), pilotStood = pilotsStood(setup);
+  /** The board with the first `n` cuts made. */
+  const at = (n: number) => (n >= plans.length ? cut : shown(n));
+  /** A stage of the detail that cuts nothing: the board `from` as it is drawn, with what is said and done. Its sizes are written as the Origin is read. */
+  const stage = (from: Stage, title: string, summary: string, actions: string[], more: Partial<Stage> = {}): Stage => ({
+    kind: 'panel', slices: from.slices, size: from.size, title, summary, actions, finish: 'sides', finishing: from.finishing, job: 'inlay', sides: plans, ...more,
+  });
+  /**
+   * How a cut `deep` is made with a bit, from a file: by hand a pass at a time, each as deep as the bit is wide or the shop's own
+   * figure where that is less, or in Pilot Mode by its own "Pass Depth". `it` is what is emptied, and `each` is set where there are several.
+   * `flute` is how the bit's flutes are wound, or the words that name a juice groove's bit: by hand that bit goes down by the shop's
+   * groove pass, as it does in a groove, since it is far wider than the others.
+   *
+   * By hand a "Pocket" cut does not reach its line: Shaper's "Pocketing Procedure" says the Origin holds it off by a quarter of the
+   * bit's width, and that a last "Inside" cut at the pocket's depth makes the edge. So the passes that empty it are followed by that
+   * cut. `narrow` is the least width of what is emptied: where it is under one and a half widths of the bit there is nothing a
+   * "Pocket" cut can reach, and every pass is an "Inside" cut round the wall, which empties anything up to two widths across. In
+   * Pilot Mode there is none of this: Shaper's "Pocket Cuts on BenchPilot" says the pocket is fully cleared with no change of cut type.
+   */
+  const cutting = (depth: number, bit: number, flute: Flute | string, file: string, it: string, each: boolean, narrow: number, pilot: boolean) => {
+    const deep = passes(depth, flute === GROOVE_BIT ? Math.min(setup.groovePass, bit) : passFor(setup.pass, bit));
+    const most = pilotPass(setup, bit), over = (setup.pilot.pass ?? 0) > most + 1e-9 ? setup.pilot.pass! : 0;
+    const n = filePasses(depth, most, setup), reads = fileDepth(depth);
+    const feed: FeedCut = { bit, deep: depth / n, kind: 'full', woods: woodsOf(before) };
+    // Whether a "Pocket" cut has anything to empty: held a quarter of the bit's width off each wall, its middle needs one and a half widths to move in.
+    const pocketed = narrow > 1.5 * bit + 1e-6;
+    /** The actions that empty it by hand, and what the screen reads for each. */
+    const byHand = (): { actions: string[]; screens: OriginScreen[] } => (pocketed ? {
+      actions: [
+        `Tap ${it} and set ${each ? 'the cut type of each' : 'its cut type'} to "Pocket". Set "Offset" to 0.`,
+        ...deep.map((d, i) => `Pass ${i + 1} of ${deep.length}: set "Depth" to ${depthOf(d)}. Switch the spindle on, put the Origin over ${each ? 'each outline in turn' : it}, press the green button to plunge, and move the bit back and forth until the whole of it shows as cut. The Origin will not let the bit cross the line. Press the orange button on the left handle to lift the bit.`),
+        `Wall: tap ${it} and set ${each ? 'the cut type of each' : 'its cut type'} to "Inside", with "Offset" at 0 and "Depth" at ${depthOf(depth)}, the whole depth. A "Pocket" cut stops short of the line by a quarter of the bit's width, ${inches(bit / 4)} with this bit, and this cut takes the wall to the line. ${CUT}${each ? ' Do each outline.' : ''}`,
+      ],
+      screens: [
+        ...deep.map((d, i): OriginScreen => ({ name: `Pass ${i + 1} of ${deep.length}`, type: 'Pocket', offset: '0', depth: depthOf(d), bit: across(bit), kind: bitKind(bit, flute) })),
+        { name: 'Wall', type: 'Inside', offset: '0', depth: depthOf(depth), bit: across(bit), kind: bitKind(bit, flute) },
+      ],
+    } : {
+      actions: [
+        `Tap ${it} and set ${each ? 'the cut type of each' : 'its cut type'} to "Inside". Set "Offset" to 0. A "Pocket" cut stops short of the line by a quarter of the bit's width, and ${each ? 'these are' : 'this is'} too narrow for this bit to empty that way: the cut round the wall empties ${each ? 'them' : 'it'}.`,
+        ...deep.map((d, i) => `Pass ${i + 1} of ${deep.length}: set "Depth" to ${depthOf(d)}. ${CUT}${each ? ' Do each outline.' : ''}`),
+      ],
+      screens: deep.map((d, i): OriginScreen => ({ name: `Pass ${i + 1} of ${deep.length}`, type: 'Inside', offset: '0', depth: depthOf(d), bit: across(bit), kind: bitKind(bit, flute) })),
+    });
+    /** The actions that empty it in Pilot Mode, and what the screen reads: `moved` is what a workpiece that has moved costs, and `left` what else is in the workspace. */
+    const byPilot = (moved: string, left?: LeftIn): { actions: string[]; screens: OriginScreen[] } => ({
+      actions: [
+        ...dock(setup),
+        pilotSettings(most, setup, over),
+        pilotFeed(setup, feed),
+        `Pocket run: push the Origin by hand over ${each ? `each of ${it} in turn` : it} and check that the cut type on the left of the screen reads "Pocket", as the file marks it. Set it to "Pocket" if it reads otherwise. Set "Offset" to 0. "Depth" should read ${reads}: that is the depth in the file, and Pilot Mode cuts to it in place of the Origin's own depth. Leave it as it reads.`,
+        PILOT_TRAVEL,
+        ...pilotRun(n, most, '', left ? [leaveOut(left, it, it)] : []),
+        ...pilotStopped(moved),
+        UNDOCK,
+      ],
+      screens: [{ name: 'Pocket run', type: 'Pocket', offset: '0', depth: reads, bit: across(bit), kind: bitKind(bit, flute), pilot: pilotScreen(file, `${it[0].toUpperCase()}${it.slice(1)}${left ? `, and not ${left.alone}` : ''}`, n, most, 'file', setup, feed) }],
+    });
+    const how = pilot
+      ? `with BenchPilot and the ${bitCalled(bit, flute)} bit, ${reads} deep, in ${count(n, 'pass', 'passes')}. The depth is the file's.`
+      : pocketed
+        ? `with the Origin and the ${bitCalled(bit, flute)} bit, ${depthOf(depth)} deep, in ${count(deep.length, 'pass', 'passes')}. A last cut round the wall takes it to the line, which a "Pocket" cut stops short of.`
+        : `with the Origin and the ${bitCalled(bit, flute)} bit, ${depthOf(depth)} deep, in ${count(deep.length, 'pass', 'passes')} round the wall: it is too narrow for this bit to empty as a pocket.`;
+    return { byHand, byPilot, how, reads };
+  };
+  const out: Stage[] = [];
+  let made = 0;
+
+  // ---- every cut with the board stood up, its side up: the handles, and then the spaces for a sheet pan
+  const shaped = !!before.finishing?.applied.corners.on || shapedEdges(before).some((v) => v > 0);
+  /** The side that was cut before this one, what was cut in it and with what bit. */
+  let stood: { up: string; what: string; bit: number; flute: Flute | string } | undefined;
+  /** On a Workstation, the side the scan and the grid were made for, and the longest side the scan has been shown. */
+  let gridOn: string | undefined, scanned = 0;
+  /** On a Workstation, the files placed so far in the one workspace: what each draws and the side it was placed for. */
+  const placed = new Map<string, { what: string; up: string }>();
+  for (const plan of plans.filter((p) => !p.pan?.face)) {
+    const pilot = pilotStood;
+    const space = plan.cut === 'pan';
+    const tool: { bit: number; flute: Flute | string } | undefined = space ? { bit: panTool(plan, setup).bit, flute: panTool(plan, setup).kind } : sideBit(plan, setup);
+    made += 1;
+    if (!tool) continue;
+    const { bit, flute } = tool;
+    const up = sideName(plan.at), on = isEnd(plan.at) ? 'on end' : 'on edge';
+    const what = space ? 'space' : 'handle', head = space ? 'Sheet pan space' : 'Handles';
+    const file = (space ? panFile(plan, setup, board) : handleFile(plan, setup, board)).name;
+    const outline = space ? panOutline(plan, bit / 2) : handleOutline(plan);
+    const it = `the outline of the ${what}`;
+    // A handle is cut as deep as it is. A space is cut as deep as it goes into the side: its height is across the side, in the file.
+    const depth = space ? plan.wide : plan.deep;
+    // What is emptied is the handle's slot, as wide as the handle, or the space as the side shows it, as high as the space.
+    const past = space ? panPast(bit / 2) : 0;
+    const way = cutting(depth, bit, flute, file, it, false, space ? Math.min(plan.deep + past, plan.long) : plan.wide, pilot);
+    const said = pilot ? verdict(freeReach(space ? 'the space for the sheet pan' : 'the handle', [outline.d], -bit / 2, setup)) : undefined;
+    // On a Workstation, after the first cut: the side the grid was set for, the outline this side is cut from if it is placed already,
+    // what else is placed, and whether the scan has yet been shown a side this long.
+    const kept = setup.workstation ? gridOn : undefined;
+    const same = kept ? placed.get(file) : undefined;
+    const others = kept ? [...placed].filter(([name]) => name !== file).map(([, o]) => o) : [];
+    const longer = !!kept && plan.side > scanned + 1e-6;
+    const earlier = others.length === 1 ? `the outline of the ${others[0].what} placed for ${others[0].up}`
+      : `the outlines placed before this one, ${others.map((o) => `the ${o.what} placed for ${o.up}`).join(' and ')},`;
+    const left = others.length ? leftFromEarlierSides(earlier.replace(/,$/, ''), others.length > 1) : undefined;
+    const scan = `A new scan is a new workspace with nothing drawn in it${stood ? `: in the workspace ${stood.up} was cut in, the ${stood.what} placed there lies where this ${stood.what === what ? 'one' : what} goes, and both would be cut` : ''}.`;
+    // Which face is toward the person: either for a handle; for a space the bottom face, where the space is and where the bit runs out, with the top face against the Workstation.
+    const faces = !space ? 'Either face of the board may be toward you: the handle is in the middle of its thickness.'
+      : setup.workstation ? 'Its top face goes against the Clamping Face and its bottom face toward you: the space is cut at the bottom face, and the bit runs out through that face, away from the Workstation.'
+      : 'The bottom face of the board goes toward you: the space is cut at that face.';
+    const standing = setup.workstation ? [
+      `Stand the board ${on} against the Clamping Face of the Workstation, ${up} up, with the side of the board on your left against ${kept ? `the two Vertical Alignment Pins ${kept} was stood against, on the left of the Clamping Face` : 'the two Vertical Alignment Pins on the left of the Clamping Face, so that it stands square'}. ${faces} Lower the Shelf out of the way, or take it off, if the board does not clear it.`,
+      `Bring ${up} level with the Workstation's tape: set the Support Bar as an end stop above the board, slide the board up until ${up} touches the Support Bar, and clamp the board to the Clamping Face with the Hold Down Clamps, kept below where the Origin will run. Check that the board cannot slip down or rock.`,
+      'Move the Support Bar toward you, where it holds up the side of the Origin nearest you, and leave room for the bit between the board and the Support Bar.',
+      ...(!kept ? [
+        `On the Origin tap "Scan", then "New Scan", then "Start Scan". Move the Origin slowly over the Workstation's tape until every domino on the screen has turned blue, then press the green button on the right handle to finish. This scan, and the grid set from it, serve every side of the board that is stood against these pins and brought up to the Support Bar after this one.`,
+        `Look at the tape indicator, the domino at the top right of the screen, with the Origin over ${up}: it should count 15 or more. With fewer than 8, tap "Scan" and then "Add to Scan", and scan more of the Workstation's tape in.`,
+        ...sideGrid(up, shaped),
+      ] : longer ? [
+        `Do not make a new scan, and do not set the grid again: ${up} stands against the stops ${kept} stood against, so its corner is where the grid's zero already is. Add to the scan instead, so that the screen shows the whole of ${up}, which is longer than what was scanned: on the Origin tap "Scan", then "Add to Scan", and scan the Workstation's tape in along the whole length of ${up}. The workspace, its grid and what is placed in it stay as they are.`,
+        `Look at the tape indicator, the domino at the top right of the screen, with the Origin over ${up}: it should count 15 or more along the whole of it. With fewer than 8, tap "Scan" and then "Add to Scan" again, and scan more of the Workstation's tape in.`,
+      ] : [
+        `Do not scan, and do not set the grid again: ${up} stands against the stops ${kept} stood against, so it lies where ${kept} lay, with its corner on the grid's zero.`,
+      ]),
+    ] : [
+      `Stand the board ${on} with ${up} up, between two straight pieces of scrap at least 3″ wide whose top edges are level with ${up}, and clamp the whole of it so that nothing can move: the Origin rides on those edges, and the tape lies on them. ${faces}`,
+      ...tapeAndScan(`on the top edges of the scrap, on both sides of ${up}`),
+      scan,
+      ...sideGrid(up, shaped, true),
+    ];
+    // What the stage that stands the board says of it: scanned and probed, or stood against the stops of the side the grid was set for.
+    const stops = 'the two Vertical Alignment Pins on the left of the Clamping Face, and the Support Bar';
+    const shownTo = !kept
+      ? `Stand the board ${on} with ${up} up${space ? ' and its bottom face toward you' : ''}, level with ${setup.workstation ? 'the Workstation\'s tape' : 'the scrap that holds it'}, and show it to the Origin: it is scanned, and three touches of the probe tell the Origin where ${up} lies.${setup.workstation ? ` The board is stood against the Workstation's stops, ${stops}: every side cut after this one is stood against them too, so this scan and this grid are the only ones made.` : ''}${pilot ? ` ${UNDOCKED}` : ''}`
+      : `Stand the board ${on} with ${up} up${space ? ' and its bottom face toward you' : ''}, against the stops ${kept} stood against: ${stops}. ${up[0].toUpperCase()}${up.slice(1)} then lies where the Origin already has the grid, with its corner on the zero, so nothing is scanned anew and no grid is set.`
+        + (same ? ` The ${same.what} placed for ${same.up} is where this one goes.` : '')
+        + (longer ? ` ${up[0].toUpperCase()}${up.slice(1)} is longer than what was scanned, so the scan is added to, to show the whole of it${pilot ? ', with the Origin in the hand: it is not docked in BenchPilot yet' : ''}.` : '');
+    out.push(stage(at(made - 1), `${head}: stand the board ${on}, ${up} up`,
+      `${shownTo} The board must not move until the ${what} is cut.`,
+      standing, said?.warning ? { warning: said.warning } : {}));
+    const moved = setup.workstation
+      ? 'If the board has slipped or moved at all, the Origin no longer knows where it is: cut nothing more until the board has been stood against the pins and brought up to the Support Bar again, and the outline on the screen lies on the cut.'
+      : 'If the board has slipped or moved at all, the Origin no longer knows where it is: cut nothing more until the grid has been set and the file placed again.';
+    const run = pilot ? way.byPilot(moved, left) : way.byHand();
+    const shows = at(made);
+    const warning = [shows.warning, said?.warning].filter(Boolean).join(' ');
+    // What the file is and where its cut comes on the side, what is to know of the cut, and what of it is measured on the board before it is placed.
+    const drawn = space
+      ? `it is ${up} seen square on, with the space drawn on it as a pocket against the face toward you, so with the corner of its blue outline on the grid's zero the space is in the middle of ${up}, at the bottom face.`
+      : `it is ${up} seen square on, with the handle drawn on it as a pocket, so with its corner on the grid's zero the handle is in the middle of ${up}.`;
+    const skin = !space ? '' : ` The space is drawn ${inches(past)} past the face toward you, the width of the bit: the bit runs right out of the wood there${setup.workstation ? '' : ', into the scrap against that face'}, so the space meets that face square and no skin of wood is left standing.`
+      + (plan.pan?.round ? ' A round-bottomed bit leaves low ridges between its passes in the floor of the cut, which is the back of the space, under the board.' : '');
+    const lies = `here that is ${up}, ${ruled(plan.side)} along the face toward you and ${ruled(plan.thick)} across. `
+      + (space
+        ? `The space should start ${ruled(plan.from)} in from the side on your left and reach ${ruled(plan.deep)} back from the face toward you: measure it on the board`
+        : `The handle should start ${ruled(plan.from)} in from the side on your left and ${ruled((plan.thick - plan.wide) / 2)} in from the face toward you: measure it on the board`);
+    const astray = '. If it lies anywhere else, the board is not against the pins or not up to the Support Bar: take it down and stand it again';
+    // The bit of the cut before, where this cut is made with it and the board was only stood up again: it stays in, and finds the new side.
+    const sameBit = kept && stood && stood.bit === bit && stood.flute === flute;
+    out.push({
+      ...shows, title: `${head}: ${pilot ? 'cut' : 'rout'} the ${space ? `space under ${up}` : `handle in ${up}`}${pilot ? ' with BenchPilot' : ''}`, job: 'inlay', sides: plans,
+      summary: `${sideWords([plan])} `
+        + (same
+          ? `Nothing is placed: "${file}" is on the grid already, where it was placed for ${same.up}, and ${up} now stands there.${skin}${pilot ? ' What is on the screen is checked with the Origin in the hand, before it is docked in BenchPilot.' : ''}`
+          : `Put "${file}" on the grid: ${drawn}${skin}${pilot ? ` ${UNDOCKED_FILE}` : ''}`)
+        + (pilot && left ? left.head : '')
+        + ` Empty it ${way.how}${said?.said ?? ''}`,
+      actions: [
+        ...(same
+          ? [`Import nothing and place nothing: "${file}" was placed for ${same.up}, and ${up} stands where ${same.up} stood. Check it with the Origin over ${up}: the outline on the screen should lie on the edges of the board: ${lies}${astray}.`]
+          : placeFile(file, `: ${lies}${kept ? astray : ''}`, [0, past], !setup.workstation)),
+        ...(kept ? [
+          `Erase what the screen shows as cut: it is the cut made in ${stood?.up ?? kept}, and nothing is cut in ${up} yet. Move the Origin over a blue cut line until "Erase Cuts" shows at the top right of the screen, tap it, and tap "ERASE" to confirm. ${pilot ? 'A run in Pilot Mode goes on from what the screen shows as cut, and this one must start from nothing.' : 'The blue is how the screen shows how much of an outline is emptied, and this one must start with none.'}`,
+        ] : []),
+        ...(left && !pilot ? [`${earlier[0].toUpperCase()}${earlier.slice(1)} ${others.length > 1 ? 'are' : 'is'} still on the screen: ${others.length > 1 ? 'they are' : 'it is'} cut, and nothing more is done to ${others.length > 1 ? 'them' : 'it'}. Only ${it} is tapped and emptied here.`] : []),
+        ...(sameBit ? [
+          `Leave the ${bitCalled(bit, flute)} bit in the Origin: ${stood!.up} was cut with it, and its diameter and the speed of the spindle stay as they were set.`,
+          `Tap "Cut". With the Origin sitting flat on ${up}, the bit over wood that has not been cut, and your hands off the handles, tap "Z Touch" and wait for the green tick: the board has been clamped again, and the bit finds ${up} as it stands now.`,
+        ] : fitBit(bit, setup.speed, flute)),
+        bitReaches(pilot ? way.reads : depthOf(depth)),
+        originReaches(pilot ? way.reads : depthOf(depth), pilot),
+        ...run.actions,
+        `${pilot ? '' : 'Switch the spindle off. '}Unclamp the board and take it down.`,
+      ],
+      screens: run.screens, ...(warning ? { warning } : {}),
+    });
+    if (setup.workstation) {
+      gridOn ??= up;
+      scanned = Math.max(scanned, plan.side);
+      if (!placed.has(file)) placed.set(file, { what, up });
+    }
+    stood = { up, what, bit, flute };
+  }
+  // ---- the spaces for a sheet pan cut through the bottom face, the board lying bottom face up
+  const size: [number, number] = [cut.size[0], cut.size[2]];
+  for (const lie of panLies(plans)) {
+    const pilot = pilotFace;
+    const { near, left } = lie.lies;
+    const many = lie.plans.length > 1, [first] = lie.plans;
+    const { bit, kind: flute } = panTool(first, setup);
+    const file = panFaceFile(lie, size, setup, board).name;
+    const it = many ? 'the outlines of the spaces' : 'the outline of the space';
+    const past = panFacePast(lie, setup), over = panPast(bit / 2);
+    const way = cutting(first.deep, bit, flute, file, it, many, first.wide + over, pilot);
+    const from = at(made);
+    const grid = gridFrom(near, left, shapedEdges(from, true), !!before.finishing?.applied.corners.on);
+    // Scanned already for a cut in the top face, the board is not scanned again on a Workstation: a groove in the bottom face is this face's own, and is not counted. Turned round for edge A, it is scanned afresh.
+    const again = !setup.workstation || lie.turned ? '' : before.inlay ? 'the inlay' : before.groovePath && setup.groove && !before.groovePath.bottom ? 'the juice groove' : '';
+    // The board lies bottom face up, whichever edge is toward the person.
+    const attach = attachBoard(setup, size, near, left, grid, again, 'bottom');
+    // Why the board lies down for it: its side is longer than a Workstation takes stood up, or the card has it so.
+    const long = lie.plans.find((p) => setup.workstation && p.side > STAND_MOST + 1e-6);
+    const why = long
+      ? ` The board lies face down for ${many ? 'these' : 'this'}: ${sideName(long.at)} is ${inches(long.side)} long, and a Workstation takes a side no longer than ${inches(STAND_MOST)} stood up.`
+      : ` The board lies face down for ${many ? 'these' : 'this'}, as the card has it: the space${many ? 's are' : ' is'} cut through the bottom face, as deep as ${many ? 'they are' : 'it is'} high.`;
+    const turned = lie.turned ? ` The board is turned round for the space under edge A, which was against the ${setup.workstation ? 'Workstation' : 'far side'} when the others were cut.${setup.workstation ? ' It is scanned afresh, so that nothing drawn for the spaces already cut is in the workspace.' : ''}` : '';
+    const where = lie.plans.map((p) => lain(p.at, lie.lies));
+    const taken = `${setup.workstation ? 'Take the board off the Workstation' : 'Peel off the ShaperTape and unclamp the board'}.`;
+    const other = isEnd(first.at) ? `edge ${near}, the edge toward you` : `end ${left}, on your left`;
+    const placing = [
+      ...placeFile(file, `, and the space under ${where[0]}, should reach ${ruled(first.wide)} in from it, and start ${ruled(first.from)} in from ${other}: measure it on the board`, [past[0], past[2]]),
+      ...fitBit(bit, setup.speed, flute),
+      bitReaches(pilot ? way.reads : depthOf(first.deep)),
+      originReaches(pilot ? way.reads : depthOf(first.deep), pilot),
+      `Set stock of the board's own thickness against ${where.join(', and against ')}, and fix it so that it cannot move: ${many ? 'each space runs out through its side' : 'the space runs out through that side'}, the Origin's base hangs past the board there, and the bit runs ${inches(over)} out past the edge and cuts into this stock. Use scrap for it.`,
+    ];
+    const placedOn = `Put "${file}" on the grid. It is the whole bottom face of the board as it lies, with ${many ? 'the spaces drawn on it as pockets' : 'the space drawn on it as a pocket'}, so with its blue outline on the edges of the board ${many ? 'the spaces are where the design has them' : 'the space is where the design has it'}. ${many ? 'Each' : 'The space'} is drawn ${inches(over)} past the edge of the board, the width of the bit: the bit runs right out of the wood there and into the stock set against the edge, so the space meets the edge square and no skin of wood is left standing.`
+      + (first.pan?.round ? ' A round-bottomed bit leaves low ridges between its passes in the floor of the cut, which is the underside of the board over the pan and does not show.' : '');
+    const what = `the space${many ? 's' : ''}${lie.turned ? ' under edge A' : ''}`;
+    made += lie.plans.length;
+    const shows = at(made);
+    if (pilot) {
+      const reach = panPlan(lie, size, setup), said = verdict(reach.reach);
+      const others = again ? leftFromOtherFace(again) : undefined;
+      const run = way.byPilot(boardMoved(setup), others);
+      const warning = [shows.warning, said.warning].filter(Boolean).join(' ');
+      out.push(
+        stage(from, attach.title, `${attach.summary}${why}${turned} ${again ? UNDOCKED_AGAIN : UNDOCKED} The board must not move until ${what} ${many ? 'are' : 'is'} cut.`, [pilotPlace(reach, setup), ...attach.actions], said.warning ? { warning: said.warning } : {}),
+        {
+          ...shows, title: `Sheet pan space: cut ${what} with BenchPilot`, job: 'inlay', sides: plans,
+          summary: `${sideWords(lie.plans)} ${placedOn} ${UNDOCKED_FILE} Empty ${many ? 'them' : 'it'} ${way.how}${said.said}${others ? others.head : ''}`,
+          actions: [...placing, ...run.actions, taken], screens: run.screens, ...(warning ? { warning } : {}),
+        },
+      );
+      continue;
+    }
+    const run = way.byHand();
+    out.push(
+      stage(from, attach.title, `${attach.summary}${why}${turned} The board must not move until ${what} ${many ? 'are' : 'is'} cut.`, attach.actions),
+      {
+        ...shows, title: `Sheet pan space: rout ${what}`, job: 'inlay', sides: plans,
+        summary: `${sideWords(lie.plans)} ${placedOn} Empty ${many ? 'them' : 'it'} ${way.how}`,
+        actions: [...placing, ...run.actions, `Switch the spindle off. ${taken}`], screens: run.screens,
+      },
+    );
+  }
+  // Every cut planned has a bit (`sidePlans` plans no handle the small bit is too wide for): with none cut, the stage is passed on as it came.
+  return out.length ? out : [cut];
 }
 
 /**

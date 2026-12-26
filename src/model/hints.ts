@@ -119,6 +119,13 @@ const GROOVE_BURN = 'Burn marks in a groove come from the bit standing still, ev
  */
 const GROOVE_SCORCH = 'Wood scorches where the bit rubs more than it cuts. If the trial comes out scorched, turn the spindle speed down a step, which is what Shaper advises for hardwood, or turn the feed up at the knob on the side of BenchPilot, and cut the trial again. If the Origin labours, tap the blue pill and add a pass with "+": each pass is then shallower.';
 
+/**
+ * A cut in a side of the board, the deepest the Origin makes: why it says a depth is too large, and what cures it. That a depth it
+ * cannot reach is replaced with the most it can, and that another Z Touch is the first thing to try, are Shaper's ("Cut Depth"); that
+ * a short bit is what leaves it short is how the tool is built, the bit being found by the spindle coming down to the wood.
+ */
+const DEPTH_REACH = 'The Origin\'s spindle travels only so far down, and a short bit uses up much of that travel before it touches the wood. What is left is the deepest the Origin can cut, and it says "Cut depth is too large" when a cut asks for more. Shaper says to try another Z Touch first. If it says the same again, the cure is a longer bit: one that stands further out of the collet, with cutting edges as long as the cut is deep. A space for a sheet pan cut face down is the deepest cut there is in a board, as deep as the space is high. Cut on edge it is only as deep as it goes into the side, and feet under the board make the space lower by their own height.';
+
 /** Sanding. */
 const SAND_PENCIL = 'It is easy to miss a patch at one grit and only see its scratches when the oil goes on. Light pencil over the face before each grit shows when that grit has been everywhere.';
 
@@ -163,6 +170,8 @@ export function hintsFor(stage: Stage, stages: Stage[]): string[] {
     if (stage.screens) return stage.screens.some((s) => s.pilot) ? [PILOT_FIRST, GROOVE_SCRAP, GROOVE_SCORCH, POWER] : [GROOVE_SCRAP, POWER];
     return [];
   }
+  // A side detail's step that cuts has the Origin's screens: it is the deep cut, and the one the Origin can fall short of.
+  if (stage.finish === 'sides') return stage.screens ? [DEPTH_REACH] : [];
   if (stage.finish === 'chamfer' || stage.finish === 'roundover') return [EDGE_ORDER];
   if (stage.finish === 'sand') return [SAND_PENCIL];
   if (stage.finish) return [];

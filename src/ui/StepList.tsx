@@ -3,22 +3,22 @@ import { useContext, useState, type ReactNode } from 'react';
 import { accentStrips, patternPeriod, withAccentStrips } from '../model/accent';
 import { dimensionsOf, layupOf, sizingOf, withLayup } from '../model/design';
 import { BUILT_TITLE, FEET_TITLE, FINISH_STEPS, SAND_TITLE, builtDiffers, stepTitle } from '../model/pipeline';
-import { JIG_RADII, finishOf, grooveMarginNote, moved } from '../model/finish';
-import { roundTo } from '../model/fractions';
+import { BOARD_SIDES, JIG_RADII, finishOf, grooveMarginNote, isEnd as isEndSide, moved, sideName, sideNotes, tooLongToStand, withSide } from '../model/finish';
+import { inches as inchWords, roundTo } from '../model/fractions';
 import { grainOf } from '../model/grain';
 import { speciesById } from '../model/species';
 import { newId } from '../model/presets';
 import { fieldLength, fieldMark, type Units } from '../model/units';
-import type { AccentStrip, Design, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Inlay, PatternStrip, Species, Stage, Step, StepType, StripSpec } from '../model/types';
+import type { AccentStrip, BoardSide, Design, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Inlay, PatternStrip, SideCut, Species, Stage, Step, StepType, StripSpec } from '../model/types';
 import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
 import { InlayEditor } from './InlayEditor';
 import { inlayAsBuilt, withArt, withoutArt } from '../model/inlay';
 import { drawingFromFile } from './inlayFile';
-import { ATTACH_TITLE, TAPE_TITLE, fileBase, fitNote, grooveFileFor, inlayPilot, shaperFiles, turnAdvice } from '../model/shaper';
+import { ATTACH_TITLE, TAPE_TITLE, fileBase, fitNote, grooveFileFor, inlayPilot, shaperFiles, sidesFilesFor, turnAdvice } from '../model/shaper';
 import { groovePlan } from '../model/pilot';
 import { PilotPlan } from './PilotPlan';
 import { desktop, download } from '../model/storage';
-import { BEST_SHAPER } from '../model/tools';
+import { BEST_SHAPER, STAND_MOST } from '../model/tools';
 import { UnitsContext, useShow } from './show';
 import { originFor, pilotInUse, pilots, showStep, toolFor, withGrooveBy, withPilotJob, type Job, type OriginUse, type Tools, type Write } from '../model/tools';
 
@@ -41,6 +41,9 @@ interface Props {
   /** Change the shop's tools: the groove's card gives the groove to the Origin or takes it back. Without it the card has no such tick. */
   onTools?: (tools: Tools) => void;
 }
+
+/** What each side of the board is called on the Side detail card, with where it is as the Top view draws the board. */
+const SIDE_LABEL: Record<BoardSide, string> = { endA: 'End A (left)', endB: 'End B (right)', edgeA: 'Edge A (far)', edgeB: 'Edge B (near)' };
 
 /** The steps that can be added to a recipe, in the order the toolbar's Add step menu lists them, each with what it does. */
 export const ADDABLE: { type: StepType; hint: string }[] = [
@@ -148,7 +151,15 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   const grooveAt = finishAt('groove'), grooveBefore = grooveAt > 0 ? stages[grooveAt - 1] : undefined;
   const grooveWithInlay = grooveBefore?.finish === 'inlay' && (grooveBefore.title === ATTACH_TITLE || grooveBefore.title === TAPE_TITLE);
   const grooved = write ? write('groove') : board;
-  const anyTouch = finish.groove.on || finish.chamfer.on || finish.corners.on || finish.roundover.on || finish.inlay.on;
+  // The sides with a space for a sheet pan under them: the groove's card offers to leave the groove off them only when there is one.
+  const panSides = finish.sides.on ? BOARD_SIDES.filter((at) => finish.sides.each[at] === 'pan') : [];
+  const panSidesSaid = panSides.map(sideName).join(panSides.length === 2 ? ' and ' : ', ').replace(/, ([^,]*)$/, ' and $1');
+  const anyTouch = finish.groove.on || finish.chamfer.on || finish.corners.on || finish.roundover.on || finish.inlay.on || finish.sides.on;
+  // The side detail's cuts, from the step that makes them, and the files its steps place: the same ones Save writes beside the board.
+  const sideCuts = stages.find((st, n) => n >= firstFinish && st.finish === 'sides' && st.sides)?.sides ?? [];
+  const sidesSaved = sidesFilesFor(stages, origin, fileBase(design.name));
+  /** Whether any side of the board has that cut picked for it. */
+  const sidePicked = (cut: SideCut) => BOARD_SIDES.some((at) => finish.sides.each[at] === cut);
   // ---- the inlay: drawings brought in as SVG files, placed and given woods in a window of their own
   const inlay = finish.inlay;
   const [placing, setPlacing] = useState(false);
@@ -160,9 +171,13 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   const glued = lastStep && lastStep.kind === 'panel' && !lastStep.error ? lastStep : undefined;
   // Once the board has been measured, it is that board the inlay is placed on.
   const panel = glued && (stages[finishAt('built')] ?? glued);
+  // The sides with a space for a sheet pan that are too long to stand up at the shop's Workstation: theirs is cut face down whatever is picked.
+  const panPicked = BOARD_SIDES.filter((at) => finish.sides.each[at] === 'pan');
+  const panLaid = panel && origin.workstation ? panPicked.filter((at) => tooLongToStand(panel.size, { stand: STAND_MOST }, at)) : [];
+  const panAllLaid = panPicked.length > 0 && panLaid.length === panPicked.length;
   /**
-   * Set the length or the width the board was measured at, up to the 120 inches a saved design
-   * keeps. Only a side that was typed is kept, and one that is the recipe's own is no measurement:
+   * Set the length, the width or the thickness the board was measured at, up to the 120 inches
+   * of a side and the 12 of a thickness that a saved design keeps. Only a size that was typed is kept, and one that is the recipe's own is no measurement:
    * it is left off, so that side goes on following the recipe. The fields that call this take a
    * measurement up on Enter or on leaving, never at a pause in typing, and mark one over the 120
    * inches without taking it: a figure half typed, such as the 314 of 314mm in a design in
@@ -174,6 +189,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
     const next = {
       ...(typed.length !== undefined && Math.abs(typed.length - glued.size[0]) > 1e-4 ? { length: Math.min(typed.length, 120) } : {}),
       ...(typed.width !== undefined && Math.abs(typed.width - glued.size[2]) > 1e-4 ? { width: Math.min(typed.width, 120) } : {}),
+      ...(typed.thickness !== undefined && Math.abs(typed.thickness - glued.size[1]) > 1e-4 ? { thickness: Math.min(typed.thickness, 12) } : {}),
       // The inlay's wood: kept when it is not the thickness the design gives, up to the 2 inches a saved design keeps.
       ...(typed.inlay !== undefined && Math.abs(typed.inlay - inlay.stock) > 1e-4 ? { inlay: Math.min(typed.inlay, 2) } : {}),
     };
@@ -204,10 +220,13 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
   const pilotInlay = panel && inlay.on && inlayByPilot ? inlayPilot(inlayAsBuilt(inlay, design.built?.inlay), [panel.size[0], panel.size[2]], origin) : undefined;
   /** A sentence of the model's about a cut of the Origin's, written the way the Origin is read. */
   const sayFor = (job: 'inlay' | 'groove') => (words: string) => (write ? showStep(words, job, write) : text(words));
-  /** The tick that gives one of the Origin's jobs to BenchPilot or takes it back into the hand: the same choice as in Tools. Nothing when the shop has no BenchPilot in use. */
-  const pilotTick = (job: 'inlay' | 'groove') => tools && onTools && pilotInUse(tools) && (
-    <label className="check pilot-tick" title="Cut in Pilot Mode, with the Origin docked in BenchPilot. Unticked, this one job is cut with the Origin in the hand. It is the same choice as in Tools.">
-      <input type="checkbox" aria-label={`Cut the ${job === 'inlay' ? 'inlay' : 'groove'} with BenchPilot`} checked={tools.shaper.pilot[job]} onChange={(e) => onTools(withPilotJob(tools, job, e.target.checked))} />
+  /**
+   * The tick that gives one of the Origin's jobs to BenchPilot or takes it back into the hand: for an inlay and a groove the same choice
+   * as in Tools, and for a side detail a choice made here alone. Nothing when the shop has no BenchPilot in use.
+   */
+  const pilotTick = (job: 'inlay' | 'groove' | 'sides') => tools && onTools && pilotInUse(tools) && (
+    <label className="check pilot-tick" title={`Cut in Pilot Mode, with the Origin docked in BenchPilot. Unticked, this one job is cut with the Origin in the hand.${job === 'sides' ? '' : ' It is the same choice as in Tools.'}`}>
+      <input type="checkbox" aria-label={`Cut the ${job === 'sides' ? 'side detail' : job} with BenchPilot`} checked={tools.shaper.pilot[job] !== false} onChange={(e) => onTools(withPilotJob(tools, job, e.target.checked))} />
       Cut with BenchPilot
     </label>
   );
@@ -753,13 +772,14 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
             <div className="row" onClick={(e) => e.stopPropagation()}>
               <Len onLeave label="Length as built" value={design.built?.length ?? glued.size[0]} min={1} max={120} title="The length of the glued board as you measured it, from end A to end B." onChange={(length) => setBuilt({ length })} />
               <Len onLeave label="Width as built" value={design.built?.width ?? glued.size[2]} min={1} max={120} title="The width of the glued board as you measured it, from edge A to edge B." onChange={(width) => setBuilt({ width })} />
-              {inlay.on && <Len onLeave label="Inlay wood as built" value={cut.stock} min={1 / 16} max={Math.min(2, glued.size[1])} title={`The thickness of the wood milled for the inlay's pieces, as you measured it, in ${fieldMark(board) === 'mm' ? 'millimetres' : 'inches: for millimetres type mm after the number, as 6.7mm'}. It cannot be thicker than the board. The pieces are cut through it, and the pockets are made deeper or shallower by the difference from the design.`} onChange={(stock) => setBuilt({ inlay: stock })} />}
-              <button className="as-designed" disabled={!differs} onClick={() => setBuilt({ length: glued.size[0], width: glued.size[2], inlay: inlay.stock })} title="Take the board, and the inlay's wood, to be the size the design makes them">As designed</button>
+              <Len onLeave label="Thickness as built" value={design.built?.thickness ?? glued.size[1]} min={0.25} max={12} title="The thickness of the glued board as you measured it, with calipers. A handle or a space for a sheet pan in a side is placed across it, and the file for the Shaper Origin is drawn as wide as the board is thick." onChange={(thickness) => setBuilt({ thickness })} />
+              {inlay.on && <Len onLeave label="Inlay wood as built" value={cut.stock} min={1 / 16} max={Math.min(2, design.built?.thickness ?? glued.size[1])} title={`The thickness of the wood milled for the inlay's pieces, as you measured it, in ${fieldMark(board) === 'mm' ? 'millimetres' : 'inches: for millimetres type mm after the number, as 6.7mm'}. It cannot be thicker than the board. The pieces are cut through it, and the pockets are made deeper or shallower by the difference from the design.`} onChange={(stock) => setBuilt({ inlay: stock })} />}
+              <button className="as-designed" disabled={!differs} onClick={() => setBuilt({ length: glued.size[0], width: glued.size[2], thickness: glued.size[1], inlay: inlay.stock })} title="Take the board, and the inlay's wood, to be the size the design makes them">As designed</button>
             </div>
             <small className="hint built-note">
               {cut !== inlay && `The inlay's wood is ${fieldLength(cut.stock, board)}${fieldMark(board)} thick as measured, not ${fieldLength(inlay.stock, board)}${fieldMark(board)}: its pieces are cut through that, and the pockets ${fieldLength(cut.depth, board)}${fieldMark(board)} deep. `}
               {builtDiffers(glued.size, design.built)
-                ? `The finishing steps, the juice groove and the inlay are worked out for the board as measured. The recipe makes it ${fieldLength(glued.size[0], board)}${fieldMark(board)} × ${fieldLength(glued.size[2], board)}${fieldMark(board)}, and is not changed. Print the steps from here and export the Origin's files again.`
+                ? `The finishing steps, the juice groove and the inlay are worked out for the board as measured. The recipe makes it ${fieldLength(glued.size[0], board)}${fieldMark(board)} × ${fieldLength(glued.size[2], board)}${fieldMark(board)}${design.built?.thickness !== undefined ? ` and ${fieldLength(glued.size[1], board)}${fieldMark(board)} thick` : ''}, and is not changed. Print the steps from here and export the Origin's files again.`
                 : 'Measure the board once it is glued and flat. If it is not this size, type what you measured: the finishing steps, the juice groove and the inlay are then worked out for the real board. The recipe is not changed.'}
             </small>
           </div>
@@ -769,6 +789,65 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
         // One card for each finishing step, shown in the order they are done.
         const cards: Record<FinishPart | 'inlay', ReactNode> = {
         inlay: inlayCard(),
+        // The side detail: for each of the four sides nothing, a handle or a space for a sheet pan. Its sizes are the Origin's to cut, so they are written as the Origin is read.
+        sides: touchCard('sides', (
+          <>
+            {[BOARD_SIDES.slice(0, 2), BOARD_SIDES.slice(2)].map((pair) => (
+              <div className="row side-each" key={pair[0]}>
+                {pair.map((at) => (
+                  <label className="field" key={at} title="What is cut in this side of the board, as the Top view draws it: end A on the left, end B on the right, edge A away from you and edge B toward you. A handle is a slot with rounded ends in the middle of the side, and one picked here is picked for the side across from it too. A space for a sheet pan is cut into the side at the bottom of it, so that a pan slides under the edge of the board to take what is scraped off it; under two sides across from each other, the spaces are also what the board is lifted by."><span>{SIDE_LABEL[at]}</span>
+                    <select aria-label={`Side detail: ${sideName(at)}`} value={finish.sides.each[at]} onChange={(e) => setFinish({ sides: { ...finish.sides, each: withSide(finish.sides.each, at, e.target.value as SideCut) } })}>
+                      <option value="none">Nothing</option>
+                      <option value="handle">A handle</option>
+                      <option value="pan">A space for a sheet pan</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
+            ))}
+            {(sidePicked('handle') || sidePicked('pan')) && (
+              <div className="row">
+                {sidePicked('handle') && <Len label="Handle depth" title="How far each handle goes into the side of the board." value={finish.sides.depth} min={0.125} onChange={(depth) => setFinish({ sides: { ...finish.sides, depth } })} />}
+                {sidePicked('pan') && <Len label="Space depth" title="How deep the space is cut into the side of the board, which is how far under the board the pan slides." value={finish.sides.reach} min={0.25} onChange={(reach) => setFinish({ sides: { ...finish.sides, reach } })} />}
+                {sidePicked('pan') && (
+                  <label className="field" title={sideCuts.some((p) => p.pan?.face)
+                    ? "The bit the space is emptied with, through the bottom face of the board. It rounds the two inside corners of the space, seen from below, to half its own width, and the board is drawn so. The juice groove's bit is round-bottomed: it rounds the walls of the space into the wood over the pan as well, and is one bit fewer to fit when the groove is cut with it too."
+                    : "The bit the space is emptied with, through the side of the board. It rounds the two upper corners of the space, as the side shows them, to half its own width, and the board is drawn so. The juice groove's bit is round-bottomed: it rounds the back of the space as well, and is one bit fewer to fit when the groove is cut with it too."}><span>Bit for the space</span>
+                    <select aria-label="Bit for the sheet pan space" value={finish.sides.panBit ?? 'clear'} onChange={(e) => setFinish({ sides: { ...finish.sides, panBit: e.target.value === 'groove' ? 'groove' : undefined } })}>
+                      <option value="clear">{sayFor('inlay')(`The Origin's ${inchWords(origin.clearBit)} bit`)}</option>
+                      <option value="groove">{sayFor('inlay')(`The juice groove's ${inchWords(finish.groove.width)} bit, round-bottomed`)}</option>
+                    </select>
+                  </label>
+                )}
+                {sidePicked('pan') && (
+                  <label className="field" title={sayFor('inlay')(`How the board is held to have the space cut. On edge, the board is stood up with that side up and the space is cut through the side, only as deep as it goes in: the easier of the two. Face down, the board lies bottom face up and the space is cut through the bottom face, as deep as the space is high, which takes a long bit: the Origin says "Cut depth is too large" when it cannot go that deep with the one fitted. A Workstation takes a side no longer than ${inchWords(STAND_MOST)} stood up: under a longer side the space is cut face down, and this is greyed.`)}><span>Cut the space</span>
+                    <select aria-label="How the sheet pan space is cut" disabled={panAllLaid} value={panAllLaid || finish.sides.panFace ? 'face' : 'edge'} onChange={(e) => setFinish({ sides: { ...finish.sides, panFace: e.target.value === 'face' ? true : undefined } })}>
+                      <option value="edge" disabled={panAllLaid}>On edge, the board stood up</option>
+                      <option value="face">Face down, through the bottom face</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+            {sidePicked('pan') && (
+              <div className="row">
+                <Len label="Pan length" value={finish.sides.pan.length} min={1} onChange={(length) => setFinish({ sides: { ...finish.sides, pan: { ...finish.sides.pan, length } } })} />
+                <Len label="Pan width" value={finish.sides.pan.width} min={1} onChange={(width) => setFinish({ sides: { ...finish.sides, pan: { ...finish.sides.pan, width } } })} />
+                <Len label="Pan height" title="How tall the pan stands on the counter, rim and all. Each space is that high and a little more, less the height of the feet when the board has them." value={finish.sides.pan.height} min={0.125} onChange={(height) => setFinish({ sides: { ...finish.sides, pan: { ...finish.sides.pan, height } } })} />
+              </div>
+            )}
+            {!sidePicked('handle') && !sidePicked('pan') && <small className="hint side-note">Pick what is cut in each side. Nothing is cut, and there is no step, until a side has a handle or a space for a sheet pan.</small>}
+            {panLaid.length > 0 && panel && <small className="hint side-note pan-laid">{sayFor('inlay')(`${panLaid.map((at) => `${sideName(at)} is ${inchWords(isEndSide(at) ? panel.size[2] : panel.size[0])} long`).join(' and ').replace(/^e/, 'E')}, more than the ${inchWords(STAND_MOST)} a Workstation takes stood up: the space under ${panLaid.length > 1 ? 'each' : 'it'} is cut face down, through the bottom face, as deep as the space is high. The bit needs cutting edges that long, and the Origin has to reach that deep with it: with a short bit it says "Cut depth is too large", and does not.`)}</small>}
+            {sideCuts.length > 0 && <small className="hint side-note">{sayFor('inlay')(sideNotes(sideCuts).join(' '))}</small>}
+            {pilotTick('sides')}
+            {sidesSaved.length > 0 && (
+              <div className="origin-files">
+                <small className="hint">Cut with the Shaper Origin from {sidesSaved.length > 1 ? 'files' : 'a file'}{sideCuts.some((p) => p.pan?.face) ? '' : ', the board stood up with the side that is cut up'}: copy {sidesSaved.length > 1 ? 'them' : 'it'} to the Origin (ShaperHub, or a USB stick). The instructions place {sidesSaved.length > 1 ? 'each' : 'it'} and cut it.{desktop ? ` Save writes ${sidesSaved.length > 1 ? 'them' : 'it'} beside the board.` : ''}</small>
+                {sidesSaved.map((file) => <button key={file.name} onClick={() => saveFile(file)} title={`Save ${file.name}`}>{file.name.slice(fileBase(design.name).length + 3)}</button>)}
+              </div>
+            )}
+          </>
+        ), write ? write('inlay') : board),
         corners: touchCard('corners', (
         <div className="row">
           <label className="field" title="How the corners are rounded: at the router table with a corner radius jig, or marked, sawn and sanded by hand."><span>Tool</span>
@@ -855,6 +934,12 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
               onChange={(cornerRadius) => setFinish({ groove: { ...finish.groove, cornerRadius } })}
             />
           </div>
+          {panSides.length > 0 && (
+            <label className="check for-pan" title="Cuts no groove over a space for a sheet pan. The groove still comes round the corner and along that side: it stops in a round end where the space begins and starts again where it ends, so what runs off the board between falls into the pan.">
+              <input type="checkbox" aria-label="No groove over a sheet pan space" checked={!!finish.groove.forPan} onChange={(e) => setFinish({ groove: { ...finish.groove, forPan: e.target.checked } })} />
+              No groove over the {panSides.length > 1 ? 'spaces' : 'space'} for a sheet pan under {panSidesSaid}
+            </label>
+          )}
           {tools && onTools && (
             <label className="check" title="Cuts the groove with a Shaper Origin and no template. It is the same choice as the Juice groove's tool under Tools, and puts the Origin in your shop there.">
               <input type="checkbox" aria-label="Cut the groove with the Shaper Origin" checked={grooveByOrigin} onChange={(e) => onTools(withGrooveBy(tools, e.target.checked))} />
@@ -867,7 +952,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
           {grooveByOrigin && !grooveSaved && <small className="hint origin-groove">Cut with the Shaper Origin: no template and no file. A rectangle is drawn on the Origin and the groove cut inside it; the instructions give its size, place and offset.</small>}
           {grooveSaved && (
             <div className="origin-files">
-              <small className="hint origin-groove">{grooveByPilot ? 'Cut with BenchPilot from a file, whose line the Origin follows by itself' : 'Cut with the Shaper Origin from a file, because the groove\'s margin is based on the board pattern'}: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.{desktop ? ' Save writes it beside the board.' : ''}</small>
+              <small className="hint origin-groove">{grooveByPilot ? 'Cut with BenchPilot from a file, whose line the Origin follows by itself' : finish.groove.align ? 'Cut with the Shaper Origin from a file, because the groove\'s margin is based on the board pattern' : 'Cut with the Shaper Origin from a file, because the groove does not go all the way round'}: copy it to the Origin (ShaperHub, or a USB stick). The instructions place it on the board and cut along its line.{desktop ? ' Save writes it beside the board.' : ''}</small>
               <button onClick={() => saveFile(grooveSaved)} title={`Save ${grooveSaved.name}`}>{grooveSaved.name.slice(fileBase(design.name).length + 3)}</button>
             </div>
           )}

@@ -75,7 +75,7 @@ The design reads from top to bottom in the order you work:
 2. **Dimensions**: the finished size, the units, and your saw.
 3. **The steps**, numbered. Step 1 is always the strips. Click any step to see the board as that
    step leaves it.
-4. **Finishing**: rounded corners, chamfer, round-over, juice groove, feet.
+4. **Finishing**: handles or a space for a sheet pan, rounded corners, chamfer, round-over, juice groove, feet.
 
 Drag the bar between the panel and the board to make the panel wider or narrower.
 Anything you change can be undone with **Undo** (Ctrl+Z).
@@ -283,6 +283,11 @@ a numbered step with its own picture and instruction:
   every step after: 18.9 in stays 18.9 in, whatever the design rounds to. A side left as the
   recipe makes it is not a measurement, and goes on following the recipe. The recipe and the cut list are not changed, and
   the board is drawn stretched evenly to the measured size. **As designed** puts it back.
+  **Thickness as built** is the board's thickness as calipers give it. A handle and a space for a
+  sheet pan are placed across the thickness, and their files are drawn as wide as the board is
+  thick, so with a handle or a space picked for a side the step asks for the thickness to be
+  measured as well, at the middle of each side. A thickness typed is the one every step after is
+  written for; one under 1/4″ or over 12″ is marked in its field and changes nothing.
   A measurement is taken up on Enter or on leaving its field, never at a pause in typing: the 314
   of `314mm`, in a design in inches, is not read as 314 inches while its `mm` is still to come.
   A size over the 120 in a design keeps is marked in its field and changes nothing.
@@ -290,6 +295,91 @@ a numbered step with its own picture and instruction:
   it: the juice groove can be cut first, while the board is still square, and the top edge before
   the bottom. The corners always come before the two edge details, which follow them round, and
   the groove's template stays with its groove.
+- **Side detail**: unticked on a new board, which cuts nothing. Ticked, each of the four sides of
+  the board has its own choice, made with a Shaper Origin: **Nothing**, **A handle** or **A space
+  for a sheet pan**. The sides are named as the Top view draws the board: end A on the left, end B
+  on the right, edge A away from you and edge B toward you. It is the first of the finishing
+  cards, so it is cut while the board is still square, and it moves among the rest like any of them.
+  **A handle** is a slot with rounded ends in the middle of its side: a third of the side long,
+  to the nearest 1/8″, a third of the board's thickness wide, to the nearest 1/16″, and as deep
+  as **Handle depth**, 1/2″ to begin with. A handle picked for one side is picked for the side
+  across from it too, since a board is lifted by two; either can then be changed by itself. The
+  board is stood up for each handle in turn. On a Workstation it stands against the stops: its
+  side on your left against the Vertical Alignment Pins on the left of the Clamping Face, and the
+  side that is up against the Support Bar. The first side is scanned and its grid set. Every
+  side after it stands where that one did, with its corner on the grid's zero, so nothing is
+  scanned or probed again, and the second handle is cut from the outline placed for the first.
+  Between two pieces of scrap on a bench there are no stops, and each side is scanned for itself.
+  **A space for a sheet pan** is cut into its side at the bottom, in the middle of the side and
+  open to the bottom face, so that a pan slides under the board to take what is scraped off it.
+  Under two sides across from each other, the spaces are also what the board is lifted by.
+  **Space depth** says how deep it is cut into the side, which is how far under the board the pan
+  goes, 1/2″ to begin with. The pan's length, width and
+  height are typed, with a quarter sheet pan's filled in (13″ × 9 1/2″, 1″ tall). Quarter sheet
+  pans are not all one size, so measure yours, rim and all: one maker lists its own as 13″ × 9.6″
+  and 1.1″ tall. A change to a size changes the space, the board as it is drawn and the file. A
+  space is 1/2″ longer than the side of the pan that goes in first: its long side where the side
+  of the board has room, its short side where it has not, and the card says which, since the
+  pan's other side then changes nothing. It is 3/16″ higher than the pan is tall, less the height
+  of the feet when the board has them, so a pan a little taller than the one typed still goes in.
+  **Bit for the space** is the bit the space is emptied with: the Origin's clearing bit, or the
+  juice groove's round-bottomed bit, which is one bit fewer to fit when the groove is cut with it
+  too. The bit comes in through the side, so it leaves the two upper corners of the space, as
+  the side shows them, rounded to half its own width, and a round-bottomed one rounds the back of
+  the space as well. The board is drawn as the bit leaves it, the file's corners are the bit's,
+  and the step names the bit to fit.
+  The handles are cut first, and then each space, the board stood up for it as for a handle, with
+  that side up: its top face against the Workstation and its bottom face toward you, since the
+  space is at the bottom face and the bit runs out through it. The cut is only as deep as the
+  space goes into the side, 1/2″ unless more is typed, whatever the height of the pan.
+  On a Workstation a space is cut against the same stops and on the same grid as the handles. A
+  side longer than what was scanned has the scan added to, with **Scan** and **Add to Scan**, so
+  that the screen shows the whole of it: the zero is right without that. Its file is placed on
+  the grid as it is, and the outline placed for the handles is left alone, or taken out of a run
+  in Pilot Mode. Before every cut after the first the step erases what the screen shows as cut,
+  with **Erase Cuts**: that blue is the side before's, and a run in Pilot Mode goes on from it.
+  **Cut the space** says how the board is held for a space. **On edge, the board stood up** is
+  the easier, and what a space gets unless the other is picked: the cut is only as deep as the
+  space goes in. **Face down, through the bottom face** lays the board bottom face up and empties
+  the space from a file of the whole bottom face, as deep as the space is high, so the bit needs
+  cutting edges that long; it then rounds the two inside corners of the space, seen from below.
+  Either way the space is drawn the width of its bit past the edge it runs out through, so the
+  bit leaves the wood and the space meets that edge square, with no round in the corner and no
+  skin of wood left standing. The file is that much bigger than the side or the face, and the
+  step that places it types that figure, negative, for its corner: the blue outline then lies on
+  the board. Face down, the bit cuts that far into the stock set against the edge.
+  A handle is cut with a bit a little narrower than itself: one the Origin's small bit is too
+  wide for is not cut, and the card says why. A space is refused where the edge detail on the top
+  edges would cut through the wood left over the pan. BenchPilot cuts a side stood up only at a
+  Workstation: fixed to a bench it cuts a space face down, and the cuts made stood up are by
+  hand. With no Workstation the board stands between two pieces of scrap, the grid is set from
+  the face of the scrap toward the person, and the file is placed that scrap's thickness further
+  away, as calipers give it.
+  The Origin itself has to reach that deep with the bit that is in it, and with a short bit it
+  does not: it says **Cut depth is too large; defaulting to maximum cut depth** and puts its own
+  most in **Depth**. Every step that cuts a side says to cut nothing when it does, and by hand
+  tries the whole depth with the spindle off before the first pass; the step's hint says why,
+  and that the cure is a longer bit, a space cut on edge, or feet under the board.
+  By hand a **Pocket** cut stops a quarter of the bit's width short of its line, which is the
+  Origin's way: each side's step ends with an **Inside** cut at the whole depth that takes the
+  wall to the line, and a handle too narrow to be emptied as a pocket is cut round its wall
+  alone. In Pilot Mode the pocket is cleared to its line and no such cut follows.
+  A Workstation takes a side no longer than 422 mm stood up, which is its owner's figure from the
+  bench. Under a longer side the space is cut face down whatever is picked: the choice is greyed
+  and the card says why. A handle can only be cut through its side, so one in a side that long is
+  left off, with the reason. Face down, the spaces come last, after every cut made stood up.
+  A cut is left off, with the reason on the card, where the board has no room for it: 1/4″ of the
+  board must be left over the pan, a handle must clear the corners, the edge details and the
+  juice groove, and two cuts must not run into each other. The rest are still cut. The card says
+  the sizes the board gave.
+  The files are made for the board as measured, and the card offers each: **end handle.svg** and
+  **edge handle.svg**, one side seen square on and placed on each side that has that handle, and
+  **end sheet pan space.svg** and **edge sheet pan space.svg**, the same of a space, drawn
+  against the face that is toward you. A space cut face down has **sheet pan space, bottom
+  face.svg**, the whole bottom face as the board lies. Each cut carries its depth in the file. With a BenchPilot the card has
+  **Cut with BenchPilot**, for this job alone. Shaper says the Clamping Face holds a board on end
+  and that BenchPilot cuts there, and publishes no method for it: the steps that stand the board
+  up and set its grid are ours.
 - **Corner detail**: the four corners rounded. **Tool** says how: sawn and sanded to a marked
   line, to a radius you type, or at the router table with a corner radius jig, by the radius
   marked on the jig in millimetres (15 for a jig marked R15). The instruction names the jig as
@@ -315,6 +405,14 @@ a numbered step with its own picture and instruction:
   **Face** puts it in the top or the bottom: the bottom keeps it clear of an inlay and leaves a
   plain face to turn up, and its step says to turn the board over. A groove in the top that runs
   through an inlay is warned of on its card, and the inlay is not drawn where the groove cuts it.
+  Once a side of the board has a space for a sheet pan (see **Side detail**), the card has **No
+  groove over the space for a sheet pan**. Ticked, the groove still goes round the board and
+  turns every corner, but over each space it is not cut: it stops in a round end where the space
+  begins and starts again where the space ends, so what runs off the board between falls into the
+  pan. The step says where it stops. Cut with a router, the stops are marked on the board first.
+  Cut with the Origin it is always from **juice groove.svg**, whose line stops either side of the
+  space: the Origin follows each line from one end to the other, with every pass set by hand and
+  AutoPass off, or BenchPilot follows it. The plan an inlay is placed on draws the groove so too.
   With **Cut with the Shaper Origin** ticked on its card, which is the same choice as the Origin
   for **Juice groove** under Tools, it is cut with the Origin and there is no template. A groove
   whose margin is based on the pattern is cut from a file: the card offers **juice groove.svg**, the whole
@@ -1063,7 +1161,9 @@ board's edges are square to set the Origin's grid from.
   cut goes through: the skin left holds a piece and its thin parts until then.
 - A tight pocket is cut wider 0.001″ at a time (it was 0.003″), starting from the offset a test pocket
   found. A piece is fitted to start under light pressure from a finger and is pressed home, not tapped.
-- The inlay's card says when the pieces would stand more than 1/16″ above the board.
+- The inlay's card says when the pieces would stand more than 1/16″ above the board, and when
+  they would stand less than 0.3 mm above it: wood is not all one thickness, a piece that sits low
+  cannot be brought up, and what stands above the board is sanded down in no time.
 - The window that places an inlay has **At the Origin**: which edge is at the top, away from you, when the
   pockets are cut. With edge B there the board is turned end for end, edge A toward you and end B on your
   left. The design is not changed. The plan says where you stand, and the steps, the corner the grid is
@@ -1129,7 +1229,8 @@ board's edges are square to set the Origin's grid from.
   widens a pocket: the step that inserts the inlay says so.
 - **Saving the board saves its files for the Origin.** In the desktop app, **Save** and **Save
   as** write every file the steps name beside the `.board` file: the inlay's, which are the ones
-  the buttons on its card save one at a time, and the juice groove's when that is cut from a file.
+  the buttons on its card save one at a time, the juice groove's when that is cut from a file, and
+  the side detail's (a handle for the ends, one for the edges, and the spaces for a sheet pan).
   Each is called what the steps and the cards call it, the board's name and what it is
   ("Hard-maple-brick - pockets.svg"), and the app says how many it wrote. A file of the same name is
   replaced without asking, as the board's own file is: it is made from the board, and one left as
@@ -1158,7 +1259,8 @@ it carries: ticked while the Origin is not, its row offers **Tick Shaper Origin*
   the Origin's jobs then has a second choice, **Handheld** or **BenchPilot**, so one job can be
   taken back into the hand. The inlay's card and the groove's card have the same choice as a
   tick, **Cut with BenchPilot**. A job keeps its choice when BenchPilot is unticked and ticked
-  again.
+  again. A side detail, its handles and its spaces for a sheet pan, is BenchPilot's too: its choice is
+  the tick on its own card, and it has no row in the table.
 - **BenchPilot**, under the Origin's setup, says how it is used. **Mounted on** is a Workstation
   or a bench, and is the same setting as the Workstation tick. On a Workstation, **Shelf** is the
   standard one or the Shelf Upgrade Kit's, which changes what holds the board up and not how far
@@ -1291,7 +1393,8 @@ Claude, and its version. Under them it has three more parts:
   no tool maker and for nobody it quotes.
 - **Sources** lists the published pages the app draws on, each a link that opens in your
   browser: Shaper's own pages for the Origin, the Workstation and BenchPilot, which the steps for
-  those tools follow, and where Norm Abram's words are printed. The pages were read while the app was
+  those tools follow, a shop's page for a quarter sheet pan, which the room a sheet pan's space is
+  given was checked against, and where Norm Abram's words are printed. The pages were read while the app was
   written and may have changed since; where the app and a page differ, follow the page.
 
 The same box is what a first launch puts up to be acknowledged. Then it also says why it is
@@ -1469,8 +1572,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 867 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 111 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 900 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 119 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

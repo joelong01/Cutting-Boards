@@ -125,9 +125,11 @@ export function validateDesign(raw: unknown): Design {
     : undefined;
   // The board as measured: each side a size a board can be, or left off.
   const size = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 120;
+  // The board's own thickness as measured: one a board can be.
+  const deep = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0.25 && v <= 12;
   // The inlay's wood as measured: a thickness such wood can be.
   const thick = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 1 / 16 && v <= 2;
-  const sides = d.built && typeof d.built === 'object' ? { ...(size(d.built.length) ? { length: d.built.length } : {}), ...(size(d.built.width) ? { width: d.built.width } : {}), ...(thick(d.built.inlay) ? { inlay: d.built.inlay } : {}) } : {};
+  const sides = d.built && typeof d.built === 'object' ? { ...(size(d.built.length) ? { length: d.built.length } : {}), ...(size(d.built.width) ? { width: d.built.width } : {}), ...(deep(d.built.thickness) ? { thickness: d.built.thickness } : {}), ...(thick(d.built.inlay) ? { inlay: d.built.inlay } : {}) } : {};
   const built = Object.keys(sides).length ? sides : undefined;
   return currentBlocks(mendedBase({
     version: 2,

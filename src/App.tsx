@@ -648,9 +648,9 @@ export function App() {
   };
 
   const final = finishedBoard(stages);
-  // Every file the steps give the Origin: an inlay's, and the juice groove's when the groove is cut from a file. The desktop app writes them beside
+  // Every file the steps give the Origin: an inlay's, the juice groove's when the groove is cut from a file, and a side detail's. The desktop app writes them beside
   // the design when it is saved; a browser, which has no folder to save into, is offered them under Export.
-  const { inlay: inlayFiles, groove: grooveSaved, all: originFiles } = originFilesOf(design, stages, origin, (id) => speciesById(species, id).name);
+  const { inlay: inlayFiles, groove: grooveSaved, sides: sidesSaved, all: originFiles } = originFilesOf(design, stages, origin, (id) => speciesById(species, id).name);
   const errors = stages.filter((s) => s.error).length;
   // Every length in the window is written the way the design's Dimensions say.
   const units = unitsOf(design);
@@ -698,7 +698,7 @@ export function App() {
 
   // The size the recipe makes, when the board was measured at another: the last stage of the recipe, before any finishing step.
   const gluedStage = stages.some((s) => s.finish === 'built') ? stages[stages.findIndex((s) => s.finish) - 1] : undefined;
-  const recipeSize: [number, number] | undefined = gluedStage && builtDiffers(gluedStage.size, design.built) ? [gluedStage.size[0], gluedStage.size[2]] : undefined;
+  const recipeSize: [number, number, number] | undefined = gluedStage && builtDiffers(gluedStage.size, design.built) ? [gluedStage.size[0], gluedStage.size[2], gluedStage.size[1]] : undefined;
   /**
    * The instructions: the cut list and the order of operations, with a picture at the head of each step,
    * the Origin's screens for its cuts at the head of its words (beside that picture on paper), and a table of its pieces under it, when those
@@ -871,7 +871,7 @@ export function App() {
                         (e) => setMessage(`Could not save the Shaper Origin files: ${String(e)}`),
                       );
                     }}
-                  ><strong>SVG files for the Shaper Origin…</strong><small>{filesForOriginNote(inlayFiles, grooveSaved)} They come as one zip, called what the instructions call them.</small></button>
+                  ><strong>SVG files for the Shaper Origin…</strong><small>{filesForOriginNote(inlayFiles, grooveSaved, sidesSaved)} They come as one zip, called what the instructions call them.</small></button>
                 </>
               )}
               <hr />

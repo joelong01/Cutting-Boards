@@ -1,4 +1,5 @@
 import { offsetPath } from './bitfit';
+import { grooveBroken, grooveChains } from './groove';
 import { boxOf, movedPath, type Matrix } from './svg';
 import { allFour, hasReach, measuring, mountOf, PILOT_RANGE, UPGRADE_SHELF, type PilotLimits, type PilotMount, type ShaperSetup } from './tools';
 import type { GroovePath } from './types';
@@ -408,7 +409,7 @@ export function pocketPlan(outlines: string[], size: [number, number], turned: b
 }
 
 /** A rectangle from (x0, y0) to (x1, y1) with its corners turned at radius `r`, as path data; nothing when it has no size. */
-function roundRect(x0: number, y0: number, x1: number, y1: number, r: number): string {
+export function roundRect(x0: number, y0: number, x1: number, y1: number, r: number): string {
   if (!(x1 > x0) || !(y1 > y0)) return '';
   const q = Math.max(0, Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2)), k = q * 0.5522847498;
   /** A number of the path, to a ten-millionth of an inch: finer than anything it is written at once it is moved, so that it is rounded once. */
@@ -418,6 +419,107 @@ function roundRect(x0: number, y0: number, x1: number, y1: number, r: number): s
   if (q < 1e-9) return `M${p(x0, y0)}L${p(x1, y0)}L${p(x1, y1)}L${p(x0, y1)}Z`;
   return `M${p(x0 + q, y0)}L${p(x1 - q, y0)}C${p(x1 - q + k, y0)} ${p(x1, y0 + q - k)} ${p(x1, y0 + q)}L${p(x1, y1 - q)}C${p(x1, y1 - q + k)} ${p(x1 - q + k, y1)} ${p(x1 - q, y1)}`
     + `L${p(x0 + q, y1)}C${p(x0 + q - k, y1)} ${p(x0, y1 - q + k)} ${p(x0, y1 - q)}L${p(x0, y0 + q)}C${p(x0, y0 + q - k)} ${p(x0 + q - k, y0)} ${p(x0 + q, y0)}Z`;
+}
+
+/** How far along a quarter circle's two tangents its curve's handles go, as a part of its radius. */
+const QUARTER = 0.5522847498;
+
+/** A number of a path, to a ten-millionth of an inch: finer than anything it is written at once it is moved, so that it is rounded once. */
+const fine = (v: number) => String(Math.round(v * 1e7) / 1e7);
+/** A point of a path. */
+const spot = ([x, y]: [number, number]) => `${fine(x)} ${fine(y)}`;
+
+/**
+ * A line through `points` as path data without its first point: straight from each to the next,
+ * every corner between two of them turned at radius `r`, or as much of it as the lines either
+ * side have room for. The first and last points are ends, and are not turned. A line that would
+ * have no length, from a point to itself, is not written.
+ */
+function cornered(points: [number, number][], r: number): string {
+  let d = '', here = points[0];
+  /** A straight line on to a point, unless the line is there already. */
+  const lineTo = (to: [number, number]) => {
+    if (Math.hypot(to[0] - here[0], to[1] - here[1]) > 1e-9) d += `L${spot(to)}`;
+    here = to;
+  };
+  for (let i = 1; i < points.length; i++) {
+    const at = points[i], next = points[i + 1];
+    if (!next) { lineTo(at); continue; }
+    const before = points[i - 1];
+    const lenIn = Math.hypot(at[0] - before[0], at[1] - before[1]), lenOut = Math.hypot(next[0] - at[0], next[1] - at[1]);
+    const q = Math.max(0, Math.min(r, lenIn, lenOut)), k = q * QUARTER;
+    if (q < 1e-9 || lenIn < 1e-9 || lenOut < 1e-9) { lineTo(at); continue; }
+    const u = [(at[0] - before[0]) / lenIn, (at[1] - before[1]) / lenIn], v = [(next[0] - at[0]) / lenOut, (next[1] - at[1]) / lenOut];
+    const from: [number, number] = [at[0] - u[0] * q, at[1] - u[1] * q], to: [number, number] = [at[0] + v[0] * q, at[1] + v[1] * q];
+    lineTo(from);
+    d += `C${spot([from[0] + u[0] * k, from[1] + u[1] * k])} ${spot([to[0] - v[0] * k, to[1] - v[1] * k])} ${spot(to)}`;
+    here = to;
+  }
+  return d;
+}
+
+/**
+ * The points of a groove's line (`grooveChains`) moved `by` to the outside of the rectangle the
+ * groove is part of, or to the inside when it is negative: each end straight out from its run,
+ * and each corner out from both runs that meet at it. The line goes round the board with its
+ * outside on the left of the way it travels.
+ */
+function aside(points: [number, number][], by: number): [number, number][] {
+  /** The way out from the run that leaves point `i`. */
+  const out = (i: number): [number, number] => {
+    const [p, q] = [points[i], points[i + 1]], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    return [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+  };
+  return points.map((p, i) => {
+    const into = i > 0 ? out(i - 1) : [0, 0], from = i < points.length - 1 ? out(i) : [0, 0];
+    return [p[0] + (into[0] + from[0]) * by, p[1] + (into[1] + from[1]) * by];
+  });
+}
+
+/** Half a circle as path data without its first point: from `from` round the far side of `centre`, the way `on` points, to the point across the centre from where it began. */
+function halfRound(from: [number, number], centre: [number, number], on: [number, number]): string {
+  const arm: [number, number] = [from[0] - centre[0], from[1] - centre[1]], r = Math.hypot(arm[0], arm[1]), k = QUARTER;
+  const tip: [number, number] = [centre[0] + on[0] * r, centre[1] + on[1] * r], to: [number, number] = [centre[0] - arm[0], centre[1] - arm[1]];
+  return `C${spot([from[0] + on[0] * r * k, from[1] + on[1] * r * k])} ${spot([tip[0] + arm[0] * k, tip[1] + arm[1] * k])} ${spot(tip)}`
+    + `C${spot([tip[0] - arm[0] * k, tip[1] - arm[1] * k])} ${spot([to[0] + on[0] * r * k, to[1] + on[1] * r * k])} ${spot(to)}`;
+}
+
+/**
+ * The line the middle of the bit follows to cut a juice groove, on the face of the board in its
+ * own places (across from end A, down from edge A), as path data: one closed rectangle for a
+ * groove that goes all the way round, its corners turned at the groove's radius, and for a groove
+ * with a gap in it (`GroovePath.gaps`) one open line for each stretch that is in one
+ * piece, from the end it starts at to the end it stops at.
+ */
+export function grooveTrack(path: GroovePath): string[] {
+  if (!grooveBroken(path)) return [roundRect(path.x0, path.z0, path.x1, path.z1, path.rc)].filter(Boolean);
+  return grooveChains(path).map((points) => `M${spot(points[0])}${cornered(points, path.rc)}`);
+}
+
+/**
+ * The edges of a juice groove the same way: what the bit clears, drawn round. A groove all the
+ * way round has two, its outer edge and its inner one. Each stretch of a groove that stops has
+ * one, a closed outline along its outer edge, round the end the bit leaves, back along its inner
+ * edge and round the other end.
+ */
+export function grooveBanks(path: GroovePath): string[] {
+  const a = path.width / 2;
+  if (!grooveBroken(path)) {
+    return [
+      roundRect(path.x0 - a, path.z0 - a, path.x1 + a, path.z1 + a, path.rc + a),
+      roundRect(path.x0 + a, path.z0 + a, path.x1 - a, path.z1 - a, Math.max(0, path.rc - a)),
+    ].filter(Boolean);
+  }
+  return grooveChains(path).map((points) => {
+    const outer = aside(points, a), inner = aside(points, -a).reverse(), n = points.length - 1;
+    /** The way from one point to another, as a length of one. */
+    const going = (p: [number, number], q: [number, number]): [number, number] => {
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      return [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+    };
+    return `M${spot(outer[0])}${cornered(outer, path.rc + a)}${halfRound(outer[n], points[n], going(points[n - 1], points[n]))}`
+      + `${cornered(inner, Math.max(0, path.rc - a))}${halfRound(inner[n], points[0], going(points[1], points[0]))}Z`;
+  });
 }
 
 /** How a board lies before the person to be cut: the edge toward them, and the end on their left. */
@@ -440,9 +542,26 @@ export const grooveLies = (path: GroovePath, turned = false): Lies => ({ near: !
  * plan, the picture of it and the groove's file (`grooveSvg` in `shaper.ts`) are all this one
  * line: none of them works out for itself which way round the board is. The steps of a groove
  * drawn on the tool (`grooveStages`) give their distances from the same `Lies`.
+ *
+ * A groove with a gap in it (`GroovePath.gaps`) is more than one line, or one that is
+ * not closed: `grooveLines` gives each, and this is then all of them written one after another.
  */
 export function grooveLine(path: GroovePath, size: [number, number], lies: Lies, scale = 1): string {
-  return movedPath(roundRect(path.x0, path.z0, path.x1, path.z1, path.rc), lying(lies.near, lies.left, size).map((v) => v * scale) as Matrix);
+  return grooveLines(path, size, lies, scale).join('');
+}
+
+/** The lines the middle of the bit follows to cut a juice groove, each as `grooveLine` gives the one line of a groove that goes all the way round: one for such a groove, and one for each stretch of a groove that stops (`grooveTrack`). */
+export function grooveLines(path: GroovePath, size: [number, number], lies: Lies, scale = 1): string[] {
+  const m = lying(lies.near, lies.left, size).map((v) => v * scale) as Matrix;
+  if (!grooveBroken(path)) return grooveTrack(path).map((d) => movedPath(d, m));
+  // A line that is not closed is moved point by point and its corners turned afterwards: the board is only ever turned by half turns and
+  // turned over, so its corners stay square and their radius is the groove's, at the scale asked for.
+  /** A point of the board's face, moved to where the board lies. */
+  const at = ([x, y]: [number, number]): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  return grooveChains(path).map((points) => {
+    const moved = points.map(at);
+    return `M${spot(moved[0])}${cornered(moved, path.rc * Math.abs(scale))}`;
+  });
 }
 
 /**
@@ -452,15 +571,12 @@ export function grooveLine(path: GroovePath, size: [number, number], lies: Lies,
  */
 export function groovePlan(path: GroovePath, size: [number, number], setup: ShaperSetup, turned = false): PilotPlan {
   const { near, left } = grooveLies(path, turned);
-  const m = lying(near, left, size), a = path.width / 2;
-  const line = grooveLine(path, size, { near, left });
-  const edges = [
-    roundRect(path.x0 - a, path.z0 - a, path.x1 + a, path.z1 + a, path.rc + a),
-    roundRect(path.x0 + a, path.z0 + a, path.x1 - a, path.z1 - a, Math.max(0, path.rc - a)),
-  ].filter(Boolean).map((d) => movedPath(d, m));
-  const span = spanOf([line]) ?? { x0: 0, x1: 0, y0: 0, y1: 0 };
+  const m = lying(near, left, size);
+  const lines = grooveLines(path, size, { near, left });
+  const edges = grooveBanks(path).map((d) => movedPath(d, m));
+  const span = spanOf(lines) ?? { x0: 0, x1: 0, y0: 0, y1: 0 };
   return {
-    mount: mountOf(setup), face: path.bottom ? 'bottom' : 'top', near, left, board: size, cuts: edges, paths: [line], span,
+    mount: mountOf(setup), face: path.bottom ? 'bottom' : 'top', near, left, board: size, cuts: edges, paths: lines, span,
     reach: pilotReach({ what: 'the groove', path: span }, setup), support: pilotSupport(size, setup),
   };
 }

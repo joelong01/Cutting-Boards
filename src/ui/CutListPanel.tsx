@@ -27,10 +27,10 @@ interface Props {
   /** Given, puts under each instruction a table of the pieces that step cuts, one list for each of the cut list's operations (`operationPieces`), and at the head of a step cut with the Origin, before its words, the Origin's screens for its cuts: an option of the instructions, on screen and on paper. */
   tables?: StockLine[][];
   /**
-   * The length and width the recipe makes, when the board was measured at another size
-   * (`Design.built`): the sheet then says which size is which. Absent when they are the same.
+   * The length, width and thickness the recipe makes, when the board was measured at another
+   * size (`Design.built`): the sheet then says which size is which. Absent when they are the same.
    */
-  recipe?: [number, number];
+  recipe?: [number, number, number];
   /** Each step's hints, to show under it (`operationHints`): absent when hints are off. */
   hints?: string[][];
   /**
@@ -82,6 +82,8 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
   // Several boards from the first glue-up, or slices to spare: the counts below are for all of them.
   const batch = batchOf(design);
   const [fx, fy, fz] = cutList.finished;
+  // Whether the board's thickness was typed in as measured: the sheet then gives it as it was measured, beside the recipe's.
+  const thicker = !!recipe && design.built?.thickness !== undefined;
   const long = Math.max(fx, fz), short = Math.min(fx, fz);
   const tLong = Math.max(design.target.length, design.target.width), tShort = Math.min(design.target.length, design.target.width);
   /** How far a finished dimension is from its target, in words. */
@@ -96,13 +98,13 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
         <tbody>
           <tr><th>Length</th><td>{recipe ? showLength(long, exactly(u)) : len(long)}</td><td className="dim">{delta(long, tLong)}</td></tr>
           <tr><th>Width</th><td>{recipe ? showLength(short, exactly(u)) : len(short)}</td><td className="dim">{delta(short, tShort)}</td></tr>
-          <tr><th>Thickness</th><td>{len(fy)}</td><td className="dim">{delta(fy, design.target.thickness)}</td></tr>
+          <tr><th>Thickness</th><td>{thicker ? showLength(fy, exactly(u)) : len(fy)}</td><td className="dim">{delta(fy, design.target.thickness)}</td></tr>
         </tbody>
       </table>
       {recipe && (
         <p className="note as-built">
-          This is the board as it was measured, {showLength(Math.max(fx, fz), exactly(u))} × {showLength(Math.min(fx, fz), exactly(u))}. The recipe makes one{' '}
-          {len(Math.max(...recipe))} × {len(Math.min(...recipe))}: the cut list and the steps up to "Design meets reality" are for that board and are not changed.
+          This is the board as it was measured, {showLength(Math.max(fx, fz), exactly(u))} × {showLength(Math.min(fx, fz), exactly(u))}{thicker ? ` and ${showLength(fy, exactly(u))} thick` : ''}. The recipe makes one{' '}
+          {len(Math.max(recipe[0], recipe[1]))} × {len(Math.min(recipe[0], recipe[1]))}{thicker ? ` and ${len(recipe[2])} thick` : ''}: the cut list and the steps up to "Design meets reality" are for that board and are not changed.
           The steps after it, and the files for the Shaper Origin, are worked out for the board as measured.
         </p>
       )}

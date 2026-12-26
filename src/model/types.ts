@@ -63,8 +63,15 @@ export interface StockLine {
  * The line the centre of the bit follows to cut a juice groove: a rectangle from (x0, z0) to
  * (x1, z1) on the face of the board, its corners turned at radius `rc` (0 is square), cut with a
  * round-bottomed bit `width` across to `depth`. The face is the top unless `bottom` is set.
+ *
+ * With `gaps`, the groove is not cut all the way round: along a side it stops at each gap, its
+ * end rounded by the bit and coming just to the gap, and starts again past it (`grooveRuns` in
+ * `groove.ts`). A design's own gaps are over its spaces for a sheet pan.
  */
-export interface GroovePath { x0: number; x1: number; z0: number; z1: number; rc: number; width: number; depth: number; bottom?: boolean }
+export interface GroovePath { x0: number; x1: number; z0: number; z1: number; rc: number; width: number; depth: number; bottom?: boolean; gaps?: GrooveGap[] }
+
+/** A stretch of one side of the board with no juice groove along it: the side, and from where to where along it, measured from its A corner. The groove's round ends come to it and not into it. */
+export interface GrooveGap { side: BoardSide; from: number; to: number }
 
 /** The face of the board a juice groove is cut in. Absent is the top; the bottom makes a board with a plain face to turn up, or keeps the groove clear of an inlay. */
 export type GrooveSide = 'top' | 'bottom';
@@ -134,6 +141,8 @@ export interface Stage {
   job?: import('./tools').StepJob;
   /** From the stage that cuts a juice groove on: the line the centre of the bit follows. The Origin's steps are written from it, and the view leaves an inlay off where a groove in the top has cut it away. */
   groovePath?: GroovePath;
+  /** On the stages of a side detail that is cut (`Finish.sides`): its cuts, in the order they are made. The Origin's steps and its files are written from them. */
+  sides?: SidePlan[];
   error?: string;
   warning?: string;
   /** Z range fully covered by every slice at the last glue-up; drives auto trim. */
@@ -268,13 +277,47 @@ export interface Stage {
  */
 export type EdgeTool = 'router' | 'saw';
 /** A finishing step whose place among the others can be changed. */
-export type FinishTouch = 'inlay' | 'corners' | 'chamfer' | 'roundover' | 'groove';
+export type FinishTouch = 'sides' | 'inlay' | 'corners' | 'chamfer' | 'roundover' | 'groove';
+/** A side of the board: one of its two ends, or one of its two edges. */
+export type BoardSide = 'endA' | 'endB' | 'edgeA' | 'edgeB';
+/** The bit a sheet pan's space is emptied with: the Origin's clearing bit, or the round-bottomed bit the juice groove is cut with. */
+export type PanBit = 'clear' | 'groove';
+/** What a side detail cuts in one side of the board: nothing, a handle, or a space under it for a sheet pan to slide into. */
+export type SideCut = 'none' | 'handle' | 'pan';
+
+/**
+ * One cut of a side detail as it is made (`finishPanel`): the side it is in, and where it is and
+ * how big, worked out from the board. The steps that cut it with the Shaper Origin and the files
+ * they place are written from it.
+ */
+export interface SidePlan {
+  /** The side of the board it is cut in. */
+  at: BoardSide;
+  cut: 'handle' | 'pan';
+  /** How long that side of the board is, and how thick the board is. */
+  side: number;
+  thick: number;
+  /** How long the cut is along the side, and how far along the side it starts: it is centred, so the same from either corner. */
+  long: number;
+  from: number;
+  /** A handle: how wide the slot is across the thickness of the board, in the middle of it. A sheet pan's space: how far into the side it goes, which is how deep it is cut. */
+  wide: number;
+  /** A handle: how deep the slot goes into the side. A sheet pan's space: how high it is, up from the bottom face. */
+  deep: number;
+  /**
+   * A sheet pan's space: the pan's side that lies along the board, how much of the board is left over the pan, how high feet hold the board, and the pan's own longer side, shorter side and height.
+   * `bit` is how wide the bit that cuts it is, and `round` whether that bit is round-bottomed. `face` is how it is cut. Not set, the board is stood up and the bit comes in through the side:
+   * it rounds the two upper corners seen there to half its width, and a round-bottomed one rounds the back of the space into the wood round it as well. Set, the board lies face down and the bit
+   * comes in through the bottom face: it rounds the two inside corners seen from below, and a round-bottomed one rounds the walls into the wood over the pan.
+   */
+  pan?: { along: number; lip: number; lift: number; big: number; small: number; tall: number; bit: number; round: boolean; face?: true };
+}
 /** The shape an edge detail cuts. */
 export type EdgeProfile = 'roundover' | 'chamfer';
 /** How the corners are rounded: at the router table with a corner radius jig, or by hand to a marked line. */
 export type CornerTool = 'jig' | 'hand';
 /** The finishing touches. The order they are done in is the design's (`Finish.order`). */
-export type FinishPart = 'corners' | 'chamfer' | 'roundover' | 'template' | 'groove';
+export type FinishPart = 'corners' | 'chamfer' | 'roundover' | 'template' | 'groove' | 'sides';
 
 export interface StripSpec {
   id: string;
@@ -470,10 +513,16 @@ export interface Finish {
    * either way: with `align` every side takes the distance of one side, which of those the board has room for all round is the one that sits evenly on the pattern on the most sides, and then the one that leaves the groove clearest of the pattern's lines (`finishPanel`). `clear` is not the person's: it is the
    * size of the edge detail on the groove's own face (the top's, or the bottom's for a groove with `side` bottom) that the groove must stay clear of, given to a groove cut before that
    * edge is, so that it is put where it will still fit once the edge is cut.
+   *
+   * `forPan` is the person's: no groove over a space for a sheet pan (`sides`), so that what
+   * runs off the board there falls into the pan. The groove still comes round the corner and
+   * along that side, and stops where the space begins. `pans` is not the person's: it is the
+   * side detail the design has, as its own cut is told it, given to the groove so that it knows
+   * where those spaces are whichever of the two is cut first (`GroovePath.gaps`).
    */
-  groove: { on: boolean; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number; side?: GrooveSide };
+  groove: { on: boolean; inset: number; width: number; depth: number; cornerRadius: number; align: boolean; clear?: number; side?: GrooveSide; forPan?: boolean; pans?: NonNullable<Finish['sides']> };
   /**
-   * The order the finishing steps are done in. Absent is inlay, corners, bottom edge, top edge, groove.
+   * The order the finishing steps are done in. Absent is side detail, inlay, corners, bottom edge, top edge, groove.
    * The groove's template goes with the groove. The corners always come before the edge details,
    * which follow them round (`orderOf` in finish.ts).
    */
@@ -509,6 +558,33 @@ export interface Finish {
    * saved before there were feet, which is the same as off.
    */
   feet?: { on: boolean; diameter: number; height: number; inset: number };
+  /**
+   * The side detail, cut with the Shaper Origin: for each of the four sides of the board (`each`)
+   * nothing, a handle, or a space under it for a sheet pan. A handle is a slot with rounded ends
+   * in the middle of its side: a third of the side long, a third of the board's thickness wide,
+   * and `depth` into the wood. A sheet pan's space is cut into its side at the bottom, open to
+   * the bottom face, in the middle of the side: as long as the side of the pan that goes in and a
+   * little more, `reach` deep into the wood, and as high as the pan (`pan`: its length, width
+   * and height) is tall and a little more, less what feet hold the board up. A space under each of two opposite
+   * sides is also what the board is lifted by. `lift` is not the person's: it is the height of
+   * those feet, given to the cut by the design that has them. Nor is `upTo`: it is set for the
+   * pictures between the cuts, and is how many of them are made so far, in the order they are made.
+   * `panBit` is the person's: which bit empties a sheet pan's space, the Origin's clearing bit
+   * (absent) or the bit the juice groove is cut with, which is round-bottomed. `bit` is not: it is
+   * that bit's width and whether it is round-bottomed, given to the cut from the shop's tools and
+   * the design's groove, so that the space is drawn as the bit leaves it.
+   * `panFace` is the person's: set, a sheet pan's space is cut through the bottom face, the board
+   * lying face down, where it would otherwise be cut through its side with the board stood up,
+   * which is the easier of the two. `stand` is not theirs: it is the longest side the shop can
+   * stand up (a Workstation's, `STAND_MOST`), and a space under a longer side is cut through the
+   * bottom face whatever was picked. Nor is `small`: it is the width of the Origin's small bit,
+   * and a handle that bit is too wide for is not cut.
+   * Absent in designs saved before there was one, which is the same as off.
+   */
+  sides?: {
+    on: boolean; each: Record<BoardSide, SideCut>; depth: number; pan: { length: number; width: number; height: number }; reach: number; lift?: number; upTo?: number;
+    panBit?: PanBit; bit?: { width: number; round?: boolean }; panFace?: boolean; stand?: number; small?: number;
+  };
   /** See `Inlay`. */
   inlay?: Inlay;
 }
@@ -725,19 +801,23 @@ export interface Design {
    */
   stock?: Stock;
   /**
-   * The length and width the board really came out at, measured once it is glued and flattened
-   * and typed in before the finishing steps are done. The finishing steps, the juice groove, the
+   * The length, width and thickness the board really came out at, measured once it is glued and
+   * flattened and typed in before the finishing steps are done. The finishing steps, the juice groove, the
    * inlay's files and every distance from an edge are then worked out for that board, not for the
    * one the recipe makes on paper. The recipe's steps and the wood in the cut list are not
    * changed; the finished size the cut list gives is the measured board's. A side that was not
    * measured is absent, and is whatever the recipe makes it, so it follows the recipe when that
    * changes. Absent altogether means the board is taken to be as designed.
    *
+   * `thickness` is the board's own, which the owner asked for once the sides were cut from files:
+   * a handle and a space for a sheet pan are measured across it, and their files are drawn as
+   * wide as the board is thick.
+   *
    * `inlay` is the thickness the inlay's wood really came out at. The pieces are then cut through
    * that thickness, and the pockets are deeper or shallower by the difference, so the pieces
    * stand as far above the board as the design has them (`inlayAsBuilt`).
    */
-  built?: { length?: number; width?: number; inlay?: number };
+  built?: { length?: number; width?: number; thickness?: number; inlay?: number };
   /** Juice groove, chamfer, rounded corners and rounded top edge. Absent means the defaults in finish.ts: all on. */
   finish?: Finish;
   /** Everything done to the wood, in order, starting with ripping the strips. */
