@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { basisFor, bbox, boxCenter, boxSize, cross, dot, faceNormal, normalize, scale, sub } from '../model/geometry';
 import type { Piece, Plane, Slice, Species, Stage, Vec3 } from '../model/types';
+import { depthsOf } from '../model/bitfit';
 import { pathRuns } from '../model/svg';
 import { band } from './band';
 import { clearOfGroove, clipToBox, type Box2 } from './clip';
@@ -576,20 +577,24 @@ export class BoardScene {
    * one flat mesh in that wood, or all of them as shadows while the pockets are still empty. The
    * meshes belong to the panel's node, so they move and are cleared with it. They are not picked:
    * the pointer still reads the board under them. Where a juice groove has been cut in the top
-   * (`groove`) the inlay is gone with the wood: nothing of it is drawn over the groove.
+   * (`groove`) the inlay is gone with the wood: nothing of it is drawn over the groove. A piece
+   * set into another piece (`depthsOf`) is drawn one lift above it: two meshes at one height are
+   * each drawn through the other, in streaks that change from frame to frame.
    */
   private buildInlay(node: SliceNode, inlay: NonNullable<Stage['inlay']>, top: number, groove?: Stage['groovePath']) {
     const kept = groove && !groove.bottom ? clearOfGroove(groove) : null;
     const byWood = new Map<string, THREE.Shape[]>();
-    for (const s of inlay.shapes) {
-      const key = inlay.filled ? s.wood : '';
+    const depths = depthsOf(inlay.shapes.map((s) => s.d));
+    inlay.shapes.forEach((s, i) => {
+      const key = `${depths[i]}/${inlay.filled ? s.wood : ''}`;
       byWood.set(key, [...(byWood.get(key) ?? []), ...outlineShapes(s.d)]);
-    }
+    });
     node.extras = [];
-    for (const [wood, shapes] of byWood) {
+    for (const [key, shapes] of byWood) {
+      const depth = Number(key.slice(0, key.indexOf('/'))), wood = key.slice(key.indexOf('/') + 1);
       const flat = kept ? clippedTo(new THREE.ShapeGeometry(shapes, 10), kept) : new THREE.ShapeGeometry(shapes, 10);
       // The wood's grain runs along the board, as the pieces are cut.
-      const geo = laidFlat(flat, [0, top + INLAY_LIFT, 0], 1.02, (x, z) => [x / 6, z / 1.5]);
+      const geo = laidFlat(flat, [0, top + (1 + depth) * INLAY_LIFT, 0], 1.02, (x, z) => [x / 6, z / 1.5]);
       const mesh = new THREE.Mesh(geo, inlay.filled ? this.material(wood, 'long') : this.pocketMaterial);
       node.group.add(mesh);
       node.extras.push(mesh);

@@ -135,6 +135,29 @@ function inside(pt: Pt, ring: Pt[]): boolean {
   return odd;
 }
 
+/**
+ * For each of some outlines, how many of the others it lies inside: 0 for one set straight into
+ * the board, 1 for one set into another piece (the eye of a frog, in its head), 2 for one inside
+ * that. An outline is inside another when every place looked at along it is in the other's wood;
+ * one in the hole of another (the middle of a letter O) is not inside it. The view draws a piece
+ * above the piece it is set into by this, so that the two are never drawn at one height.
+ */
+export function depthsOf(outlines: string[]): number[] {
+  const all = outlines.map((d) => {
+    const rings = ringsOf(d);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const ring of rings) for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    // A few places along each ring are enough to tell: outlines of pieces do not cross.
+    const some = rings.flatMap((ring) => ring.filter((_, i) => i % Math.max(1, Math.floor(ring.length / 12)) === 0));
+    return { rings, some, box: [x0, y0, x1, y1] };
+  });
+  /** Whether a point is in the wood of an outline: inside an odd number of its rings. */
+  const inWood = (pt: Pt, rings: Pt[][]) => rings.filter((ring) => inside(pt, ring)).length % 2 === 1;
+  return all.map((a, i) => all.filter((b, k) => k !== i && a.some.length > 0
+    && a.box[0] >= b.box[0] && a.box[1] >= b.box[1] && a.box[2] <= b.box[2] && a.box[3] <= b.box[3]
+    && a.some.every((pt) => inWood(pt, b.rings))).length);
+}
+
 /** How many separate pieces some rings make: a ring inside an even number of the others is a piece, and one inside an odd number is a hole in one. */
 const pieces = (rings: Pt[][]): number => rings.filter((ring, i) => rings.filter((other, k) => k !== i && inside(ring[0], other)).length % 2 === 0).length;
 

@@ -22,7 +22,12 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   A `model:` or `ui:` change is a minor one; the workflow works the number out from the last tag.
   The branch `model/side-handles-and-sheet-pan-space` adds the side detail and a juice groove
   left off over a sheet pan's space (below): its merge would release 0.28.0, which
-  `package.json` says (2026-12-25). On Electron 45. 900 tests (`npm test`) and
+  `package.json` said (2026-12-25). The branch `view/inlay-piece-inside-another` is cut from
+  it and draws an inlay piece set into another piece above it in the 3D view (`depthsOf` in
+  `bitfit.ts`), where both were drawn at one height and showed through each other: a `fix:`,
+  so 0.28.1 once the other is merged, which `package.json` says (2026-12-25). Not done: the
+  steps still cut every pocket in one round, and a pocket inside another piece wants a second
+  round after that piece is glued in and flush. On Electron 45. 903 tests (`npm test`) and
   119 checks of the real window (`npm run smoke`) pass.
 - A side detail (`Finish.sides`; `'sides'` is the first of `TOUCH_ORDER`, and it is off in a new
   design and in one saved before there was one) is, for each of the four sides (`each`), nothing,
