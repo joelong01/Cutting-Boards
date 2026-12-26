@@ -1054,6 +1054,8 @@ board's edges are square to set the Origin's grid from.
   too. The outlines that are left stay where they are. **Ctrl+Z** in this window undoes the last
   change, a deleted outline or a wood, and **Ctrl+Y** does it again.
 - The drawings are copied into the design, so a `.board` file with an inlay is whole on its own.
+- A piece set into another piece (the eye of a frog, in its head) is drawn over it in the 3D view. The steps do not
+  yet cut its pocket in a second round: glue the outer piece in and make it flush, then cut the pocket inside it.
 - Each inlay wood's piece in the cut list is its outlines with 1″ of wood all round: the bit takes
   some of that, and the frame that is left holds together until the last pass frees the pieces.
 - **Pocket depth** and **Inlay wood thickness** start at 3/16″ and 1/4″: a quarter of an inch is
