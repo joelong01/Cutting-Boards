@@ -546,7 +546,7 @@ export const oneMeasure = (write: Write): boolean => {
 /** What each action of a recipe is, as far as its sizes go. An action not here sets no size at a tool: gluing, turning, sliding, sanding. */
 const JOB_OF: Partial<Record<ActionType, StepJob>> = {
   rip: 'mill', millAccents: 'mill', millBorder: 'mill',
-  crosscut: 'crosscut', borderCut: 'crosscut', borderMitre: 'crosscut',
+  crosscut: 'crosscut', divide: 'crosscut', borderCut: 'crosscut', borderMitre: 'crosscut',
   ripPanel: 'rip', trim: 'rip',
   flatten: 'flatten',
   roundCorners: 'rout', chamfer: 'rout', roundOver: 'rout', grooveTemplate: 'groove', groove: 'groove',

@@ -232,6 +232,12 @@ export interface Stage {
    */
   actions?: string[];
   /**
+   * Set on the stage where the work becomes several boards alike, when there is more than one: the pick after the first cross cut of a
+   * batch, and the cross cut of one long panel into its boards. How many boards. The work shown from there on is one of them, so what
+   * is made of the wood bought is this many times the board at the end (`buildCutList`).
+   */
+  boards?: number;
+  /**
    * Set on the stage that measures the board (`finish: 'built'`): what was typed into the app for
    * it, as sentences that start "You entered" (`said`), and what follows from that for the steps
    * after it (`means`). The instructions write both under the step's actions, the second in colour.
@@ -776,6 +782,9 @@ export interface Design {
    * can be picked for it (`spareStrips` in pipeline.ts). None of these changes the size of a
    * board: only the wood and the first glue-up. Absent means one board and no spares. See
    * `batchOf` in pipeline.ts for the recipes that take more boards and spare slices.
+   *
+   * On a board that is one glue-up, with no cross cut in its recipe, `boards` is how many boards the one panel is glued up long enough
+   * to be cross cut into once it is made, and `spare` means nothing: there are no slices. See `splitOf` in pipeline.ts.
    */
   batch?: { boards: number; spare: number; strips?: number };
   /**

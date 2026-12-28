@@ -52,6 +52,46 @@ async function rememberFolder(file: string): Promise<void> {
   }
 }
 
+/** Where the designs last opened or saved are listed, newest first, between one run of the app and the next: the Recent menu. */
+const recentFile = (): string => path.join(app.getPath('userData'), 'recent.json');
+/** How many designs the Recent menu keeps. */
+const MOST_RECENT = 10;
+/** Whether two paths name one file: Windows does not tell capital letters from small ones. */
+const samePath = (a: string, b: string): boolean => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/**
+ * The designs last opened or saved, newest first, as they were noted: full paths of the files, whatever their names end in (the Open
+ * box also takes a design in a plain `.json` file). None when nothing was noted or the note cannot be read.
+ */
+async function readRecent(): Promise<string[]> {
+  try {
+    const kept = (JSON.parse(await fs.readFile(recentFile(), 'utf8')) as { files?: unknown }).files;
+    return Array.isArray(kept) ? kept.filter((f): f is string => typeof f === 'string' && path.isAbsolute(f)).slice(0, MOST_RECENT) : [];
+  } catch {
+    return [];
+  }
+}
+
+// Changes to the recent list, one at a time: each reads the list and writes it back, and two at once would lose one of them.
+let recentQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Put a design at the head of the recent list, or with `off` take it off the list. The changes are made one after another, each
+ * written whole (`writeWhole`), so none is lost and the list is never read half written. A list that cannot be written is not worth
+ * stopping an open or a save for.
+ */
+function noteRecent(file: string, off = false): Promise<void> {
+  recentQueue = recentQueue.then(async () => {
+    try {
+      const rest = (await readRecent()).filter((f) => !samePath(f, file));
+      await writeWhole(recentFile(), JSON.stringify({ files: (off ? rest : [file, ...rest]).slice(0, MOST_RECENT) }));
+    } catch {
+      // The list stays as it was.
+    }
+  });
+  return recentQueue;
+}
+
 /** Where the file of the design that is open is kept, between one run of the app and the next: see `designs:keep`. */
 const lastFileFile = (): string => path.join(app.getPath('userData'), 'last-file.json');
 
@@ -105,8 +145,9 @@ const DESIGN_FILTERS = [{ name: 'Cutting board design', extensions: ['board'] }]
 
 /**
  * The files the page may read and write by their full path: only those the person chose in a
- * system Open or Save box, or opened from the designs folder, in this run; and the one file the
- * design that was open at the end of the last run was saved to, which was chosen so then
+ * system Open or Save box in this run; those picked from the recent list, each of which was
+ * chosen so in this run or an earlier one (`designs:openRecent`); and the one file the design
+ * that was open at the end of the last run was saved to, which was chosen so then
  * (`designs:resume`). The page never names a path of its own.
  */
 const chosen = new Set<string>();
@@ -165,7 +206,7 @@ async function pickSave(win: BrowserWindow, defaultName: string): Promise<string
   return file;
 }
 
-/** Ask which design to open, with the system's Open box, starting in the folder last used (`startDir`). The folder chosen is remembered. Resolves to its path and text, or null when cancelled. */
+/** Ask which design to open, with the system's Open box, starting in the folder last used (`startDir`). The folder chosen is remembered, and the design goes to the head of the recent list. Resolves to its path and text, or null when cancelled. */
 async function pickOpen(win: BrowserWindow): Promise<{ path: string; text: string } | null> {
   const from = await startDir();
   // Files saved before the ending changed are `name.board.json`, which the box lists as JSON.
@@ -180,9 +221,11 @@ async function pickOpen(win: BrowserWindow): Promise<{ path: string; text: strin
     file = pick.canceled ? undefined : pick.filePaths[0];
   }
   if (!file) return null;
+  const text = await fs.readFile(file, 'utf8');
   chosen.add(file);
   await rememberFolder(file);
-  return { path: file, text: await fs.readFile(file, 'utf8') };
+  await noteRecent(file);
+  return { path: file, text };
 }
 
 /** Register the handlers behind the page API in preload.cts. A design's file name goes through designPath, and a full path is taken only when it is one the person chose (`chosen`). */
@@ -194,12 +237,6 @@ function registerIpc() {
   ipcMain.handle('designs:pickOpen', (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     return win ? pickOpen(win) : null;
-  });
-  // The full path of a design in the designs folder, so that saving it again writes the file it was opened from.
-  ipcMain.handle('designs:pathOf', (_e, file: string) => {
-    const full = designPath(file);
-    chosen.add(full);
-    return full;
   });
   // The design the app reopens when it starts is the one that was open when it was closed: if it had a file, Save goes on writing that file.
   // The page says, each time the open design gets a file or stops having one (opened, saved, a new board started), which file that is: it is
@@ -235,8 +272,11 @@ function registerIpc() {
     // A design opened from a file with the old ending is saved under the new one, and the old file goes to the recycle bin (outright in a test run).
     const target = full.endsWith(OLD_SUFFIX) ? `${full.slice(0, -OLD_SUFFIX.length)}${SUFFIX}` : full;
     await writeWhole(target, text);
+    // A design saved is one worked on: it goes to the head of the recent list.
+    await noteRecent(target);
     if (target !== full) {
       chosen.add(target);
+      await noteRecent(full, true);
       try {
         await (TEST_RUN ? fs.rm(full) : shell.trashItem(full));
       } catch {
@@ -275,9 +315,45 @@ function registerIpc() {
   // A test run deletes outright: its file is in a throwaway folder, and sending it to the recycle
   // bin would leave one more item there after every run.
   ipcMain.handle('designs:delete', (_e, file: string) => (TEST_RUN ? fs.rm(designPath(file)) : shell.trashItem(designPath(file))));
-  ipcMain.handle('designs:reveal', async () => {
-    await fs.mkdir(designsDir(), { recursive: true });
-    return shell.openPath(designsDir());
+  // Show the open design's file in its folder, in the system's file manager: only a file the person chose. A test run opens nothing on
+  // a screen, and answers with the folder all the same.
+  ipcMain.handle('designs:reveal', (_e, full: string) => {
+    if (!chosen.has(full)) throw new Error('Not a file chosen in an Open or Save box.');
+    if (!TEST_RUN) shell.showItemInFolder(full);
+    return path.dirname(full);
+  });
+  // The Recent menu: the designs last opened or saved whose files are there, newest first, each by its name and its folder. One whose
+  // file is not there is left out, not forgotten: a drive plugged in again brings it back.
+  ipcMain.handle('designs:recent', async () => {
+    const files = await readRecent();
+    const there = await Promise.all(files.map((file) => fs.stat(file).then((s) => s.isFile(), () => false)));
+    return files.filter((_, i) => there[i]).map((file) => {
+      const base = path.basename(file);
+      return { path: file, name: base.slice(0, base.length - (suffixOf(base) ?? path.extname(base)).length), folder: path.dirname(file) };
+    });
+  });
+  // A design picked from that menu is opened as one picked in the Open box is. Only a file on the list is read: the person put it there
+  // by opening or saving it, and the page cannot put one there.
+  ipcMain.handle('designs:openRecent', async (_e, file: string) => {
+    const listed = (await readRecent()).find((f) => f === file);
+    if (!listed) throw new Error('Not a design on the recent list.');
+    const text = await fs.readFile(listed, 'utf8');
+    chosen.add(listed);
+    await rememberFolder(listed);
+    await noteRecent(listed);
+    return { path: listed, text };
+  });
+  // Taken off the list by the person. The file is not touched.
+  ipcMain.handle('designs:forget', (_e, file: string) => noteRecent(String(file), true));
+  // What is in the open design's file now, for the page to see whether another program has changed it: only a file the person chose.
+  // Null when it has gone or cannot be read, which is not a change to take up.
+  ipcMain.handle('designs:readAt', async (_e, full: string) => {
+    if (!chosen.has(full)) throw new Error('Not a file chosen in an Open or Save box.');
+    try {
+      return await fs.readFile(full, 'utf8');
+    } catch {
+      return null;
+    }
   });
   // The files that go with a design, written beside it when it is saved: the drawings and the list its steps name for the Shaper Origin.
   // Only beside a design the person chose a place for, only under a bare name, and only a drawing or a list: the page cannot have any other

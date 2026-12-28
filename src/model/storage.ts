@@ -16,14 +16,21 @@ interface BoardsApi {
   read(file: string): Promise<string>;
   write(file: string, text: string): Promise<string>;
   remove(file: string): Promise<void>;
-  reveal(): Promise<string>;
+  /** Show the open design's file in its folder, in the system's file manager: `path` is one an Open or Save box gave. Resolves to the folder. */
+  reveal(path: string): Promise<string>;
+  /** The designs last opened or saved whose files are still there, newest first: each by its file, its name and its folder. */
+  recent(): Promise<RecentFile[]>;
+  /** Open a design on that list: `path` as `recent` gave it. Resolves to its path, which `writeAt` may then write, and its text. */
+  openRecent(path: string): Promise<{ path: string; text: string }>;
+  /** Take a design off that list. Its file is not touched. */
+  forget(path: string): Promise<void>;
+  /** What is in a design's file now, `path` being one an Open or Save box gave: its text, or null when the file has gone or cannot be read. */
+  readAt(path: string): Promise<string | null>;
   /** Ask where to save a design with the system's Save box. Resolves to the path chosen, or null if cancelled. */
   pickSave(defaultName: string): Promise<string | null>;
   /** Ask which design to open with the system's Open box. Resolves to its path and text, or null if cancelled. */
   pickOpen(): Promise<{ path: string; text: string } | null>;
-  /** The full path of a design in the designs folder. */
-  pathOf(file: string): Promise<string>;
-  /** Write a design to a path that an Open or Save box, or `pathOf`, gave. */
+  /** Write a design to a path that an Open or Save box, or the recent list, gave. */
   writeAt(path: string, text: string): Promise<string>;
   /**
    * Note the file the open design was opened from or saved to, a path `writeAt` may write, under
@@ -48,6 +55,9 @@ interface BoardsApi {
    */
   writeBeside(path: string, files: { name: string; text: string }[]): Promise<{ written: string[]; failed: string[] }>;
 }
+
+/** A design on the desktop's recent list: its file, the name the file gives it, and the folder it is in. */
+export interface RecentFile { path: string; name: string; folder: string }
 
 declare global {
   interface Window {
@@ -203,21 +213,22 @@ function browserLibrary(): Record<string, unknown> {
   }
 }
 
-/** Saved designs: files in the designs folder on the desktop, browser storage otherwise. */
+/**
+ * Saved designs, as a browser keeps them: in its storage, under their names. The desktop app
+ * does not list a folder: it opens and saves files wherever the person says and lists the last
+ * of them (`BoardsApi.recent`), so nothing here is the desktop's.
+ */
 export const library = {
-  /** Every saved design, newest first on the desktop. */
+  /** Every saved design. */
   async list(): Promise<LibraryEntry[]> {
-    if (desktop) return (await desktop.list()).map((e) => ({ key: e.file, name: e.name }));
     return Object.keys(browserLibrary()).map((name) => ({ key: name, name }));
   },
   /** Read and validate one saved design. Rejects when it is missing or not a design. */
   async open(key: string): Promise<Design> {
-    if (desktop) return validateDesign(JSON.parse(await desktop.read(key)));
     return validateDesign(browserLibrary()[key]);
   },
   /** Returns where it went, for the confirmation message. */
   async save(design: Design): Promise<string> {
-    if (desktop) return desktop.write(fileFor(design), serialize(design));
     const lib = browserLibrary();
     lib[design.name] = design;
     localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
@@ -225,11 +236,10 @@ export const library = {
   },
   /** Whether saving this design would replace one that is already saved. */
   async exists(design: Design): Promise<boolean> {
-    return (await this.list()).some((e) => (desktop ? savesOver(e.key, design) : e.key === design.name));
+    return (await this.list()).some((e) => e.key === design.name);
   },
-  /** Delete a saved design: to the recycle bin on the desktop, permanently in the browser. */
+  /** Delete a saved design, for good. */
   async remove(key: string): Promise<void> {
-    if (desktop) return desktop.remove(key);
     const lib = browserLibrary();
     delete lib[key];
     localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
@@ -277,9 +287,23 @@ export function saveCurrent(design: Design) {
  * Where the design being worked on is saved: the name it was saved under, and a mark made when
  * that was noted. On the desktop the file itself is kept by the desktop program under the same
  * mark (`BoardsApi.keep`), which alone may say what the page can write: the mark is what says the
- * file kept there is this design's.
+ * file kept there is this design's. `seen` is the stamp (`stampOf`) of what was in that file
+ * when it was last read or written here: a file whose stamp is another was changed by something else.
+ * `clean` is the stamp of the design itself, written out, when it was last the same as its file:
+ * a design whose stamp is another has changes that are not saved.
  */
-export interface SavedAs { name: string; mark: string }
+export interface SavedAs { name: string; mark: string; seen?: string; clean?: string }
+
+/**
+ * A short stamp of a file's text, to tell whether the file is still what was read or written:
+ * its length and a sum of its characters (FNV-1a, 32 bits). Two texts with one stamp are, for a
+ * design someone edited, as good as never met; the stamp is kept where the whole text would be too much.
+ */
+export function stampOf(text: string): string {
+  let sum = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) sum = Math.imul(sum ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}-${(sum >>> 0).toString(36)}`;
+}
 
 /**
  * Where the design being worked on was saved, kept between launches beside the design itself
@@ -291,7 +315,7 @@ export function loadSavedAs(): SavedAs | null {
   try {
     const kept = JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null') as Partial<SavedAs> | null;
     if (!kept || typeof kept.name !== 'string' || !kept.name) return null;
-    return { name: kept.name, mark: typeof kept.mark === 'string' ? kept.mark : '' };
+    return { name: kept.name, mark: typeof kept.mark === 'string' ? kept.mark : '', ...(typeof kept.seen === 'string' && kept.seen ? { seen: kept.seen } : {}), ...(typeof kept.clean === 'string' && kept.clean ? { clean: kept.clean } : {}) };
   } catch {
     return null;
   }

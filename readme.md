@@ -343,6 +343,7 @@ a numbered step with its own picture and instruction:
   space goes in. **Face down, through the bottom face** lays the board bottom face up and empties
   the space from a file of the whole bottom face, as deep as the space is high, so the bit needs
   cutting edges that long; it then rounds the two inside corners of the space, seen from below.
+  The 3D view draws each rounded corner of a space as a curve of six flats, within 0.002″ of the bit's true arc.
   Either way the space is drawn the width of its bit past the edge it runs out through, so the
   bit leaves the wood and the space meets that edge square, with no round in the corner and no
   skin of wood left standing. The file is that much bigger than the side or the face, and the
@@ -499,9 +500,15 @@ Click **Instructions** in the toolbar.
   each board and how many are spares. From there each step is shown for one board and is done
   once for each: borders, juice grooves and the rest. The glue-up of the slices says the boards
   can share the clamps with waxed paper between them. The cut list and the buy list count the
-  wood for every board. Both fields are greyed out on a recipe that has no square cross cut of
-  a single glue-up (stripes, a chevron, basket weave, the 3D board) and on a board started
-  from the wood you have.
+  wood for every board. Both fields are greyed out on a chevron, basket weave and the 3D
+  board, and on a board started from the wood you have.
+- **Boards on a board that is one glue-up** (stripes, an accent band, any edge-grain board with
+  no cross cut): the one panel is glued up long enough for all the boards, with a saw kerf
+  between each. A step is added after the board's own, **Cut the panel into boards**, which
+  cross cuts the flat panel into that many boards. From there each step is shown for one board
+  and is done once for each: handles, a sheet pan space, an inlay, the edges, a juice groove.
+  The wood an inlay takes is counted once for each board, and its step says so. The boards are
+  the same in their wood and their finishing. Extra slices is greyed out on such a board.
   A batch whose strips would be over 12 feet long, or that would be cut into more slices than
   one cross cut makes, is not made: the first step says so in a warning, and the steps and the
   wood stay one board's until fewer boards or spares are asked for.
@@ -519,7 +526,7 @@ Click **Instructions** in the toolbar.
 - **Stock to mill**: for each wood, how many pieces, the size to **rough cut** them and the size
   to **mill** them to. Sizes are thickness × width × length. The **Rough extra** boxes set how
   much you allow for jointing, planing and snipe. Underneath are the board feet and how much of
-  the wood ends up in the board. Board feet stay board feet in a design in millimetres, in the
+  the wood ends up in the board, or in all of them when the wood is for several. Board feet stay board feet in a design in millimetres, in the
   Buy list too: it is the measure lumber is sold by, like the quarters of its thickness.
 - **Order of operations**: the numbered instructions, one operation each.
 
@@ -550,7 +557,10 @@ To get it on paper:
 ## Save, open and share designs
 
 - **Save** (Ctrl+S) keeps the design under its name. **Save as** (Ctrl+Shift+S) gives it a new
-  name. **Open** lists what you have saved; the ✕ beside one deletes it.
+  name. **Open** is a menu: see below for what it holds in a browser and in the desktop app.
+- **The Open menu works as a menu does.** The arrow keys move along it, Right opens a submenu and
+  Left closes it, Enter picks, and Escape or a click anywhere else closes it. The other toolbar
+  menus (New, Add step, Export) close on Escape and on a click elsewhere too.
 - A design names itself from its woods and pattern ("Hard maple and black walnut grid") until you
   save it or name it yourself.
 - **In the browser**, designs are saved *in that browser on that device*. They are not uploaded
@@ -560,7 +570,8 @@ To get it on paper:
 - **To send a board to someone, keep it safely, or move it to another device**, use
   **Export → Export for sharing…**. It saves one file, named for the design and ending in `.board`.
   Send that file any way you like; they bring it in with **Open → Open a shared board (.board file)…**
-  in the browser, or **Open → Open a file…** in the desktop app, and get the whole design to change as they please.
+  in the browser, or **Open → Open…** in the desktop app, and get the whole design to change as they please.
+  In the browser, **Open → Saved in this browser** lists what you have saved there; the ✕ beside one deletes it.
   (Files ending in `.board.json`, the name before version 0.14, still open the same way.)
 - **In the desktop app**, Save as and Open are Windows' own Save and Open boxes. **Save as**
   asks where to put the file, starting in `Documents\Cutting Boards` (the project's `designs`
@@ -578,8 +589,18 @@ To get it on paper:
   The app starts with the board it was closed with, and **Save** then goes on writing that
   board's file without asking where, as it would have had the app stayed open. It asks again
   if the file has gone, or the board was never saved. In a browser the board keeps the name it was
-  saved under in the same way. **Open → Open a file…** (Ctrl+O) opens a `.board` file from anywhere. The Open
-  menu still lists the designs in that folder, and **Open → Show the designs folder…** opens it.
+  saved under in the same way. **Open → Open…** (Ctrl+O) opens a `.board` file from anywhere.
+- **Open → Recent** (desktop app) lists the ten boards last opened or saved, wherever their files
+  are, each with its folder under its name. Pick one to open it. The ✕ beside one, or Delete
+  with it picked, takes it off the list and does not touch the file. A board whose file is not
+  there (a drive not plugged in) is left off, and comes back when the file does.
+  **Open → Show this board's folder** shows the open board's file in File Explorer; to delete a board, delete its file there.
+- **A board's file changed by another program** (desktop app) is noticed when you come back to
+  the app's window, and when the app starts. If nothing here is unsaved, the file is opened as
+  it is now, the message says so, and Undo brings back the board as it was. If the board here
+  has unsaved changes, the app asks first: OK opens the file (Undo still brings yours back),
+  Cancel keeps yours. **Save** asks before replacing a file that was changed since the app
+  last read or wrote it. A file that can no longer be read as a board is said so and left alone.
 
 ## On a phone or tablet
 
@@ -633,6 +654,7 @@ Every design in the table above can be built this way, step by step.
 | --- | --- |
 | Ctrl+S, Ctrl+Shift+S | Save; Save as |
 | Ctrl+O | Open a file |
+| Arrows, Enter, Escape, Delete | In the Open menu: move, pick, close, and take a board off Recent |
 | Ctrl+Z, Ctrl+Y | Undo; Redo |
 | Ctrl+P | Print preview |
 | Ctrl+B | Hide or show the side panel |
@@ -822,8 +844,8 @@ The sections above are the directions. This is the full list, for looking things
   with **Save as**. The name is shown in the window's title bar.
 - **Save, open, export.** In the desktop app, Save as and Open are the system's own boxes and Save (Ctrl+S)
   writes the file chosen, by default `designs/<name>.board` in
-  the app's folder and Delete moves the file to the recycle bin; in a browser, designs are kept in
-  the browser's storage. Undo and redo
+  the app's folder. The app keeps a list of the boards last opened or saved (Open → Recent) and
+  never deletes a board's file; in a browser, designs are kept in the browser's storage. Undo and redo
   with Ctrl+Z and Ctrl+Y.
 - **Print preview.** **Print** shows the instructions as they will print: exactly what the
   Instructions panel shows, with the buy list, step pictures and piece tables
@@ -1583,8 +1605,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 912 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 120 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 921 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 123 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

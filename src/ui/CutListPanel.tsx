@@ -8,7 +8,7 @@ import { OriginScreens } from './OriginScreens';
 import { speciesById } from '../model/species';
 import { Fragment } from 'react';
 import type { Design, Species, Stage, StockLine } from '../model/types';
-import { batchOf, spareStrips } from '../model/pipeline';
+import { batchOf, spareStrips, splitOf } from '../model/pipeline';
 import { exactly, showMilled, showStep, type Write } from '../model/tools';
 import { sensible, showBoardFeet, showLength, showText } from '../model/units';
 
@@ -81,6 +81,8 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
   const copies = design.stock?.copies ?? 1;
   // Several boards from the first glue-up, or slices to spare: the counts below are for all of them.
   const batch = batchOf(design);
+  // Or several boards from one long glue-up that is cross cut into boards.
+  const split = splitOf(design);
   const [fx, fy, fz] = cutList.finished;
   // Whether the board's thickness was typed in as measured: the sheet then gives it as it was measured, beside the recipe's.
   const thicker = !!recipe && design.built?.thickness !== undefined;
@@ -170,6 +172,11 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
 
       <h3>Stock to mill</h3>
       {/* Extra slices are length, not pieces: say how many slices the longer strips are cut into, so the Qty column is not read as missing them. */}
+      {split && (
+        <p className="note batch">
+          {`This is the wood for ${split.boards} boards: the strips of the glue-up are no more in number but longer, long enough to cross cut into ${split.boards} boards. Every piece made after that cut is counted ${split.boards} times.`}
+        </p>
+      )}
       {batch && (
         <p className="note batch">
           {batch.boards > 1 ? `This is the wood for ${batch.boards} boards` : 'This is the wood for one board'}
@@ -215,7 +222,7 @@ export function CutListPanel({ design, cutList, breakdown, species, onChange, st
         allow for them; sanding comes out of the last Make flat step.
         Rough stock totals {showBoardFeet(cutList.totalBf)}{' '}
         ({cutList.boardFeet.map((b) => `${speciesById(species, b.species).name} ${b.bf.toFixed(2)}`).join(', ')}).
-        {' '}{Math.round(cutList.yield * 100)}% of that ends up in the board.
+        {' '}{Math.round(cutList.yield * 100)}% of that ends up in the {cutList.boards > 1 ? `${cutList.boards} boards` : 'board'}.
       </p>
 
       {steps && <h3>Order of operations</h3>}

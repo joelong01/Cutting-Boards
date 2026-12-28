@@ -89,8 +89,22 @@ button:disabled { opacity: 0.4; cursor: default; }
 .dropdown button:hover { background: var(--accent-soft); }
 .dropdown small { color: var(--dim); }
 .dropdown p { margin: 6px 10px; color: var(--dim); }
-.dropdown .saved { display: flex; }
-.dropdown .saved button:first-child { flex: 1; }
+/* A menu (ui/Menu.tsx): one line to a row, a shortcut or the mark of a submenu at the end of it, and a submenu opening beside its line. */
+.menu-list { width: 280px; }
+.menu-row { position: relative; display: flex; }
+.menu-row > [role="menuitem"] { flex: 1; min-width: 0; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.menu-row > [role="menuitem"]:focus-visible, .menu-row > [role="menuitem"].on { background: var(--accent-soft); outline: none; }
+.menu-row > [role="menuitem"]:disabled { color: var(--dim); background: none; cursor: default; }
+.menu-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.menu-label small { overflow-wrap: anywhere; }
+.menu-keys { color: var(--dim); font-size: 12px; white-space: nowrap; }
+.menu-remove { flex: none; color: var(--dim); }
+.menu-sub {
+  position: absolute; top: -7px; left: calc(100% + 2px); z-index: 21; width: 340px; padding: 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(60, 40, 20, 0.18);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.menu-empty { margin: 6px 10px; color: var(--dim); }
 
 .side {
   grid-area: side;
@@ -484,6 +498,9 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
   .icon { width: 22px; height: 22px; }
   .rb.drop span::after { content: ''; }
   .dropdown { max-width: calc(100vw - 16px); }
+  /* No room beside the menu: a submenu opens under its line. */
+  .menu-row { flex-wrap: wrap; }
+  .menu-sub { position: static; width: 100%; box-shadow: none; margin: 2px 0 2px 10px; }
   .app:not(.side-hidden) { grid-template-columns: 1fr 0 0 !important; }
   .app:not(.side-hidden) .splitter, .app:not(.side-hidden) .stage { display: none; }
   .overlay.info { max-width: calc(100% - 24px); }

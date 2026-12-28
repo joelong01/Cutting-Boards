@@ -3,7 +3,7 @@ import { baseOf, movedTo, placesOf, toBase, toPattern, withBase, withStripeAdded
 import { dimensionsOf, isLocked, layupOf, milledStrips, sizingOf, withAlong, withLayup } from '../model/design';
 import { changeStrip } from '../model/link';
 import { blockSide, boardWidth } from '../model/blocks';
-import { batchOf, expandStrips } from '../model/pipeline';
+import { batchOf, expandStrips, splitOf } from '../model/pipeline';
 import { newId } from '../model/presets';
 import { speciesById } from '../model/species';
 import type { Design, Layup, Species } from '../model/types';
@@ -52,6 +52,8 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
   const chess = !!design.counts && !layup.blocks;
   // Several boards from this glue-up, or slices to spare: the panel is longer than one board's stock.
   const batch = batchOf(design);
+  // Or several boards from one long glue-up that is cross cut into boards.
+  const split = splitOf(design);
   const milled = milledStrips(layup, sizing.grid);
   // A board that starts as one wood, with its places, or null for a pattern that repeats.
   const base = baseOf(layup);
@@ -380,7 +382,8 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
       </div>
       {/* The panel is the stock, not the board: where it is cross cut, say why it is longer than the board. */}
       <p className="note">
-        {strips.length} strips make a panel {inches(width)} wide × {inches(batch ? batch.length : layup.length)} long.
+        {strips.length} strips make a panel {inches(width)} wide × {inches(batch ? batch.length : split ? split.length : layup.length)} long.
+        {split && ` That is the Stock length, which is one board's, and a board and a saw kerf more for each of the other ${split.boards - 1}: ${split.boards} boards.`}
         {batch && ` That is the Stock length, which is one board's, and ${batch.extra} more slice${batch.extra === 1 ? '' : 's'}: ${batch.boards > 1 ? `${batch.boards} boards` : 'one board'}${batch.spare ? ` and ${batch.spare} extra` : ''}.`}
         {design.steps.some((s) => s.type === 'crosscut') && ' The length is the stock to cut the slices from: the saw kerf between slices and the trim at each end come out of it.'}
       </p>

@@ -413,7 +413,7 @@ export const PAN_CLEAR = 0.1875;
 /** The bit a sheet pan's space is taken to be cut with when the cut is not told one: the 1/4″ bit an Origin clears with. */
 export const PAN_BIT = 0.25;
 /** How many flat facets stand for each rounded upper corner of a sheet pan's space, and for the round a round-bottomed bit leaves where the back of the space meets its walls. */
-const PAN_FACETS = 3;
+const PAN_FACETS = 6;
 /** The least board left at each end of a sheet pan's space, between it and the corner. */
 const PAN_SHOULDER = 1;
 /** The least wood left over a sheet pan, and the least left between one cut of a side detail and another, or a juice groove that passes it. */
