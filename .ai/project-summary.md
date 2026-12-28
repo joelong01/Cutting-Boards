@@ -11,7 +11,13 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
 
 ## Where it stands
 
-- `main` is at **0.27.0** (pull requests 37 to 41 are merged; 40 attached a face of the board
+- `main` is at **0.28.1** (2026-12-25: pull requests 42 and 44 are merged, the side detail and
+  the inlay piece drawn over the piece it is set into). The branch `ui/wizard-band-and-inlay`
+  adds the accent band board to the wizard and the Target board tile (`bandBoard`, `BandChoice`
+  and `Offer.asks` in `presets.ts`; the wizard asks for its three woods and a drawing when it is
+  picked): a `ui:` change, so 0.29.0, which `package.json` says (2026-12-25). Its woods are
+  picked from the built-in woods only, and the wood-on-hand way into the wizard does not offer it.
+  Before that, `main` was at 0.27.0 (pull requests 37 to 41 are merged; 40 attached a face of the board
   once, cut a trial half as deep with its fit cut in the step, and said how fast BenchPilot
   feeds). Pull request 41, merged on 2026-12-24, gives
   a juice groove one margin on all four sides, takes the groove out of the pockets' run, and
@@ -27,8 +33,8 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   `bitfit.ts`), where both were drawn at one height and showed through each other: a `fix:`,
   so 0.28.1 once the other is merged, which `package.json` says (2026-12-25). Not done: the
   steps still cut every pocket in one round, and a pocket inside another piece wants a second
-  round after that piece is glued in and flush. On Electron 45. 903 tests (`npm test`) and
-  119 checks of the real window (`npm run smoke`) pass.
+  round after that piece is glued in and flush. On Electron 45. 911 tests (`npm test`) and
+  120 checks of the real window (`npm run smoke`) pass.
 - A side detail (`Finish.sides`; `'sides'` is the first of `TOUCH_ORDER`, and it is off in a new
   design and in one saved before there was one) is, for each of the four sides (`each`), nothing,
   a handle or a space for a sheet pan cut into the side at the bottom: the owner asked for a choice a side,

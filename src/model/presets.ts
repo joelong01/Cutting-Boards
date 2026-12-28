@@ -3,6 +3,8 @@ import { Defaults } from './defaults';
 import { makeDesign, type Parts } from './design';
 import { DEFAULT_FINISH, NO_FINISH } from './finish';
 import { fitThickness, fitToTarget } from './fit';
+import { artFrom } from './inlay';
+import type { SvgDrawing } from './svg';
 import { inches } from './fractions';
 import { renamedStyle, withAutoName } from './naming';
 import { BUILTIN_SPECIES } from './species';
@@ -323,7 +325,7 @@ export const LEVELS: { level: Level; label: string }[] = [
  * the slices, an angled cut. Advanced ones are several glue-ups that must line up with each other, or bevels.
  */
 const BY_DIFFICULTY: [string, Level][] = [
-  ['single-end-grain', 'beginner'], ['edge-grain-stripes', 'beginner'], ['edge-grain-border', 'beginner'], ['checkerboard', 'beginner'], ['chess', 'beginner'],
+  ['single-end-grain', 'beginner'], ['edge-grain-stripes', 'beginner'], ['band', 'beginner'], ['edge-grain-border', 'beginner'], ['checkerboard', 'beginner'], ['chess', 'beginner'],
   ['brick', 'intermediate'], ['maple-purpleheart', 'intermediate'], ['brick-grid', 'intermediate'], ['chevron', 'intermediate'],
   ['double', 'advanced'], ['basket-weave', 'advanced'], ['tumbling-blocks', 'advanced'],
 ];
@@ -646,6 +648,67 @@ export function basketWeave(o: BasketWeaveOptions = {}): Design {
   }), BUILTIN_SPECIES);
 }
 
+/** The woods of an accent band board, and the drawing inlaid in it if it has one. */
+export interface BandChoice {
+  /** The wood of the board: every strip but the band's. */
+  main: string;
+  /** The big accent: the wide strip of the band, and the wood a drawing is inlaid in. */
+  big: string;
+  /** The small accent: the thin line either side of the wide strip. */
+  small: string;
+  /** A drawing to inlay, as read from its file, and the file's name. */
+  drawing?: { name: string; drawing: SvgDrawing };
+}
+
+/** The woods an accent band board starts with. */
+export const BAND_WOODS: BandChoice = { main: 'walnut', big: 'maple', small: 'cherry' };
+/** An accent band: how wide its big strip and its lines are, and about how wide the strips of the board's own wood. */
+const BAND = { big: 1, line: 0.25, strip: 1.5 };
+/** How far a drawing on an accent band board is kept from the end and the edge it sits by: room for a juice groove and a margin inside it. */
+const BAND_ART_IN = 1.5;
+
+/**
+ * An accent band board: strips of one wood, all one width, with a band one strip in from edge A
+ * that is a wide strip of a second wood between two thin lines of a third. The strips of the main
+ * wood are as near 1 1/2″ wide as divides what the band leaves of the board's width evenly.
+ *
+ * With a drawing, it is inlaid in the big accent's wood in the corner where end B meets edge B,
+ * clear of where a juice groove goes: the band is up one side of the board and the drawing down
+ * the other. It is kept at the size its file says unless that is more than about two fifths of
+ * the board's length or the room below the band, and then it is made smaller to fit.
+ */
+export function bandBoard(o: BandChoice & { target: Design['target'] }): Design {
+  const { length, width, thickness } = o.target;
+  const band = BAND.big + 2 * BAND.line;
+  const count = Math.max(2, Math.round((width - band) / BAND.strip));
+  const each = Math.max(BAND.line, (width - band) / count);
+  const base: Design = withAutoName(makeDesign({
+    version: 1,
+    name: 'Accent band',
+    style: 'accent band',
+    autoName: true,
+    target: o.target,
+    autoFit: true,
+    finish: DEFAULT_FINISH,
+    layup: {
+      length: length + 0.5, thickness: thickness + 0.125, repeat: 1, closeWithFirst: false,
+      strips: [strip(o.main, each), strip(o.small, BAND.line), strip(o.big, BAND.big), strip(o.small, BAND.line), ...Array.from({ length: count - 1 }, () => strip(o.main, each))],
+    },
+    steps: steps(
+      { type: 'trim', auto: false, x0: 0.25, x1: 0.25, z0: 0, z1: 0 },
+      { type: 'flatten', top: 0.0625, bottom: 0.0625 },
+    ),
+    customSpecies: [],
+  }), BUILTIN_SPECIES);
+  if (!o.drawing) return base;
+  const art = artFrom(o.drawing.drawing, o.drawing.name, { length, width }, BUILTIN_SPECIES, o.big, 'art-1');
+  // No bigger than leaves it clear of the band above it and of the far half of the board.
+  const room = Math.min(1, (0.4 * length) / art.width, (width - each - band - BAND_ART_IN - 0.5) / art.height);
+  const scale = Math.max(0.01, Math.floor(room * 100) / 100);
+  const placed = { ...art, scale, x: length / 2 - BAND_ART_IN - (art.width * scale) / 2, y: width / 2 - BAND_ART_IN - (art.height * scale) / 2 };
+  return { ...base, finish: { ...DEFAULT_FINISH, inlay: { ...DEFAULT_FINISH.inlay, on: true, art: [placed] } } };
+}
+
 /** One design a board can be started from or changed to, sized to a target when it is made. */
 export interface Offer {
   key: string;
@@ -655,6 +718,8 @@ export interface Offer {
   style: string;
   /** How hard it is to make, which is what the lists group and order by. */
   level: Level;
+  /** Set on a design that is made of woods, and a drawing, the person picks before it is started (`BandChoice`): the wizard asks for them when it is picked. */
+  asks?: 'band';
   make: () => Design;
 }
 
@@ -673,14 +738,20 @@ const sized = (base: Design, target: Design['target']): Design => fitThickness(f
  * pattern allows: the starters, each once, the chess board (eight squares each way, as wide as the board asked for) and
  * the double border board (a whole number of blocks, the nearest to the size). The board wizard
  * shows them as cards and the Target board tile lists them, both under a heading for each level.
+ * The accent band board is made of the woods, and with the drawing, given as `band`.
  */
-export function catalog(target: Design['target']): Offer[] {
+export function catalog(target: Design['target'], band: BandChoice = BAND_WOODS): Offer[] {
   const blocks = {
     along: doubleBorderCount(target.length, DOUBLE.block, DOUBLE.line),
     across: doubleBorderCount(target.width, DOUBLE.block, DOUBLE.line),
   };
   return byDifficulty([
     ...designs().map((p) => ({ key: p.key, label: p.label, blurb: p.blurb, style: p.style, make: () => sized(p.make(), target) })),
+    {
+      key: 'band', label: 'Accent band', style: 'accent band', asks: 'band' as const,
+      blurb: 'One wood with a band near one edge: a wide strip of a second wood between thin lines of a third. Add a drawing and it is inlaid low in the far corner, in the wood of the wide strip.',
+      make: () => bandBoard({ ...band, target }),
+    },
     {
       key: 'chess', label: 'Chess board', style: 'chess board',
       blurb: 'For playing on: exactly eight squares each way, so the board is square, as wide as the width asked for.',
@@ -704,5 +775,5 @@ export function offerOf(design: Pick<Design, 'style'>): string | null {
   const style = renamedStyle(design.style);
   const preset = PRESETS.find((p) => p.style === style);
   if (preset) return preset.twin ? PRESETS.find((q) => !q.twin && preset.label.startsWith(q.label))?.key ?? null : preset.key;
-  return style === 'chess board' ? 'chess' : style === 'double border' ? 'double' : null;
+  return style === 'chess board' ? 'chess' : style === 'double border' ? 'double' : style === 'accent band' ? 'band' : null;
 }
