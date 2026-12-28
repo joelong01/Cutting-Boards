@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:shaper="http://www.shapertools.com/namespaces/shaper" width="457.2mm" height="311.15mm" viewBox="0 0 457.2 311.15">
+<path d="M0 0H457.2V304.8H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="board" data-role="guide" />
+<path d="M57.15 311.15L57.15 295.275C57.15 293.5215 58.5715 292.1 60.325 292.1L396.875 292.1C398.6285 292.1 400.05 293.5215 400.05 295.275L400.05 311.15Z" fill="#808080" stroke="none" shaper:cutDepth="30.162mm" id="sheet-pan-space-edge-a" data-role="pan" />
+</svg>

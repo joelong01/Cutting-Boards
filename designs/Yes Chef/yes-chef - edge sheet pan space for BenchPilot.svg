@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:shaper="http://www.shapertools.com/namespaces/shaper" width="478mm" height="44mm" viewBox="0 0 478 44">
+<path d="M0 0H478V44H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="side" data-role="guide" />
+<path d="M57.55 44L57.55 27.4775C57.55 23.9705 60.393 21.1275 63.9 21.1275L414.1 21.1275C417.607 21.1275 420.45 23.9705 420.45 27.4775L420.45 44Z" fill="#808080" stroke="none" shaper:cutDepth="12.7mm" id="sheet-pan-space" data-role="pan" />
+</svg>

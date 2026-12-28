@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:shaper="http://www.shapertools.com/namespaces/shaper" width="480mm" height="314mm" viewBox="0 0 480 314">
+<path d="M0 0H480V314H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="board" data-role="guide" />
+<path d="M25.4 19.05L454.6 19.05L454.6 294.95L25.4 294.95Z" fill="none" stroke="#808080" stroke-width="0.05" shaper:cutDepth="6.35mm" id="juice-groove" data-role="groove" data-bit="12.7mm" />
+</svg>

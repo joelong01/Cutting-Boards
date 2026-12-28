@@ -1,0 +1,229 @@
+{
+  "version": 2,
+  "name": "Maple-PH",
+  "style": "accent band",
+  "autoName": false,
+  "target": {
+    "length": 18,
+    "width": 12,
+    "thickness": 1.5
+  },
+  "autoFit": true,
+  "finish": {
+    "template": {
+      "on": false,
+      "stripWidth": 2,
+      "thickness": 0.5
+    },
+    "feet": {
+      "on": false,
+      "diameter": 0.82,
+      "height": 0.35,
+      "inset": 1
+    },
+    "sides": {
+      "on": true,
+      "each": {
+        "endA": "handle",
+        "endB": "handle",
+        "edgeA": "pan",
+        "edgeB": "none"
+      },
+      "depth": 0.5,
+      "reach": 0.5,
+      "pan": {
+        "length": 13,
+        "width": 9.5,
+        "height": 1
+      }
+    },
+    "groove": {
+      "on": true,
+      "inset": 0.75,
+      "width": 0.5,
+      "depth": 0.25,
+      "cornerRadius": 0,
+      "align": true
+    },
+    "chamfer": {
+      "on": true,
+      "size": 0.25
+    },
+    "corners": {
+      "on": true,
+      "radius": 0.5
+    },
+    "roundover": {
+      "on": true,
+      "radius": 0.125
+    },
+    "inlay": {
+      "on": true,
+      "depth": 0.1875,
+      "stock": 0.25,
+      "art": [
+        {
+          "id": "art-1",
+          "name": "yes-chef - Bloodwood pieces for BenchPilot.svg",
+          "width": 7.999700000000001,
+          "height": 1.3382,
+          "x": 3.5001999999999986,
+          "y": 3.8308999999999997,
+          "scale": 1,
+          "anchor": "groove",
+          "held": {
+            "along": {
+              "from": "high",
+              "by": 0.5
+            },
+            "across": {
+              "from": "high",
+              "by": 0.5
+            }
+          },
+          "shapes": [
+            {
+              "id": "art-2/shape-1",
+              "d": "M3.3312 0L5.2315 0.0024L5.6876 0.0229L5.9065 0.041L6.0971 0.0618L6.4798 0.1197L6.7451 0.1734L6.9424 0.221L7.32 0.3301L7.5485 0.4068L7.9569 0.5616L7.9647 0.5661L7.9721 0.5715L7.9788 0.5777L7.9847 0.5846L7.9898 0.5923L7.9937 0.6001L7.9968 0.6085L7.9988 0.6174L7.9997 0.6268L7.9996 0.6361L7.9983 0.6452L7.9962 0.6535L7.993 0.6619L7.9891 0.6694L7.984 0.6768L7.9783 0.6835L7.9719 0.6894L7.9646 0.6947L7.9528 0.7013L7.7018 0.8101L7.4269 0.9135L7.1387 1.0054L6.8453 1.0831L6.5358 1.1496L6.2608 1.1971L5.8344 1.2524L5.4716 1.2852L4.7506 1.3223L3.4226 1.3382L3.3809 1.3376L3.3575 1.3336L3.341 1.3278L3.3257 1.3198L3.3121 1.3095L3.3008 1.2976L3.2915 1.2839L3.284 1.268L3.2788 1.2505L3.2758 1.2275L3.2754 0.9334L3.2737 0.9027L3.27 0.8742L3.2641 0.8458L3.2567 0.821L3.2472 0.7968L3.2313 0.7663L3.2177 0.7462L3.2021 0.7276L3.1852 0.711L3.1664 0.6957L3.1455 0.6819L3.1239 0.6704L3.0998 0.6602L3.0749 0.6521L3.0484 0.6457L3.0202 0.6411L2.9909 0.6383L2.96 0.6374L2.9305 0.6384L2.8931 0.6424L2.8593 0.649L2.8188 0.6601L2.6562 0.7231L2.6133 0.7369L2.5678 0.7479L2.5274 0.7546L2.4953 0.7577L2.4601 0.7593L2.2047 0.7527L1.8914 0.7277L1.2942 0.6699L1.0127 0.6556L0.8201 0.6532L0.7684 0.6552L0.7201 0.6596L0.6762 0.6661L0.6361 0.6745L0.59 0.6873L0.5483 0.7021L0.4965 0.7252L0.3339 0.8152L0.2897 0.8345L0.2563 0.8452L0.2283 0.8516L0.1975 0.856L0.1656 0.8578L0.1459 0.8576L0.117 0.8542L0.0997 0.8499L0.0751 0.8403L0.0538 0.8272L0.0333 0.808L0.0215 0.7918L0.0103 0.7688L0.0034 0.7443L0.0007 0.7255L0 0.7069L0.0004 0.2987L0.0034 0.2694L0.0091 0.2426L0.0178 0.2172L0.0293 0.1936L0.0475 0.1667L0.065 0.1472L0.0855 0.129L0.1147 0.1087L0.1416 0.0939L0.1706 0.0809L0.2028 0.0692L0.2464 0.0567L0.2945 0.0462L0.3472 0.0377L0.4159 0.0302L0.5041 0.0249L1.1459 0.0351L2.4487 0.1012L2.8165 0.1058L2.8651 0.104L2.9084 0.1L2.9572 0.0924L3.008 0.0806L3.0971 0.0515L3.175 0.0249L3.2216 0.0129L3.2642 0.0055L3.3118 0.0008Z",
+              "wood": "bloodwood"
+            }
+          ]
+        }
+      ]
+    },
+    "order": [
+      "sides",
+      "inlay",
+      "corners",
+      "chamfer",
+      "roundover",
+      "groove"
+    ]
+  },
+  "steps": [
+    {
+      "length": 18.5,
+      "thickness": 1.625,
+      "repeat": 1,
+      "closeWithFirst": false,
+      "strips": [
+        {
+          "id": "my7q231r-ji-uyjz",
+          "species": "maple",
+          "width": 1.5
+        },
+        {
+          "id": "my7q6o8o-10n-bs71",
+          "species": "walnut",
+          "width": 0.25
+        },
+        {
+          "id": "my7q231r-jk-pkfr",
+          "species": "bloodwood",
+          "width": 1
+        },
+        {
+          "id": "my7q231r-jl-e97h",
+          "species": "walnut",
+          "width": 0.25
+        },
+        {
+          "id": "my7q231r-jm-ydzm",
+          "species": "maple",
+          "width": 1.5
+        },
+        {
+          "id": "my7q231r-jn-bup2",
+          "species": "maple",
+          "width": 1.5
+        },
+        {
+          "id": "my7q231r-jo-2upy",
+          "species": "maple",
+          "width": 1.5
+        },
+        {
+          "id": "my7q231r-jp-ot7t",
+          "species": "maple",
+          "width": 1.5
+        },
+        {
+          "id": "my7q231r-jq-xpmb",
+          "species": "maple",
+          "width": 1.5
+        },
+        {
+          "id": "my7q231r-jr-ae8i",
+          "species": "maple",
+          "width": 1.5
+        }
+      ],
+      "id": "my7q231r-ju-degh",
+      "type": "strips",
+      "scale": 1
+    },
+    {
+      "id": "my7q231r-jv-xr6k",
+      "type": "glue"
+    },
+    {
+      "type": "trim",
+      "auto": false,
+      "x0": 0.25,
+      "x1": 0.25,
+      "z0": 0,
+      "z1": 0,
+      "id": "my7q231r-js-qspl"
+    },
+    {
+      "type": "flatten",
+      "top": 0.0625,
+      "bottom": 0.0625,
+      "id": "my7q231r-jt-q574"
+    }
+  ],
+  "customSpecies": [],
+  "dimensions": {
+    "notation": "fraction",
+    "rounding": 0.0625,
+    "minWidth": 0.125,
+    "kerf": 0.125,
+    "lumber": [
+      {
+        "quarters": 4,
+        "use": true,
+        "milled": 0.875
+      },
+      {
+        "quarters": 5,
+        "use": false,
+        "milled": 1.125
+      },
+      {
+        "quarters": 6,
+        "use": false,
+        "milled": 1.375
+      },
+      {
+        "quarters": 8,
+        "use": true,
+        "milled": 1.875
+      },
+      {
+        "quarters": 10,
+        "use": false,
+        "milled": 2.375
+      },
+      {
+        "quarters": 12,
+        "use": false,
+        "milled": 2.875
+      },
+      {
+        "quarters": 16,
+        "use": false,
+        "milled": 3.875
+      }
+    ]
+  }
+}
