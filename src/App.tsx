@@ -672,7 +672,9 @@ export function App() {
   const sizes = lumberSizes(dims, (design.allowance ?? DEFAULT_ALLOWANCE).thickness);
   // Whether the wood's thickness is the board's, less the flattening: then each lumber has a thickest board it makes.
   const flat = !errors && woodSetsThickness(design);
-  const lumber = flat && !design.stock ? lumberFor(layupOf(design).thickness, final.size[1], sizes, dims.rounding) : null;
+  // The widest strip of the first glue-up: wood thicker than any lumber ticked is still made, of strips turned on edge, when some lumber mills to that.
+  const widestStrip = Math.max(0, ...(stages.find((s) => s.kind === 'strips')?.stock ?? []).filter((s) => !s.spacer).map((s) => s.width));
+  const lumber = flat && !design.stock ? lumberFor(layupOf(design).thickness, final.size[1], sizes, dims.rounding, widestStrip || undefined) : null;
   /** The thickest board a lumber makes with this board's flattenings. */
   const most = (l: LumberSize) => boardFrom(l.milled, layupOf(design).thickness, final.size[1], dims.rounding);
   // Several boards from the first glue-up, and spare slices: only for a recipe whose one panel is cross cut square.
@@ -1199,7 +1201,9 @@ export function App() {
               </div>
               {lumber && (
                 <p className={lumber.quarters ? 'note lumber' : 'warning lumber'}>
-                  {lumber.quarters
+                  {lumber.turned
+                    ? `This wood comes from ${lumber.quarters}/4 lumber: none ticked mills ${inches(layupOf(design).thickness)} thick, so each strip is ripped that wide and turned on edge.`
+                    : lumber.quarters
                     ? `This wood comes from ${lumber.quarters}/4 lumber.`
                     : `Wood ${inches(layupOf(design).thickness)} thick is more than any lumber ticked under Starting wood mills to.`}
                   {lumber.thinner && (

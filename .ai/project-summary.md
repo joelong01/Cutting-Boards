@@ -17,6 +17,9 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   and `Offer.asks` in `presets.ts`; the wizard asks for its three woods and a drawing when it is
   picked): a `ui:` change, so 0.29.0, which `package.json` says (2026-12-25). Its woods are
   picked from the built-in woods only, and the wood-on-hand way into the wizard does not offer it.
+  The same branch (2026-12-28) stops calling wood thicker than any ticked lumber a dead end: its
+  strips are ripped as wide as the wood is thick from lumber that mills to their width and turned
+  on edge (`lumberFor`'s `widest` and `BuyLine.how` `'turned'` in `buylist.ts`).
   Before that, `main` was at 0.27.0 (pull requests 37 to 41 are merged; 40 attached a face of the board
   once, cut a trial half as deep with its fit cut in the step, and said how fast BenchPilot
   feeds). Pull request 41, merged on 2026-12-24, gives
@@ -33,7 +36,7 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   `bitfit.ts`), where both were drawn at one height and showed through each other: a `fix:`,
   so 0.28.1 once the other is merged, which `package.json` says (2026-12-25). Not done: the
   steps still cut every pocket in one round, and a pocket inside another piece wants a second
-  round after that piece is glued in and flush. On Electron 45. 911 tests (`npm test`) and
+  round after that piece is glued in and flush. On Electron 45. 912 tests (`npm test`) and
   120 checks of the real window (`npm run smoke`) pass.
 - A side detail (`Finish.sides`; `'sides'` is the first of `TOUCH_ORDER`, and it is off in a new
   design and in one saved before there was one) is, for each of the four sides (`each`), nothing,

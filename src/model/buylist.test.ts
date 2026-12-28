@@ -134,6 +134,29 @@ describe('the buy list', () => {
     expect(buyLines(listOf(asked), 0.125).filter((l) => l.use.startsWith('First glue-up')).map((l) => l.quarters)).toEqual([from.thinner!.quarters, from.thinner!.quarters]);
   });
 
+  it('wood thicker than any lumber ticked is made of strips turned on edge: each is ripped as wide as the wood is thick from lumber that mills to its width', () => {
+    // Only 4/4 and 8/4 are bought, milling to 7/8 and 1 7/8. A strip 1 1/2 wide in wood 2 thick: nothing mills to 2, but 8/4 mills to 1 1/2.
+    const mine = lumberSizes({ lumber: [5, 6, 10, 12, 16].map((quarters) => ({ quarters, use: false, milled: quarters / 4 - 0.125 })) }, 0.125);
+    expect(mine.filter((l) => l.use).map((l) => [l.quarters, l.milled])).toEqual([[4, 0.875], [8, 1.875]]);
+    /** A strip of the first glue-up this wide, in wood 2 thick: the cut list names its smaller side its thickness. */
+    const strip = (species: string, count: number, width: number): CutLine => ({ ...milled(species, count, width, 2, 18.5, 'First glue-up: runs the length of the panel'), wood: 2 });
+    const [walnut, thin] = buyLines(list(strip('walnut', 7, 1.5), strip('maple', 1, 0.75)), 0.125, mine);
+    // Ripped at the wood's 2 and 1/8 to mill, from 8/4; the strip 3/4 wide comes from 4/4 the same way.
+    expect([walnut.how, walnut.quarters, walnut.rip, walnut.thin]).toEqual(['turned', 8, 2.125, 1.5]);
+    expect([thin.how, thin.quarters, thin.rip]).toEqual(['turned', 4, 2.125]);
+    expect(buyWords(buyRows(list(strip('walnut', 7, 1.5)), 0.125, mine)[0])).toMatchObject({ lumber: '8/4', parts: [{ text: expect.stringMatching(/^seven pieces ripped at 2 1\/8″ and turned on edge, then milled 1 1\/2″ wide/) }] });
+    // With lumber that mills to 2 the strips are ripped at their width from it, as they always were.
+    expect(buyLines(list(strip('walnut', 7, 1.5)), 0.125, USUAL)[0]).toMatchObject({ how: 'milled', quarters: 10, rip: 1.625 });
+    // A strip wider than any lumber mills to, in wood thicker still, is not made either way.
+    expect(buyLines(list({ ...milled('walnut', 1, 2.25, 3, 18.5), wood: 3 }), 0.125, mine)[0]).toMatchObject({ how: 'milled', quarters: 0 });
+    // The Target board tile says the same: the thinnest lumber that mills to the widest strip, and no thinner board to settle for.
+    expect(lumberFor(2, 1.875, mine, 0.0625, 1.5)).toEqual({ quarters: 8, turned: true });
+    expect(lumberFor(2, 1.875, mine, 0.0625, 0.75)).toEqual({ quarters: 4, turned: true });
+    // A strip as wide as the wood is thick gains nothing by turning, and lumber that mills to the wood is used flat.
+    expect(lumberFor(2, 1.875, mine, 0.0625, 2)).toEqual({ quarters: 0, thinner: { quarters: 8, finishes: 1.75 } });
+    expect(lumberFor(2, 1.875, USUAL, 0.0625, 1.5)).toEqual({ quarters: 10, thinner: { quarters: 8, finishes: 1.75 } });
+  });
+
   it('the Starting wood tile says which lumber is bought and what each mills to: the buy list uses only that, a board too thick for it is said so, and wood that mills thicker makes a thicker board', () => {
     // Unset, every thickness is bought and mills to 1/8 under.
     expect(USUAL.map((l) => [l.quarters, l.use, l.milled])).toEqual([[4, true, 0.875], [5, true, 1.125], [6, true, 1.375], [8, true, 1.875], [10, true, 2.375], [12, true, 2.875], [16, true, 3.875]]);
