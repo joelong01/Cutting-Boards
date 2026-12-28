@@ -477,7 +477,10 @@ Click **Instructions** in the toolbar.
   you say your boards come out at 2″. The buy list asks only for lumber that is ticked, by what
   it mills to. On an edge-grain board **Board up to** is the thickest board each lumber makes,
   and asking for a board thicker than any ticked lumber makes is flagged under Dimensions, with
-  the thickness that does fit. The settings are kept with the design and carried to the next.
+  the thickness that does fit. Wood thicker than any ticked lumber is still made when the strips
+  are narrow enough: each is ripped as wide as the wood is thick from lumber that mills to the
+  strip's width, and turned on edge. The tile and the buy list then name that lumber and say so.
+  The settings are kept with the design and carried to the next.
 - The note under the strips says how big the glued panel is. On a board that is cross cut, the
   panel is longer than the board, and the note says why: the saw kerf between slices and the
   trim at each end come out of it.
@@ -854,6 +857,12 @@ editing. A design is a pattern, not a grain: its name and description say nothin
 grain is on top, and each is listed once (single wood is one design, not one for each grain). The
 starting designs are also listed under **New** at their default sizes. Each opens
 in the grain it is usually made in, and the switch on the board changes it.
+
+One design asks for something before it is started. **Accent band** is one wood with a band near one edge: a wide
+strip of a second wood between thin lines of a third. Picked, it shows **Main wood**, **Big accent**, **Small accent**
+and **Drawing to inlay (SVG)** under the list, and its picture is drawn again as each is set. The strips of the main
+wood are all one width, as near 1 1/2″ as divides the width evenly. A drawing is inlaid in the big accent's wood, low
+in the corner away from the band and clear of a juice groove, at its own size unless that is too big for the corner.
 
 **The 3D board** (tumbling blocks) is diamonds in three woods, three round every point, that read
 as stacked cubes. No row of straight cuts through a striped panel makes that, so its strips are
@@ -1574,8 +1583,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 900 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 119 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 912 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 120 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

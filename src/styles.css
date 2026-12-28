@@ -553,6 +553,9 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .wizard-examples button.on { outline: 3px solid var(--accent, #1f6fd0); outline-offset: -1px; }
 .wizard-pick { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 10px 0 2px; background: var(--card); }
 .wizard-pick .note { flex: 1; margin: 0; }
+/* What a picked design asks for before it is started: it stays in view above the buttons. */
+.wizard-asks { position: sticky; bottom: 44px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 10px 0 6px; background: var(--card); border-top: 1px solid var(--line, #ddd); }
+.wizard-asks .note { flex-basis: 100%; margin: 0; }
 
 /* The toolbar's Add step menu: where the step will go, then each step that can be added. */
 .add-menu { min-width: 340px; max-height: 70vh; overflow-y: auto; }

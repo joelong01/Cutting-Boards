@@ -210,7 +210,7 @@ describe('dimensions: notation, rounding and the thinnest strip', () => {
     const offers = catalog({ length: 16, width: 12, thickness: 1.5 });
     // Easiest first, a level at a time.
     expect(offers.map((o) => `${o.level}: ${o.label}`)).toEqual([
-      'beginner: Single wood', 'beginner: Stripes', 'beginner: Stripes in a border', 'beginner: Checkered squares', 'beginner: Chess board',
+      'beginner: Single wood', 'beginner: Stripes', 'beginner: Accent band', 'beginner: Stripes in a border', 'beginner: Checkered squares', 'beginner: Chess board',
       'intermediate: Brick (running bond)', 'intermediate: Grid', 'intermediate: Bordered brick', 'intermediate: Chevron',
       'advanced: Double border', 'advanced: Basket weave', 'advanced: 3D Board',
     ]);
