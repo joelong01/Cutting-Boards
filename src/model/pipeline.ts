@@ -1,6 +1,6 @@
 import { Defaults } from './defaults';
-import { BEVEL_TITLE, BOARDS_TITLE, EMPTY, PICK_TITLE, act, failed, type Action, type Names } from './actions';
-import { AS_ASKED, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, type Sizing } from './design';
+import { BEVEL_TITLE, BOARDS_TITLE, DIVIDE_TITLE, EMPTY, PICK_TITLE, act, failed, type Action, type Names } from './actions';
+import { AS_ASKED, DEFAULT_DIMENSIONS, dimensionsOf, layupOf, milledStrips, sizingOf, withAlong, type Sizing } from './design';
 import { inches, roundTo } from './fractions';
 import { BOARD_SIDES, finishOf } from './finish';
 import { grooveBroken } from './groove';
@@ -198,17 +198,27 @@ export function performEach(prev: Stage, actions: Action[], title: string, names
  * The stages of one step as a single stage under `title`: the work as the last leaves it, with
  * every instruction in turn, all the stock, and any warnings. This is the step seen whole, which
  * is what a step's card in the list shows and what sizes are read from.
+ *
+ * Its sizes are written for the tool of the step's own last operation. The cross cut of one long
+ * panel into its boards (`DIVIDE_TITLE`) is put after the last step's own and is not one of them:
+ * a board made flat and then cut apart is still a card about making flat.
  */
 function whole(parts: Stage[], title: string): Stage {
   if (parts.length === 1) return parts[0];
   const stock = parts.flatMap((p) => p.stock ?? []);
   const warning = parts.map((p) => p.warning).filter(Boolean).join(' ');
-  return {
+  const out: Stage = {
     ...parts[parts.length - 1], title,
     summary: parts.map((p) => p.summary).filter(Boolean).join(' '),
     stock: stock.length ? stock : undefined,
     warning: warning || undefined,
   };
+  const own = [...parts].reverse().find((p) => p.title !== DIVIDE_TITLE);
+  if (own && own !== parts[parts.length - 1]) {
+    if (own.job) out.job = own.job;
+    else delete out.job;
+  }
+  return out;
 }
 
 /** Do a run of actions as one step and return the one stage that shows it whole: see `performEach` and `whole`. */
@@ -369,9 +379,16 @@ export const LONGEST_BATCH = 144;
  * the recipe shown is then one board's, and this says why. Null when nothing is asked for, when
  * the recipe takes no batch, when the batch is made, and when even one board's slices cannot be
  * cut: that is the cross cut's own error, and it says so itself.
+ *
+ * The same for a board that is one glue-up, asked for several times over (`splitPlan`): its one
+ * panel is cut into the boards, and this says so when that panel's strips would be too long to
+ * buy (`splitOf`).
  */
 export function batchProblem(design: Design): string | null {
   const boards = Math.floor(design.batch?.boards ?? 1) || 1, spare = Math.floor(design.batch?.spare ?? 0) || 0;
+  // A board that is one glue-up, asked for several times over, whose one long panel would be too long.
+  const plan = splitPlan(design);
+  if (plan) return splitOf(design) ? null : `${plan.boards} boards cannot be cut from one glue-up: its strips would be over ${LONGEST_BATCH / 12} feet long. These steps and this wood are for one board. Ask for fewer boards.`;
   if (!(boards > 1 || spare > 0) || !canBatch(design) || batchOf(design)) return null;
   if (!slicesCut(design, layupOf(design).length, sizingOf(design))) return null;
   const spares = Math.min(MOST_SPARE, spare);
@@ -392,6 +409,53 @@ export function canBatch(design: Pick<Design, 'steps' | 'stock'>): boolean {
   return !design.stock && first?.type === 'strips' && !first.blocks && cut?.type === 'crosscut' && cut.angle === 0
     && design.steps.slice(1, at).every((s) => s.type === 'glue' || s.type === 'flatten' || s.type === 'trim')
     && !design.steps.some((s) => s.type === 'panel' || s.type === 'combine' || s.type === 'rip');
+}
+
+/**
+ * Whether a design's recipe can make several boards by gluing its one panel up longer and cross
+ * cutting it into boards (`splitOf`): the board is its first glue-up as it lies, strips that are
+ * glued, trimmed and made flat and nothing else; it is not a 3D board; and it is not started from
+ * wood on hand, which counts its boards its own way (`Stock.copies`).
+ */
+export function canSplit(design: Pick<Design, 'steps' | 'stock'>): boolean {
+  const first = design.steps[0];
+  return !design.stock && first?.type === 'strips' && !first.blocks && design.steps.some((s) => s.type === 'glue')
+    && design.steps.slice(1).every((s) => s.type === 'glue' || s.type === 'flatten' || s.type === 'trim');
+}
+
+/**
+ * What asking for more than one board comes to on a board that is one glue-up (`canSplit`),
+ * whatever its length: null when one board is asked for, the recipe does not take it, or one
+ * board's own recipe does not end in a sound panel. `each` is one board's length as its own
+ * recipe leaves it, found by running the recipe, so it is right whatever is trimmed off and
+ * however the sizes round. `kerf` is the design's saw kerf. `length` is the stock length: one
+ * board's stock, and a board and a kerf for each board more, rounded up to the design's step.
+ */
+function splitPlan(design: Design): { boards: number; each: number; kerf: number; length: number } | null {
+  if (!canSplit(design)) return null;
+  const boards = Math.max(1, Math.min(MOST_BOARDS, Math.floor(design.batch?.boards ?? 1) || 1));
+  if (boards === 1) return null;
+  const sizing = sizingOf(design);
+  let at = EMPTY;
+  for (const step of design.steps) {
+    const made = stepStages(at, step, (id) => id, sizing);
+    at = made[made.length - 1];
+    if (at.error) return null;
+  }
+  if (at.kind !== 'panel') return null;
+  const each = at.size[0], kerf = Math.max(0, sizing.kerf ?? DEFAULT_DIMENSIONS.kerf ?? 0);
+  const long = roundTo(layupOf(design).length, sizing.grid) + (boards - 1) * (each + kerf);
+  return { boards, each, kerf, length: sizing.grid > 0 ? Math.ceil(long / sizing.grid - 1e-9) * sizing.grid : long };
+}
+
+/**
+ * The several boards a design makes from one long glue-up cross cut into boards (`splitPlan`),
+ * or null when it makes one: when one is asked for, the recipe does not take it (`canSplit`), or
+ * the strips would be longer than `LONGEST_BATCH`, which `batchProblem` says in words.
+ */
+export function splitOf(design: Design): { boards: number; each: number; kerf: number; length: number } | null {
+  const plan = splitPlan(design);
+  return plan && plan.length <= LONGEST_BATCH + 1e-9 ? plan : null;
 }
 
 /**
@@ -468,22 +532,29 @@ function ripSpares(design: Design, stage: Stage, names: Names) {
  * the rest are made from the board as measured, `asBuilt`, and marked `exact`), the stages of an inlay among them if it has one
  * (`inlayStages`, written for the Shaper Origin as `shaper` sets it up; a juice groove is too when `shaper.groove` says the Origin cuts it, see `grooveStages`), and one for sanding and oiling. Warnings are added to both views of a step, and
  * the instructions say where a size is set for good (`sayLastChances`).
+ *
+ * Several boards from a board that is one glue-up (`splitOf`): the strips are longer, and the cross cut of the panel into its boards
+ * (a `divide` stage) is put after the last step's own operations in `parts`, so the last step ends in one board and is seen whole as
+ * one. Every finishing stage is then one board's, and the wood it asks for is counted once for each board.
  */
 function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): { parts: Stage[][]; steps: Stage[]; finishing: Stage[] } {
   const parts: Stage[][] = [];
   const sizing = sizingOf(design);
   // More than one board from the first glue-up, or slices to spare: longer stock, then a pick after the first cross cut.
   const batch = batchOf(design);
+  // Or more than one board from a board that is one glue-up: longer stock, cross cut into boards once the panel is made.
+  const split = batch ? null : splitOf(design);
+  const longer = batch?.length ?? split?.length;
   let at = EMPTY;
   /** How many slices one board takes, once the first cross cut has been made and picked from: 0 until then. */
   let picked = 0;
   let shared = false;
   design.steps.forEach((step, i) => {
-    const made = stepStages(at, batch && i === 0 && step.type === 'strips' ? { ...step, length: batch.length } : step, names, sizing);
+    const made = stepStages(at, longer !== undefined && i === 0 && step.type === 'strips' ? { ...step, length: longer } : step, names, sizing);
     const last = made[made.length - 1];
     if (i === 0) ripSpares(design, made[0], names);
     // A batch asked for that cannot be cut: the recipe is one board's, and the first step says so.
-    const problem = i === 0 && !batch ? batchProblem(design) : null;
+    const problem = i === 0 && !batch && !split ? batchProblem(design) : null;
     if (problem && !made[0].error) made[0].warning = [made[0].warning, problem].filter(Boolean).join(' ');
     if (batch && !picked && step.type === 'crosscut' && !last.error) {
       picked = batch.keep;
@@ -504,6 +575,8 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
     parts.push(made);
     at = made[made.length - 1];
   });
+  // The one long panel is cut into its boards when it is made: the cut is the last operation of the last step, and what leaves is one board.
+  if (split && parts.length && !at.error && at.kind === 'panel') parts[parts.length - 1].push(act(at, { type: 'divide', boards: split.boards, length: split.each, kerf: split.kerf }, names));
   // A design always has something to show, even one with no steps at all.
   if (!parts.length) parts.push([failed(EMPTY, STEPS.strips.title, 'This design has no steps. Start a new board.')]);
   sayLastChances(design, parts);
@@ -637,6 +710,15 @@ function build(design: Design, names: Names, shaper: OriginUse = BEST_SHAPER): {
       // A side detail with a side picked is cut across the board's thickness, so that is measured too.
       const across = finish.sides.on && Object.values(finish.sides.each).some((c) => c !== 'none');
       finishing.unshift(...first, measureStage(glued, last, hasInlay ? { designed: finish.inlay, cut: inlay, deep: pocketDepthWords(inlay.depth, shaper), wood } : undefined, across));
+    }
+  }
+  // Each of the boards cut from one long panel is finished, so the wood a finishing step takes is needed once for each board: the
+  // step's wood is counted that many times, and the step says so.
+  if (split) {
+    for (const stage of finishing) {
+      if (!stage.stock?.length || stage.error) continue;
+      stage.stock = stage.stock.map((l) => ({ ...l, count: l.count * split.boards }));
+      stage.summary += ` This is the wood for one board: mill it ${split.boards} times over, once for each board.`;
     }
   }
   return { parts, steps, finishing };

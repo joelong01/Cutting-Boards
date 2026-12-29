@@ -367,8 +367,8 @@ describe('the same pattern in the other grain', () => {
       expect(validateDesign(JSON.parse(JSON.stringify(two))).batch, grain).toEqual({ boards: 2, spare: 1, strips: 0 });
       expect(validateDesign({ ...JSON.parse(JSON.stringify(two)), batch: { boards: 2.7, spare: -3 } }).batch, grain).toEqual({ boards: 2, spare: 0, strips: 0 });
     }
-    // A recipe with no cross cut, one cut at an angle and a 3D board do not take it.
-    for (const key of ['edge-grain-stripes', 'chevron', 'tumbling-blocks']) {
+    // A recipe cut at an angle and a 3D board do not take it. (One with no cross cut makes its boards another way: split.test.ts.)
+    for (const key of ['chevron', 'tumbling-blocks']) {
       const d = PRESETS.find((p) => p.key === key);
       if (!d) continue;
       const asked: Design = { ...d.make(), batch: { boards: 2, spare: 1 } };

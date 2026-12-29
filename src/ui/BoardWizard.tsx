@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Defaults } from '../model/defaults';
 import { newId } from '../model/ids';
 import { run } from '../model/pipeline';
-import { LEVELS, catalog, type Offer } from '../model/presets';
+import { BAND_WOODS, LEVELS, catalog, type BandChoice, type Offer } from '../model/presets';
 import { BUILTIN_SPECIES } from '../model/species';
+import { readSvg } from '../model/svg';
 import { DEFAULT_ASK, STOCK_STRIPES, some, stockChoices, type StockAsk, type StockChoice, type StockResult } from '../model/stock';
 import type { Design, Dimensions, RoughBoard, Species, Stage, Stock, StockUse } from '../model/types';
 import { showText } from '../model/units';
@@ -74,7 +75,8 @@ const sameSize = (a: Design['target'], b: Design['target']) =>
  * and which grain is on top are changed like any other board's: end grain or edge grain is not a
  * kind of board here, only whether the recipe stands the slices up. The chess board is eight
  * squares each way, as wide as the board asked for; the double border board is a whole number of
- * blocks, the nearest to the size.
+ * blocks, the nearest to the size. The accent band board alone asks for something first: picked,
+ * it shows its three woods and a drawing to inlay under the list, and its picture follows them.
  *
  * The first page has a second way in, "Start from the wood I have": a row for each rough board
  * on the rack, and the few things the wood cannot say (which grain, how thick, the biggest board
@@ -109,6 +111,39 @@ export function BoardWizard({ initial, startAtDesigns, startFromWood, stock, dim
   const sizeText = (st: Stage) =>
     `${inches(Math.max(st.size[0], st.size[2]))} × ${inches(Math.min(st.size[0], st.size[2]))} × ${inches(st.size[1])}`;
   const candidates = useMemo(() => catalog(target), [target]);
+  // The woods of an accent band board and the drawing inlaid in it: asked for when that design is picked.
+  const [band, setBand] = useState<BandChoice>(BAND_WOODS);
+  // What was read from the drawing's file, or why it could not be read.
+  const [bandNote, setBandNote] = useState('');
+  // The choices as they stand, for the examples to be drawn from when the page is opened again.
+  const bandNow = useRef(band);
+  bandNow.current = band;
+  /** One design on offer, built and drawn. */
+  const example = (candidate: Offer): Example => {
+    const design = candidate.make();
+    const stages = run(design);
+    const final = stages[stages.length - 1];
+    return { ...candidate, design, final, image: final.error ? '' : snapshot(final) };
+  };
+  /** The designs on offer with the accent band board made of what has been chosen for it. */
+  const offered = (choice: BandChoice): Offer[] => catalog(target, choice);
+  /** Change what the accent band board is made of, and draw its picture again. */
+  const chooseBand = (next: BandChoice) => {
+    setBand(next);
+    const made = offered(next).find((o) => o.asks === 'band');
+    if (made) setExamples((list) => list.map((ex) => (ex.key === made.key ? example(made) : ex)));
+  };
+  /** Read a drawing to inlay from an SVG file, and say what came in or why it could not be read. */
+  const takeDrawing = async (file: File) => {
+    try {
+      const drawing = readSvg(await file.text());
+      const n = drawing.shapes.length;
+      chooseBand({ ...band, drawing: { name: file.name, drawing } });
+      setBandNote(`${n} ${n === 1 ? 'outline' : 'outlines'} from ${file.name}.`);
+    } catch (e) {
+      setBandNote(`${file.name} could not be read: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   // Sizing and drawing an example takes a moment, so add them one per tick: the page paints
   // first and each card appears as it is ready, instead of the dialog freezing until all are done.
@@ -118,14 +153,11 @@ export function BoardWizard({ initial, startAtDesigns, startFromWood, stock, dim
     setPicked(null);
     let timer = 0;
     /** Build example i, show it, and schedule the next one. */
+    const all = offered(bandNow.current);
     const next = (i: number) => {
-      if (i >= candidates.length) return;
-      const candidate = candidates[i];
-      const design = candidate.make();
-      const stages = run(design);
-      const final = stages[stages.length - 1];
-      const example = { ...candidate, design, final, image: final.error ? '' : snapshot(final) };
-      setExamples((list) => [...list, example]);
+      if (i >= all.length) return;
+      const one = example(all[i]);
+      setExamples((list) => [...list, one]);
       timer = window.setTimeout(() => next(i + 1), 0);
     };
     timer = window.setTimeout(() => next(0), 30);
@@ -365,6 +397,26 @@ export function BoardWizard({ initial, startAtDesigns, startFromWood, stock, dim
                 </div>
               </div>
             ))}
+            {chosenBySize?.asks === 'band' && (
+              <div className="wizard-asks">
+                <label className="field"><span>Main wood</span><SpeciesSelect name="Main wood" value={band.main} species={BUILTIN_SPECIES} onChange={(main) => chooseBand({ ...band, main })} /></label>
+                <label className="field"><span>Big accent</span><SpeciesSelect name="Big accent" value={band.big} species={BUILTIN_SPECIES} onChange={(big) => chooseBand({ ...band, big })} /></label>
+                <label className="field"><span>Small accent</span><SpeciesSelect name="Small accent" value={band.small} species={BUILTIN_SPECIES} onChange={(small) => chooseBand({ ...band, small })} /></label>
+                <label className="field wizard-drawing" title="An SVG drawing to inlay in the big accent's wood, low in the corner away from the band. It can be moved, sized and given other woods once the board is open.">
+                  <span>Drawing to inlay (SVG)</span>
+                  <input
+                    type="file" accept=".svg,image/svg+xml" aria-label="Drawing to inlay"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void takeDrawing(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {band.drawing && <button onClick={() => { chooseBand({ main: band.main, big: band.big, small: band.small }); setBandNote(''); }}>No drawing</button>}
+                {bandNote && <p className="note">{bandNote}</p>}
+              </div>
+            )}
             <footer className="wizard-pick">
               <button onClick={() => setPage(1)}>◀ Size</button>
               <span className="note">{chosen ? chosen.label : 'Click a design to pick it, or double-click to start it.'}</span>

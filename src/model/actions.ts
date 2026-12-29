@@ -52,6 +52,11 @@ export type Action =
    */
   | { type: 'pick'; keep: number; boards: number }
   /**
+   * Cross cut a panel glued up long enough for `boards` boards into those boards, each `length`
+   * long, losing `kerf` between them. What is on the bench afterwards is one board.
+   */
+  | { type: 'divide'; boards: number; length: number; kerf: number }
+  /**
    * Saw a panel across into slices `width` wide, the blade `angle` degrees off square, losing
    * `kerf` between them. With `blade`, the blade is thinner than that: each cut is sawing out a
    * spacer `kerf` wide and takes more than one pass.
@@ -116,6 +121,9 @@ export type ActionType = Action['type'];
 /** What picking the slices for each board is called: the stage a batch of boards adds after the first cross cut. */
 export const PICK_TITLE = 'Pick the slices';
 
+/** What cross cutting one long panel into several boards is called: the stage that asking for more than one board adds to a board made of one glue-up. */
+export const DIVIDE_TITLE = 'Cut the panel into boards';
+
 /** What each action is called when it is run on its own. A step gives its stage its own title. */
 const TITLES: Record<ActionType, string> = {
   rip: 'Rip the strips',
@@ -124,6 +132,7 @@ const TITLES: Record<ActionType, string> = {
   setAside: 'Set the slices aside',
   interleave: 'Interleave the slices',
   pick: PICK_TITLE,
+  divide: DIVIDE_TITLE,
   crosscut: 'Cross cut',
   rotate: 'Turn',
   shift: 'Offset',
@@ -562,7 +571,36 @@ function pick(prev: Stage, a: Extract<Action, { type: 'pick' }>): Stage {
     ? `Look over the ${made} slices and pick the best ${used}: ${a.keep} for each of the ${a.boards} boards.${spares} `
       + `From here on each step is shown for one board: do it ${a.boards} times, once for each board.`
     : `Look over the ${made} slices and pick the best ${a.keep} for the board.${spares}`;
-  return stage('slices', prev.slices.slice(0, a.keep).map((s) => ({ pieces: s.pieces })), title, summary);
+  const out = stage('slices', prev.slices.slice(0, a.keep).map((s) => ({ pieces: s.pieces })), title, summary);
+  if (a.boards > 1) out.boards = a.boards;
+  return out;
+}
+
+/**
+ * Cross cut a panel that was glued up long enough for several boards into those boards: see the
+ * `divide` action. The work that leaves is one board, the first, since every later step is
+ * shown for one board; the instruction says how many are cut and that the rest of the steps are
+ * done on each. What is left past the last board is an offcut.
+ */
+function divide(prev: Stage, a: Extract<Action, { type: 'divide' }>): Stage {
+  const title = TITLES.divide;
+  if (prev.kind !== 'panel') return failed(prev, title, 'This works on a glued panel.');
+  const kerf = Math.max(0, a.kerf);
+  const pieces = prev.slices[0].pieces;
+  const b = bbox(pieces);
+  const long = b.max[0] - b.min[0], need = a.boards * a.length + (a.boards - 1) * kerf;
+  if (!(a.boards > 1) || !(a.length > 0) || need > long + 1e-6) return failed(prev, title, `The panel is too short to cut into ${a.boards} boards. Make the stock longer.`);
+  const board = pieces.flatMap((p) => {
+    const c = clipAxis(p, 0, b.min[0], b.min[0] + a.length);
+    return c && volume(c) > 1e-9 ? [c] : [];
+  });
+  const offcut = long - need;
+  const out = stage('panel', [{ pieces: board }], title,
+    `Cross cut the panel into ${a.boards} boards, each ${inches(a.length)} long (kerf ${inches(kerf)}).`
+    + (offcut > 1e-6 ? ` The last ${inches(offcut)} is an offcut.` : '')
+    + ` From here on each step is shown for one board: do it ${a.boards} times, once for each board.`);
+  out.boards = a.boards;
+  return out;
 }
 
 /** Apply one move (turn, flip or slide) to the selected slices and leave the rest alone, recording the motion for animation. */
@@ -1398,6 +1436,7 @@ export const ACTIONS: { [K in ActionType]: Apply<K> } = {
   setAside,
   interleave,
   pick,
+  divide,
   crosscut,
   rotate,
   shift,

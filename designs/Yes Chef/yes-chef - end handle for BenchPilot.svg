@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:shaper="http://www.shapertools.com/namespaces/shaper" width="313mm" height="44mm" viewBox="0 0 313 44">
+<path d="M0 0H313V44H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="side" data-role="guide" />
+<path d="M111.2562 14.8562L201.7437 14.8562C205.6891 14.8562 208.8875 18.0546 208.8875 22L208.8875 22C208.8875 25.9454 205.6891 29.1437 201.7437 29.1437L111.2562 29.1437C107.3109 29.1437 104.1125 25.9454 104.1125 22L104.1125 22C104.1125 18.0546 107.3109 14.8562 111.2562 14.8562Z" fill="#808080" stroke="none" shaper:cutDepth="12.7mm" id="handle" data-role="handle" />
+</svg>

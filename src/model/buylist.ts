@@ -68,9 +68,11 @@ export interface BuyLine {
    * How the pieces come out of the lumber. `milled`: ripped at their rough width from lumber as
    * thick as they are. `edge`: too thin to mill, so ripped off the edge of a board planed to
    * their other side. `resawn`: too thin to mill and too wide for that, so strips as wide as
-   * they are are ripped and each is resawn into `per` of them.
+   * they are are ripped and each is resawn into `per` of them. `turned`: a strip of a glue-up
+   * taller than any lumber bought mills to, so ripped as wide as it is tall from lumber that mills
+   * to its width, and turned on edge.
    */
-  how: 'milled' | 'edge' | 'resawn';
+  how: 'milled' | 'edge' | 'resawn' | 'turned';
   /** How many pieces, and how long each is cut, rough. */
   count: number;
   each: number;
@@ -122,17 +124,25 @@ export function lumberSizes(dimensions: Pick<Dimensions, 'lumber'> | undefined, 
 
 /**
  * The lumber the wood of a board whose slices lie flat comes from, and what the next thinner
- * lumber would make. `start` is the thickness the wood goes into the first glue-up at, `finished`
+ * lumber would make, or the lumber its strips are turned on edge from. `start` is the thickness the wood goes into the first glue-up at, `finished`
  * what the board finishes at from it, `sizes` the lumber (`lumberSizes`), of which only what the
  * person buys counts, and `grid` the design's rounding step. `quarters` is the thinnest lumber
  * that mills to the wood, or 0 when none does. `thinner` is the lumber one size down, or the
  * thickest there is when none holds the wood, and the thickest board it makes with the same
  * flattening, on the rounding step: 8/4 milling to 1 7/8, less two flattenings of 1/16, makes
  * 1 3/4. It is left out when there is no thinner lumber.
+ *
+ * `widest` is the widest strip of the first glue-up, when the wood is strips. Wood thicker than
+ * any lumber bought mills to is then no dead end: a strip is ripped as wide as the wood is
+ * thick and turned on edge, and the lumber has only to mill to the strip's width. The answer is
+ * then the thinnest lumber that mills to the widest strip, with `turned` set and no `thinner`:
+ * there is no need to finish thinner.
  */
-export function lumberFor(start: number, finished: number, sizes: LumberSize[], grid: number): { quarters: number; thinner?: { quarters: number; finishes: number } } {
+export function lumberFor(start: number, finished: number, sizes: LumberSize[], grid: number, widest?: number): { quarters: number; turned?: true; thinner?: { quarters: number; finishes: number } } {
   const bought = sizes.filter((l) => l.use).sort((a, b) => a.quarters - b.quarters);
   const from = bought.find((l) => l.milled >= start - 1e-9);
+  const onEdge = !from && widest !== undefined && widest > 0 ? bought.find((l) => l.milled >= widest - 1e-9) : undefined;
+  if (onEdge) return { quarters: onEdge.quarters, turned: true };
   const quarters = from?.quarters ?? 0;
   // The lumber that mills thickest of what does not hold the wood.
   const below = bought.filter((l) => l.milled < start - 1e-9).reduce<LumberSize | undefined>((best, l) => (!best || l.milled > best.milled ? l : best), undefined);
@@ -156,7 +166,9 @@ export function boardFrom(milled: number, start: number, finished: number, grid:
  *
  * Lumber is chosen from `sizes` (`lumberSizes`), of which only what the person buys counts: the
  * thinnest sold that mills to what the piece needs. A strip of a glue-up comes from lumber that
- * mills to the thickness it is glued up at, however narrow it is ripped (`StockLine.wood`). Any
+ * mills to the thickness it is glued up at, however narrow it is ripped (`StockLine.wood`); when
+ * no lumber bought mills that thick, it is ripped as wide as that thickness from lumber that
+ * mills to its width, and turned on edge (`turned`). Any
  * other piece that is milled comes from lumber that mills to its thickness and is ripped at its
  * rough width. A piece too thin to mill is ripped off the edge of a board planed to its other
  * dimension: its lumber mills to that, each piece takes its own thickness and a kerf of the
@@ -179,18 +191,21 @@ export function buyLines(cutList: CutList, asked: number, sizes?: LumberSize[]):
   return cutList.lines.filter((l) => l.count > 0 && !l.spacer).map((l): BuyLine => {
     // The cut list names the smaller side of a piece its thickness, so that is the thin one.
     const planed = l.width;
-    const how: BuyLine['how'] = !l.ripped ? 'milled' : planed + allowance.thickness <= RIP_OFF_EDGE + 1e-9 ? 'edge' : 'resawn';
+    const cut: BuyLine['how'] = !l.ripped ? 'milled' : planed + allowance.thickness <= RIP_OFF_EDGE + 1e-9 ? 'edge' : 'resawn';
     /** How many resawn pieces a strip of lumber that mills to `milled` gives. */
     const sawn = (milled: number) => fits(milled, l.thickness, kerf);
     // A strip of the first glue-up taller than it is wide is ripped from wood of the starting thickness, not from thinner wood stood on edge.
-    const stood = how === 'milled' && l.wood !== undefined && l.wood > l.thickness + 1e-9;
-    // What the lumber has to mill to: the wood's thickness, or for a thin piece the board it is ripped off the edge of.
-    const need = stood ? l.wood! : how === 'milled' ? l.thickness : planed;
+    const stood = cut === 'milled' && l.wood !== undefined && l.wood > l.thickness + 1e-9;
+    // Unless no lumber bought mills to the starting thickness and some mills to the strip's width: then the strip is ripped as wide as
+    // the wood is thick from that lumber, and turned on edge.
+    const how: BuyLine['how'] = stood && !bought.some((b) => b.milled >= l.wood! - 1e-9) && bought.some((b) => b.milled >= l.thickness - 1e-9) ? 'turned' : cut;
+    // What the lumber has to mill to: the wood's thickness, for a strip turned on edge its width, or for a thin piece the board it is ripped off the edge of.
+    const need = how === 'turned' ? l.thickness : stood ? l.wood! : how === 'milled' ? l.thickness : planed;
     const from = how === 'resawn' ? bought.find((b) => sawn(b.milled) >= 1) : bought.find((b) => b.milled >= need - 1e-9);
     const quarters = from?.quarters ?? 0;
     const per = how === 'resawn' && from ? Math.max(1, sawn(from.milled)) : 1;
     const strips = Math.max(1, Math.ceil(l.count / per));
-    const rip = how === 'edge' ? l.thickness : stood ? l.thickness + allowance.width : l.rough.width;
+    const rip = how === 'edge' ? l.thickness : how === 'turned' ? l.wood! + allowance.width : stood ? l.thickness + allowance.width : l.rough.width;
     // A thin line has a kerf after every one, the last between it and what is held, and that inch beyond.
     const edge = allowance.width + (how === 'edge' ? kerf + HOLD : 0);
     const options: BuyOption[] = [];
@@ -272,7 +287,8 @@ export function buyWords(row: BuyRow): BuyWords {
     const extra = line.strips * line.per - line.count;
     const pieces = line.how === 'edge' ? `${some(line.count, 'line')} ${inches(line.thin)} thick, ripped off the edge of a board planed to ${inches(line.planed)}`
       : line.how === 'resawn' ? `${some(line.count, 'piece')} ${inches(line.thin)} thick, resawn ${line.per === 1 ? 'one from each of' : `${counted(line.per)} to a strip from`} ${some(line.strips, 'strip')} ripped at ${inches(line.rip)}${extra ? `, which makes ${counted(extra)} more than is wanted` : ''}`
-        : `${some(line.count, 'piece')} ripped at ${inches(line.rip)}`;
+        : line.how === 'turned' ? `${some(line.count, 'piece')} ripped at ${inches(line.rip)} and turned on edge, then milled ${inches(line.thin)} wide`
+          : `${some(line.count, 'piece')} ripped at ${inches(line.rip)}`;
     const lie = layout(option);
     return { use: line.use, text: `${pieces}${lie ? `, ${lie}` : ''}${row.parts.length > 1 ? `, from ${inches(option.length)} of the length` : ''}.` };
   });

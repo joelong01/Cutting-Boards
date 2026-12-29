@@ -601,6 +601,17 @@ describe('a side detail at the Shaper Origin', () => {
     const stages = mine(run(d, names, HAND));
     expect(stages.map((s) => s.title)).toEqual([ATTACH_TITLE, 'Sheet pan space: rout the space']);
     expect(stages[1].sides![0].pan!.face).toBe(true);
+    {
+      // An inside corner of the space, seen from below, is drawn as a curve: all the way round its 1/8″ quarter circle the wood starts
+      // within 0.002″ of the true arc. Three flats to a corner stood 0.004″ off it between them, and read as a nick.
+      const plan = stages[1].sides![0], q = 0.125;
+      const cx = plan.from + q, cz = Z - plan.wide + q;
+      for (let a = 0; a <= 90; a += 7.5) {
+        const cos = Math.cos((a * Math.PI) / 180), sin = Math.sin((a * Math.PI) / 180);
+        expect(wood(stages[1], [cx - (q - 0.001) * cos, 0.1, cz - (q - 0.001) * sin]), `in the space at ${a}°`).toBe(false);
+        expect(wood(stages[1], [cx - (q + 0.002) * cos, 0.1, cz - (q + 0.002) * sin]), `wood at ${a}°`).toBe(true);
+      }
+    }
     expect(stages[0].actions![0]).toContain('bottom face up, with edge A toward the Workstation\'s tape, edge B toward you and end B on your left');
     expect(stages[0].summary).toContain('The board lies face down for this, as the card has it: the space is cut through the bottom face, as deep as it is high. The board must not move until the space is cut.');
     expect(stages[1].summary.startsWith('Rout a space for a sheet pan in the bottom face, in the middle of edge B: 13 1/2″ long, 1/2″ in from the edge and 1 3/16″ deep, open to the edge. '

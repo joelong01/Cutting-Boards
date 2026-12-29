@@ -14,3 +14,7 @@ release/
 
 # The package the web upload makes, when it is left behind
 /*-app.zip
+
+# Designs: what is exported from a board is made again from it, and is big
+designs/**/*.pdf
+designs/**/*.mp4

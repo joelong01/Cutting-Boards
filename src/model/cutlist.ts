@@ -56,6 +56,8 @@ export interface CutList {
   finished: [number, number, number];
   /** Finished volume over rough stock volume. */
   yield: number;
+  /** How many boards alike the wood makes: 1 unless the design asks for more from one glue-up (`Stage.boards`). */
+  boards: number;
   /** One for each stage that has something to say. `actions` is what the stage does one action at a time, where it says (`Stage.actions`). `warning` is the stage's warning or error, if it has one; `job` is the stage's (`Stage.job`), which says whose units its sizes are written in. `entered` is what the step that measures the board says was typed into the app, and what that means (`Stage.entered`). */
   operations: { title: string; text: string; warning?: string; job?: Stage['job']; actions?: string[]; exact?: true; screens?: OriginScreen[]; entered?: Stage['entered'] }[];
   allowance: Allowance;
@@ -77,6 +79,8 @@ function asBoard(l: StockLine): StockLine {
  * produced, and the rough size to cut first, which adds the design's milling allowance (except on
  * a dimension too thin to mill; see CutLine). Board
  * feet and yield are worked from the rough sizes, since that is the wood that has to be bought.
+ * Where the wood is for several boards alike (`Stage.boards`) the run ends in one of them, and the
+ * yield counts them all.
  */
 export function buildCutList(stages: Stage[], design?: Pick<Design, 'allowance'>): CutList {
   const allowance = design?.allowance ?? DEFAULT_ALLOWANCE;
@@ -99,12 +103,15 @@ export function buildCutList(stages: Stage[], design?: Pick<Design, 'allowance'>
   // Feet, when the board has them, are drawn under it: they are not its wood or its size.
   const last = [...stages].reverse().find((s) => s.finish !== 'feet') ?? stages[stages.length - 1];
   const finishedVolume = last.slices.reduce((v, s) => v + s.pieces.reduce((a, p) => a + volume(p), 0), 0);
+  // The wood of several boards alike makes that many of the board the run ends in.
+  const boards = Math.max(1, ...stages.map((s) => s.boards ?? 1));
   return {
     lines,
     boardFeet: [...bySpecies].map(([species, bf]) => ({ species, bf })),
     totalBf: stockVolume / 144,
     finished: last.size,
-    yield: stockVolume > 0 ? finishedVolume / stockVolume : 0,
+    yield: stockVolume > 0 ? (finishedVolume * boards) / stockVolume : 0,
+    boards,
     operations: stages.filter((s) => s.summary || s.error || s.warning)
       .map((s) => ({ title: s.title, text: s.summary, warning: s.error ?? s.warning, ...(s.job ? { job: s.job } : {}), ...(s.exact ? { exact: s.exact } : {}), ...(s.actions?.length ? { actions: s.actions } : {}), ...(s.screens?.length ? { screens: s.screens } : {}), ...(s.entered ? { entered: s.entered } : {}) })),
     allowance,

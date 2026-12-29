@@ -6,13 +6,13 @@ import { fitToTarget, squareOf, withAutoFit, withCounts, withSquare } from './mo
 import { convertGrain, grainOf, withGrain, type Grain } from './model/grain';
 import { withAutoName } from './model/naming';
 import { DEFAULT_DIMENSIONS, dimensionsOf, layupOf, sizingOf, withAlong, withLayup, woodSetsThickness } from './model/design';
-import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, builtDiffers, canBatch, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, originFilesOf, pieceCount, run, stepFits, stepNeeds, wholeSteps, withAnchors } from './model/pipeline';
+import { MOST_BOARDS, MOST_SPARE, STEP_TITLES, builtDiffers, canBatch, canSplit, spareStrips, takesSpareStrips, finishedBoard, matches, newStep, originFilesOf, pieceCount, run, stepFits, stepNeeds, wholeSteps, withAnchors } from './model/pipeline';
 import { LEVELS, PRESETS, catalog, customDesign, defaultDesign, designs, insertStep, levelOf, offerOf } from './model/presets';
 import { allSpecies, speciesById } from './model/species';
 import { fileBase, filesForOriginNote } from './model/shaper';
 import { hintsFor } from './model/hints';
 import {
-  desktop, download, exportDesign, exportFiles, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadSavedAs, loadTools, saveCurrent, saveSavedAs, saveTools, validateDesign, type LibraryEntry,
+  desktop, download, exportDesign, exportFiles, fileSafe, library as store, nameOfFile, offeredName, serialize, loadCurrent, loadSavedAs, loadTools, saveCurrent, saveSavedAs, saveTools, stampOf, validateDesign, type LibraryEntry, type RecentFile,
 } from './model/storage';
 import type { Design, Dimensions, LumberSize, Notation, Selector, Stage, Step } from './model/types';
 import { BEST_SHAPER, exactly, originFor, showStep, toolFor, writeWith, type Tools } from './model/tools';
@@ -29,6 +29,7 @@ import { pageTop, paginate, sheetHeight, unpaginate } from './ui/paginate';
 import { ROUNDINGS, showLength, showSize, unitsOf, usualRounding } from './model/units';
 import { UnitsContext } from './ui/show';
 import { Icon } from './ui/icons';
+import { Menu, type MenuEntry } from './ui/Menu';
 import { LayupEditor } from './ui/LayupEditor';
 import { ADDABLE, StepList } from './ui/StepList';
 import { Int, Len, takeUpTyping, toggle } from './ui/inputs';
@@ -213,10 +214,27 @@ export function App() {
     setSelected(i);
   };
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
-  /** Reload the list of saved designs, reporting a failure in the message bar. */
-  const refreshLibrary = useCallback(() => store.list().then(setLibrary, (e) => setMessage(`Could not list saved designs: ${String(e)}`)), []);
+  // On the desktop, the designs last opened or saved, wherever their files are: Open ▸ Recent.
+  const [recent, setRecent] = useState<RecentFile[]>([]);
+  /** Reload what the Open menu lists, the recent designs on the desktop and the designs saved in a browser, reporting a failure in the message bar. */
+  const refreshLibrary = useCallback(() => (desktop
+    ? desktop.recent().then(setRecent, (e) => setMessage(`Could not list the recent designs: ${String(e)}`))
+    : store.list().then(setLibrary, (e) => setMessage(`Could not list saved designs: ${String(e)}`))), []);
   useEffect(() => void refreshLibrary(), [refreshLibrary]);
   const [menu, setMenu] = useState<'new' | 'open' | 'export' | 'add' | null>(null);
+  // The Open button, which has the keyboard again when its menu is closed with Escape.
+  const openButton = useRef<HTMLButtonElement>(null);
+  // A menu that is open closes when anything outside it is pressed, as a menu does; and the Open menu lists what is recent now.
+  useEffect(() => {
+    if (!menu) return undefined;
+    if (menu === 'open') void refreshLibrary();
+    /** Close the menu when the press is not in a menu or on the button that opens one. */
+    const away = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.menu')) setMenu(null);
+    };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [menu, refreshLibrary]);
   const wizardParam = params.get('wizard');
   const [wizard, setWizard] = useState(wizardParam !== null);
   const [about, setAbout] = useState(false);
@@ -352,6 +370,7 @@ export function App() {
       } else if (e.key === 'Escape') {
         setPreview(false);
         setSaveAs(null);
+        setMenu(null);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
         // The browser's own Ctrl+P would print the hidden sheet unseen; show it first.
         e.preventDefault();
@@ -440,16 +459,105 @@ export function App() {
   const savedPath = useRef<string | null>(null);
   // Whether where the open design is saved has been said since the app started: by a design opened, saved, or started new.
   const savedSaid = useRef(false);
-  /** Note where the open design is saved, the name and on the desktop the file, or with a null name that it is not: here, and for the next launch, which reopens the design. */
-  const keepSaved = (name: string | null, file: string | null = null) => {
+  // On the desktop, for a design that has a file: the stamp of what was in the file when it was last read or written here, and the stamp
+  // of the design, written out, as it was then. A file with another stamp was changed by another program, and a design with another
+  // stamp has changes that are not saved. Null when not known.
+  const seen = useRef<string | null>(null);
+  const clean = useRef<string | null>(null);
+  /**
+   * Note where the open design is saved, the name and on the desktop the file, or with a null name that it is not: here, and for the
+   * next launch, which reopens the design. With the file go `text`, what was read from it or written to it, and `same`, the design
+   * written out as it is now that it is the same as its file (`seen` and `clean`).
+   */
+  const keepSaved = (name: string | null, file: string | null = null, text: string | null = null, same: string | null = null) => {
     savedSaid.current = true;
     savedAs.current = name;
     savedPath.current = name === null ? null : file;
+    seen.current = name !== null && file && text !== null ? stampOf(text) : null;
+    clean.current = name !== null && file && same !== null ? stampOf(same) : null;
     // A mark of this noting, kept with the design here and with its file by the desktop program: the file kept there is then this design's.
     const mark = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    saveSavedAs(name === null ? null : { name, mark });
+    saveSavedAs(name === null ? null : { name, mark, ...(seen.current ? { seen: seen.current } : {}), ...(clean.current ? { clean: clean.current } : {}) });
     void desktop?.keep(name === null ? null : file, mark).catch(() => undefined);
   };
+  /** Note anew what is in the open design's file, and with `same` that the design, written out so, is the same as it: here and for the next launch. */
+  const noteSeen = (stamp: string, same?: string) => {
+    seen.current = stamp;
+    if (same !== undefined) clean.current = stampOf(same);
+    const kept = loadSavedAs();
+    if (kept) saveSavedAs({ ...kept, seen: stamp, ...(clean.current ? { clean: clean.current } : {}) });
+  };
+  /**
+   * A design written out as it would be read back from a file: what two designs are compared by. The design the app reopens at its start
+   * has been through storage, and reads back with what a file leaves out filled in; written out as it stands it would not match itself.
+   */
+  const asRead = (d: Design): string => {
+    try {
+      return serialize(held(validateDesign(JSON.parse(serialize(d)))));
+    } catch {
+      return serialize(d);
+    }
+  };
+  /** The last part of a path: the file's name. */
+  const fileName = (full: string) => full.split(/[\\/]/).pop() ?? full;
+  // Whether the file is being looked at now: one look at a time.
+  const checking = useRef(false);
+  /**
+   * On the desktop, see whether another program has changed the open design's file since it was read or written here, and take the
+   * change up. It is looked at when the app starts, each time its window is come back to, and (in `save`) before the file is written.
+   *
+   * A file that is as it was, or has gone, is left. One that now holds the design as it is here is only noted. Otherwise the file is
+   * opened in place of the design here, which Undo brings back; when the design here has changes that are not saved, that is asked
+   * first, and to keep the design here is to say that saving it may replace the file. A file that can no longer be read as a design
+   * is said so and left for Save to replace. A change is taken up or asked about once.
+   */
+  const checkFile = async () => {
+    const file = savedPath.current;
+    if (!desktop || !file || checking.current) return;
+    checking.current = true;
+    try {
+      const text = await desktop.readAt(file);
+      // Not when another design was opened or saved while the answer was on its way.
+      if (text === null || savedPath.current !== file) return;
+      const stamp = stampOf(text);
+      if (stamp === seen.current) return;
+      // A design saved before stamps were kept: nothing is known of its file as it was, so it is taken as it is.
+      const first = seen.current === null;
+      const mine = asRead(latest.current);
+      let theirs: Design;
+      try {
+        theirs = held(validateDesign(JSON.parse(text)));
+      } catch (e) {
+        noteSeen(stamp);
+        if (!first) setMessage(`${fileName(file)} was changed outside the app, and what is in it now could not be read as a board: ${e instanceof Error ? e.message : String(e)}. The board here is as it was, and saving it replaces the file.`);
+        return;
+      }
+      const there = asRead(theirs);
+      if (first || there === mine) {
+        noteSeen(stamp, there === mine ? mine : undefined);
+        return;
+      }
+      noteSeen(stamp);
+      const unsaved = clean.current === null || stampOf(mine) !== clean.current;
+      if (unsaved && !confirm(`“${fileName(file)}” was changed outside the app, and the board here has changes that are not saved.\n\nOK opens the file as it is now; Undo then brings back the board as it is here.\nCancel keeps the board here; saving it replaces the file.`)) return;
+      setHistory((h) => ({ past: [...h.past.slice(-99), h.now], now: theirs, future: [] }));
+      noteSeen(stamp, there);
+      setMessage(`${fileName(file)} was changed outside the app, and is open here as it is now. Undo brings back the board as it was here.`);
+    } catch {
+      // The file could not be asked about: it is looked at again the next time.
+    } finally {
+      checking.current = false;
+    }
+  };
+  const checkRef = useRef(checkFile);
+  checkRef.current = checkFile;
+  useEffect(() => {
+    if (!desktop) return undefined;
+    /** The window is come back to: look at the open design's file. */
+    const back = () => void checkRef.current();
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, []);
   // The design the app starts with is the one it was closed with. If that one was saved, Save goes on writing where it was saved, as it would
   // have had the app stayed open: in a browser under its name, on the desktop to its file, which the desktop program kept and hands back.
   useEffect(() => {
@@ -473,16 +581,68 @@ export function App() {
       if (!file || savedSaid.current) return;
       savedAs.current = kept.name;
       savedPath.current = file;
+      // What was known of the file when the app was closed: a file changed since is taken up now.
+      seen.current = kept.seen ?? null;
+      clean.current = kept.clean ?? null;
+      void checkRef.current();
     }, () => undefined);
   }, [started]);
-  /** Open a design, discarding undo history and showing its finished stage. fromLibrary marks it as already saved under its name, and `file` is the file it came from on the desktop. */
-  const load = (d: Design, fromLibrary = false, file: string | null = null) => {
-    keepSaved(fromLibrary ? d.name : null, file);
+  /** Open a design, discarding undo history and showing its finished stage. fromLibrary marks it as already saved under its name, and `file` is the file it came from on the desktop, with `text` what was read from it. */
+  const load = (d: Design, fromLibrary = false, file: string | null = null, text: string | null = null) => {
     // A board started here keeps the notation, rounding and minimum already in use; one opened from a file keeps its own.
-    setHistory({ past: [], now: held(fromLibrary || d.dimensions ? d : { ...d, dimensions: design.dimensions }), future: [] });
+    const next = held(fromLibrary || d.dimensions ? d : { ...d, dimensions: design.dimensions });
+    keepSaved(fromLibrary ? d.name : null, file, text, file ? asRead(next) : null);
+    setHistory({ past: [], now: next, future: [] });
     setSelected(9999);
     setMenu(null);
     setPlaying(false);
+  };
+
+  /**
+   * On the desktop, write a design to its file, or with `ask` or no file yet to one chosen in the system's Save box; then write the
+   * files its steps give the Shaper Origin beside it, and say what happened. See `save`.
+   *
+   * A file another program has changed since it was read or written here is not replaced without asking. While this runs the file is
+   * not looked at for such a change (`checking`): coming back from the question, or from the Save box, comes back to the window, and
+   * a look then would find the very change just asked about, or read the file while it is being written.
+   */
+  const saveToFile = async (design: Design, ask: boolean) => {
+    if (!desktop) return;
+    checking.current = true;
+    try {
+      const known = ask ? null : savedPath.current;
+      if (known && seen.current !== null) {
+        const there = await desktop.readAt(known).catch(() => null);
+        if (there !== null && stampOf(there) !== seen.current) {
+          if (!confirm(`“${fileName(known)}” was changed outside the app since it was opened or saved here.\n\nReplace it with the board as it is here?`)) return;
+          // Asked about and answered: the change is not asked about again if the write then fails.
+          noteSeen(stampOf(there));
+        }
+      }
+      const file = known ?? (await desktop.pickSave(offeredName(design)));
+      if (!file) return;
+      // A file just chosen names the design; a design saved back to its file keeps the name it has.
+      const name = known ? design.name : nameOfFile(file);
+      const named = { ...design, name, autoName: false };
+      const written = serialize(named);
+      const where = await desktop.writeAt(file, written);
+      keepSaved(name, where, written, asRead(named));
+      // Not a step to undo: the name and that it no longer follows the woods.
+      setHistory((h) => ({ ...h, now: { ...h.now, name, autoName: false } }));
+      // The files its steps name for the Origin go beside it, called after it as the steps call them: a board saved is a board that can be cut.
+      const naming = (id: string) => speciesById(allSpecies(named), id).name;
+      const files = originFilesOf(named, run(named, naming, origin), origin, naming).all;
+      const beside = files.length ? await desktop.writeBeside(where, files).catch(() => ({ written: [] as string[], failed: files.map((f) => f.name) })) : { written: [], failed: [] };
+      // What happened is said either way. A file that could not be written is named: one of that name already there is from an earlier
+      // save, and is not the board as it is now.
+      const count = (n: number) => (n === 1 ? 'the file' : `the ${n} files`);
+      setMessage(beside.failed.length
+        ? `Saved to ${where}, but ${beside.failed.length === 1 ? 'a file' : `${beside.failed.length} files`} for the Shaper Origin could not be written beside it, and any there by that name ${beside.failed.length === 1 ? 'is' : 'are'} from an earlier save: ${beside.failed.join(', ')}`
+        : `Saved to ${where}${beside.written.length ? `, with ${count(beside.written.length)} for the Shaper Origin beside it` : ''}`);
+      await refreshLibrary();
+    } finally {
+      checking.current = false;
+    }
   };
 
   /**
@@ -505,30 +665,7 @@ export function App() {
         await new Promise<void>((r) => setTimeout(r, 0));
         design = latest.current;
       }
-      if (desktop) {
-        const known = ask ? null : savedPath.current;
-        const file = known ?? (await desktop.pickSave(offeredName(design)));
-        if (!file) return;
-        // A file just chosen names the design; a design saved back to its file keeps the name it has.
-        const name = known ? design.name : nameOfFile(file);
-        const named = { ...design, name, autoName: false };
-        const where = await desktop.writeAt(file, serialize(named));
-        keepSaved(name, where);
-        // Not a step to undo: the name and that it no longer follows the woods.
-        setHistory((h) => ({ ...h, now: { ...h.now, name, autoName: false } }));
-        // The files its steps name for the Origin go beside it, called after it as the steps call them: a board saved is a board that can be cut.
-        const naming = (id: string) => speciesById(allSpecies(named), id).name;
-        const files = originFilesOf(named, run(named, naming, origin), origin, naming).all;
-        const beside = files.length ? await desktop.writeBeside(where, files).catch(() => ({ written: [] as string[], failed: files.map((f) => f.name) })) : { written: [], failed: [] };
-        // What happened is said either way. A file that could not be written is named: one of that name already there is from an earlier
-        // save, and is not the board as it is now.
-        const count = (n: number) => (n === 1 ? 'the file' : `the ${n} files`);
-        setMessage(beside.failed.length
-          ? `Saved to ${where}, but ${beside.failed.length === 1 ? 'a file' : `${beside.failed.length} files`} for the Shaper Origin could not be written beside it, and any there by that name ${beside.failed.length === 1 ? 'is' : 'are'} from an earlier save: ${beside.failed.join(', ')}`
-          : `Saved to ${where}${beside.written.length ? `, with ${count(beside.written.length)} for the Shaper Origin beside it` : ''}`);
-        await refreshLibrary();
-        return;
-      }
+      if (desktop) return await saveToFile(design, ask);
       // Saving under a name that is already on disk replaces that file, so ask first unless
       // it is the design that was opened or saved in this session.
       if (savedAs.current !== design.name && (await store.exists(design))
@@ -557,12 +694,62 @@ export function App() {
     if (!desktop) return fileInput.current?.click();
     try {
       const got = await desktop.pickOpen();
-      if (got) load(validateDesign(JSON.parse(got.text)), true, got.path);
+      if (got) load(validateDesign(JSON.parse(got.text)), true, got.path, got.text);
+      void refreshLibrary();
     } catch (e) {
       setMessage(`Could not open the file: ${e instanceof Error ? e.message : String(e)}`);
     }
     return undefined;
   };
+  /** On the desktop, open a design from Open ▸ Recent. */
+  const openRecent = async (entry: RecentFile) => {
+    setMenu(null);
+    try {
+      const got = await desktop!.openRecent(entry.path);
+      load(validateDesign(JSON.parse(got.text)), true, got.path, got.text);
+    } catch (e) {
+      setMessage(`Could not open ${entry.name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    void refreshLibrary();
+  };
+  /**
+   * The lines of the Open menu. On the desktop: the system's Open box, the designs last opened or saved (a ✕ takes one off the list
+   * and leaves its file alone), and the folder of the design that is open. In a browser, which has no files of its own: a file to
+   * bring in, and the designs saved in this browser, where a ✕ deletes one.
+   */
+  const openItems = (): MenuEntry[] => (desktop ? [
+    { kind: 'item', label: 'Open…', keys: 'Ctrl+O', onPick: () => void openFile() },
+    {
+      kind: 'sub', label: 'Recent', empty: 'No board has been opened or saved yet.',
+      items: recent.map((entry): MenuEntry => ({
+        kind: 'item', label: entry.name, hint: entry.folder, onPick: () => void openRecent(entry),
+        remove: { title: 'Take off this list (the file is not touched)', onRemove: () => void desktop!.forget(entry.path).then(refreshLibrary, () => undefined) },
+      })),
+    },
+    { kind: 'rule' },
+    {
+      kind: 'item', label: 'Show this board’s folder', disabled: !savedPath.current,
+      onPick: () => {
+        setMenu(null);
+        if (savedPath.current) void desktop!.reveal(savedPath.current).catch((e) => setMessage(`Could not show the folder: ${String(e)}`));
+      },
+    },
+  ] : [
+    { kind: 'item', label: 'Open a shared board (.board file)…', keys: 'Ctrl+O', onPick: () => void openFile() },
+    {
+      kind: 'sub', label: 'Saved in this browser', empty: 'No saved designs yet.',
+      items: library.map((entry): MenuEntry => ({
+        kind: 'item', label: entry.name,
+        onPick: () => void store.open(entry.key).then((d) => load(d, true), (e) => setMessage(`Could not open ${entry.name}: ${e instanceof Error ? e.message : String(e)}`)),
+        remove: {
+          title: 'Delete this saved design',
+          onRemove: () => {
+            if (confirm(`Delete the saved design “${entry.name}”?`)) void store.remove(entry.key).then(refreshLibrary, (e) => setMessage(`Could not delete: ${String(e)}`));
+          },
+        },
+      })),
+    },
+  ]);
   const openRef = useRef(openFile);
   openRef.current = openFile;
 
@@ -672,15 +859,20 @@ export function App() {
   const sizes = lumberSizes(dims, (design.allowance ?? DEFAULT_ALLOWANCE).thickness);
   // Whether the wood's thickness is the board's, less the flattening: then each lumber has a thickest board it makes.
   const flat = !errors && woodSetsThickness(design);
-  const lumber = flat && !design.stock ? lumberFor(layupOf(design).thickness, final.size[1], sizes, dims.rounding) : null;
+  // The widest strip of the first glue-up: wood thicker than any lumber ticked is still made, of strips turned on edge, when some lumber mills to that.
+  const widestStrip = Math.max(0, ...(stages.find((s) => s.kind === 'strips')?.stock ?? []).filter((s) => !s.spacer).map((s) => s.width));
+  const lumber = flat && !design.stock ? lumberFor(layupOf(design).thickness, final.size[1], sizes, dims.rounding, widestStrip || undefined) : null;
   /** The thickest board a lumber makes with this board's flattenings. */
   const most = (l: LumberSize) => boardFrom(l.milled, layupOf(design).thickness, final.size[1], dims.rounding);
   // Several boards from the first glue-up, and spare slices: only for a recipe whose one panel is cross cut square.
   const batches = canBatch(design);
+  // Several boards from a board that is one glue-up: the panel is glued up long and cross cut into boards before the finishing.
+  const splits = canSplit(design);
   const batch = { boards: design.batch?.boards ?? 1, spare: design.batch?.spare ?? 0, strips: design.batch?.strips ?? 0 };
   // Spare strips for the first glue-up: any board that rips ordinary strips and is not cut from wood on hand.
   const spares = takesSpareStrips(design);
   const NO_BATCH = 'This recipe makes one board at a time: it has no square cross cut of a single glue-up to take more slices from, or it starts from the wood you have.';
+  const NO_BOARDS = 'This recipe makes one board at a time: it is not one glue-up that can be made longer, nor one square cross cut of a single glue-up to take more slices from, or it starts from the wood you have.';
   // A chess board's squares, which are square: their size, and on a board stood on end the largest the thickest lumber ticked makes.
   const square = useMemo(() => squareOf(design), [design]);
   // Only where the slices are stood on end, whatever else is wrong with the board, and not for wood already on hand.
@@ -773,28 +965,16 @@ export function App() {
           )}
         </div>
         <div className="menu">
-          <button className={`rb drop${menu === 'open' ? ' open' : ''}`} onClick={() => setMenu(menu === 'open' ? null : 'open')} title="Open a saved design"><Icon name="open" /><span>Open</span></button>
+          <button ref={openButton} className={`rb drop${menu === 'open' ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={menu === 'open'} onClick={() => setMenu(menu === 'open' ? null : 'open')} title="Open a board: from a file, or one opened or saved lately"><Icon name="open" /><span>Open</span></button>
           {menu === 'open' && (
-            <div className="dropdown">
-              {library.length === 0 && <p>No saved designs yet.</p>}
-              {library.map((entry) => (
-                <div className="saved" key={entry.key}>
-                  <button
-                    onClick={() => store.open(entry.key).then(async (d) => load(d, true, desktop ? await desktop.pathOf(entry.key) : null), (e) => setMessage(`Could not open ${entry.name}: ${e instanceof Error ? e.message : String(e)}`))}
-                  ><strong>{entry.name}</strong></button>
-                  <button
-                    title={desktop ? 'Move this design to the recycle bin' : 'Delete this saved design'}
-                    onClick={() => {
-                      if (confirm(desktop ? `Move “${entry.name}” to the recycle bin?` : `Delete the saved design “${entry.name}”?`)) {
-                        void store.remove(entry.key).then(refreshLibrary, (e) => setMessage(`Could not delete: ${String(e)}`));
-                      }
-                    }}
-                  >✕</button>
-                </div>
-              ))}
-              {desktop && <button onClick={() => void desktop?.reveal()}><strong>Show the designs folder…</strong></button>}
-              <button onClick={() => void openFile()} title="Ctrl+O"><strong>{desktop ? 'Open a file…' : 'Open a shared board (.board file)…'}</strong></button>
-            </div>
+            <Menu
+              label="Open"
+              items={openItems()}
+              onClose={(refocus) => {
+                setMenu(null);
+                if (refocus) openButton.current?.focus();
+              }}
+            />
           )}
         </div>
         <button className="rb" onClick={() => void save()} title={desktop ? 'Save to this design\'s file; the first time, you choose where (Ctrl+S)' : 'Save under this name in this browser (Ctrl+S)'}><Icon name="save" /><span>Save</span></button>
@@ -1029,11 +1209,13 @@ export function App() {
               {/* A click here is a change to the board, not a wish to look at the finished one. */}
               <div className="row" onClick={(e) => e.stopPropagation()}>
                 <Int
-                  label="Boards" min={1} max={MOST_BOARDS} disabled={!batches}
-                  value={batches ? batch.boards : 1}
+                  label="Boards" min={1} max={MOST_BOARDS} disabled={!batches && !splits}
+                  value={batches || splits ? batch.boards : 1}
                   title={batches
                     ? 'How many boards to make from the first glue-up. It is glued up long enough to cross cut the slices for all of them; after the cut each board is made on its own. The size of a board does not change, only the wood.'
-                    : NO_BATCH}
+                    : splits
+                      ? 'How many boards to make from the one glue-up. It is glued up long enough for all of them, a saw kerf between each, and cross cut into boards once it is flat; the finishing is then done on each board. The size of a board does not change, only the wood.'
+                      : NO_BOARDS}
                   onChange={(boards) => setDesign({ ...design, batch: { ...batch, boards } })}
                 />
               </div>
@@ -1199,7 +1381,9 @@ export function App() {
               </div>
               {lumber && (
                 <p className={lumber.quarters ? 'note lumber' : 'warning lumber'}>
-                  {lumber.quarters
+                  {lumber.turned
+                    ? `This wood comes from ${lumber.quarters}/4 lumber: none ticked mills ${inches(layupOf(design).thickness)} thick, so each strip is ripped that wide and turned on edge.`
+                    : lumber.quarters
                     ? `This wood comes from ${lumber.quarters}/4 lumber.`
                     : `Wood ${inches(layupOf(design).thickness)} thick is more than any lumber ticked under Starting wood mills to.`}
                   {lumber.thinner && (
