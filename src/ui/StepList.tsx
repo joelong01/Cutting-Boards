@@ -10,7 +10,7 @@ import { speciesById } from '../model/species';
 import { newId } from '../model/presets';
 import { fieldLength, fieldMark, type Units } from '../model/units';
 import type { AccentStrip, BoardSide, Design, EdgeProfile, EdgeTool, Finish, FinishPart, GrooveSide, Inlay, PatternStrip, SideCut, Species, Stage, Step, StepType, StripSpec } from '../model/types';
-import { Int, Len, SelectorEditor, SpeciesSelect } from './inputs';
+import { Int, Len, SelectorEditor, WoodPicker } from './inputs';
 import { InlayEditor } from './InlayEditor';
 import { inlayAsBuilt, withArt, withoutArt } from '../model/inlay';
 import { drawingFromFile } from './inlayFile';
@@ -509,7 +509,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                               <b>Panel {openPanel === `${step.id}:${k}` ? '▾' : '▸'}</b> {a.pattern.map((st) => `${speciesById(species, st.species).name} ${inches(st.width)}`).join(', ')}
                             </button>
                           ) : (
-                            <SpeciesSelect value={a.species} species={species} onChange={(id) => edit(k, { species: id })} />
+                            <WoodPicker value={a.species} species={species} onChange={(id) => edit(k, { species: id })} />
                           )}
                           <Len value={a.thickness} min={0.03125} onChange={(thickness) => edit(k, { thickness })} />
                           <span className="icons">
@@ -540,7 +540,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                           {pattern.map((st, n) => (
                             <div className="panel-strip" key={n}>
                               <div className="strip-row">
-                                <SpeciesSelect value={st.species} species={species} onChange={(id) => editStrip(n, { species: id })} />
+                                <WoodPicker value={st.species} species={species} onChange={(id) => editStrip(n, { species: id })} />
                                 <Len value={st.width} min={0.03125} onChange={(width) => editStrip(n, { width })} />
                                 <span className="icons">
                                   <button title="Move up" disabled={n === 0} onClick={() => swapStrip(n, -1)}>↑</button>
@@ -559,7 +559,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                                 </label>
                                 {st.faces && (
                                   <>
-                                    <SpeciesSelect value={st.faces.species} species={species} onChange={(id) => editStrip(n, { faces: { ...st.faces!, species: id } })} />
+                                    <WoodPicker value={st.faces.species} species={species} onChange={(id) => editStrip(n, { faces: { ...st.faces!, species: id } })} />
                                     <Len value={st.faces.thickness} min={0.03125} onChange={(thickness) => editStrip(n, { faces: { ...st.faces!, thickness } })} />
                                   </>
                                 )}
@@ -641,7 +641,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                       {step.strips.map((sp, n) => (
                         <div className="panel-strip" key={sp.id}>
                           <div className="strip-row">
-                            <SpeciesSelect value={sp.species} species={species} onChange={(id) => editStrip(n, { species: id })} />
+                            <WoodPicker value={sp.species} species={species} onChange={(id) => editStrip(n, { species: id })} />
                             <Len value={sp.width} min={0.03125} onChange={(width) => editStrip(n, { width })} />
                             <span className="icons">
                               <button title="Move up" disabled={n === 0} onClick={() => swapStrip(n, -1)}>↑</button>
@@ -661,7 +661,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                             </label>
                             {sp.faces && (
                               <>
-                                <SpeciesSelect value={sp.faces.species} species={species} onChange={(id) => editStrip(n, { faces: { ...sp.faces!, species: id } })} />
+                                <WoodPicker value={sp.faces.species} species={species} onChange={(id) => editStrip(n, { faces: { ...sp.faces!, species: id } })} />
                                 <Len value={sp.faces.thickness} min={0.03125} onChange={(thickness) => editStrip(n, { faces: { ...sp.faces!, thickness } })} />
                               </>
                             )}
@@ -695,7 +695,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                 <>
                   <div className="row">
                     <label className="field"><span>Border</span>
-                      <SpeciesSelect value={step.species} species={species} onChange={(id) => setStep(step.id, { species: id })} />
+                      <WoodPicker value={step.species} species={species} onChange={(id) => setStep(step.id, { species: id })} />
                     </label>
                     <Len label="Width" value={step.width} min={0.25} onChange={(width) => setStep(step.id, { width })} />
                     {/* Only an end-grain border is made of blocks; an edge-grain one is four whole pieces. */}
@@ -703,7 +703,7 @@ export function StepList({ design, stages, species, selected, onSelect, onChange
                   </div>
                   <div className="row">
                     <label className="field"><span>Line inside it</span>
-                      <SpeciesSelect value={step.lineSpecies} species={species} onChange={(id) => setStep(step.id, { lineSpecies: id })} />
+                      <WoodPicker value={step.lineSpecies} species={species} onChange={(id) => setStep(step.id, { lineSpecies: id })} />
                     </label>
                     <Len label="Line (0 for none)" value={step.line} onChange={(line) => setStep(step.id, { line })} />
                     <label className="field" title="The four border pieces run from corner to corner and meet at 45°, so no end of a piece shows. Unticked, the two long sides cover the ends of the other two.">

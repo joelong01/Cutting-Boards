@@ -7,7 +7,7 @@ import { batchOf, expandStrips, splitOf } from '../model/pipeline';
 import { newId } from '../model/presets';
 import { speciesById } from '../model/species';
 import type { Design, Layup, Species } from '../model/types';
-import { Int, Len, SpeciesSelect } from './inputs';
+import { Int, Len, WoodPicker } from './inputs';
 import { useShow } from './show';
 
 interface Props {
@@ -171,9 +171,9 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
             <div className="strip-row" key={s.id}>
               {layup.blocks?.flat ? (
                 // The top wood is two of the four strips in the pattern: both change together.
-                <SpeciesSelect value={s.species} species={species} onChange={(id) => set({ strips: layup.strips.map((x, n) => (x.id === s.id || (i === 1 && n === 3) ? { ...x, species: id } : x)) })} />
+                <WoodPicker value={s.species} species={species} onChange={(id) => set({ strips: layup.strips.map((x, n) => (x.id === s.id || (i === 1 && n === 3) ? { ...x, species: id } : x)) })} />
               ) : (
-                <SpeciesSelect value={s.species} species={species} onChange={(id) => editStrip(s.id, { species: id })} />
+                <WoodPicker value={s.species} species={species} onChange={(id) => editStrip(s.id, { species: id })} />
               )}
               <small>{(layup.blocks?.flat ? ['left face', 'top', 'right face'] : ['first face', 'second face', 'third face'])[i]} of every block</small>
             </div>
@@ -223,7 +223,7 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
       {base && (
         <div className="row base-wood">
           <label className="field"><span>Base wood</span>
-            <SpeciesSelect name="Base wood" value={base.species} species={species} onChange={(id) => onChange(withBase(design, { species: id }))} />
+            <WoodPicker name="Base wood" value={base.species} species={species} onChange={(id) => onChange(withBase(design, { species: id }))} />
           </label>
           <Len
             label="Strip width"
@@ -279,7 +279,7 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
               >⠿</button>
             )}
             <small className="place-no" title={`Place ${p.at + 1} of ${places.length}, counted across the board`}>{j === 0 ? p.at + 1 : ''}</small>
-            <SpeciesSelect name={`Place ${p.at + 1}, strip ${j + 1}: wood`} value={s.species} species={species} onChange={(id) => onChange(withWood(design, p.at, j, id))} />
+            <WoodPicker name={`Place ${p.at + 1}, strip ${j + 1}: wood`} value={s.species} species={species} onChange={(id) => onChange(withWood(design, p.at, j, id))} />
             <Len
               name={`Place ${p.at + 1}, strip ${j + 1}: width`}
               value={s.width}
@@ -302,7 +302,7 @@ export function LayupEditor({ design, number = '1', species, onChange, onNotice,
         )))}
         {!base && layup.strips.map((s, i) => (
           <div className="strip-row" key={s.id}>
-            <SpeciesSelect
+            <WoodPicker
               value={s.species}
               species={species}
               onChange={(id) => editStrip(s.id, { species: id })}

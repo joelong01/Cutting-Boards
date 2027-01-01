@@ -168,9 +168,26 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .step.touch.off strong { font-weight: 500; color: var(--dim); }
 .step.touch .params { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 8px; }
 
-.species-select { display: inline-flex; align-items: center; gap: 6px; }
-.species-select b, .swatch, .chip b { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.25); display: inline-block; flex: none; }
-.species-select select { width: 140px; }
+.species-select { display: inline-flex; min-width: 0; }
+.wood-button { display: inline-flex; align-items: center; gap: 6px; width: 168px; max-width: 100%; padding: 4px 6px; text-align: left; background: var(--card); }
+.wood-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wood-no { flex: none; color: var(--bad); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.wood-caret { flex: none; color: var(--dim); font-size: 11px; }
+.wood-back { position: fixed; inset: 0; z-index: 90; }
+.wood-list {
+  position: fixed; z-index: 91; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(60, 40, 20, 0.22);
+}
+/* 16px: a phone's browser zooms the page in on a smaller field when it takes the keyboard. */
+.wood-list input { font-size: 16px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.wood-lines { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.wood-lines button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 5px; background: transparent; text-align: left; }
+.wood-lines button.on { background: var(--accent-soft); }
+.wood-lines button[aria-selected="true"] .wood-name { font-weight: 600; }
+.wood-rule { margin: 6px 8px 2px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dim); }
+.wood-lines p { margin: 6px 10px; color: var(--dim); }
+b.no-wood { background: repeating-linear-gradient(45deg, #fff, #fff 3px, #ddd 3px, #ddd 6px); }
+.species-select b, .wood-lines b, .swatch, .chip b { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.25); display: inline-block; flex: none; }
 .swatch { vertical-align: -3px; margin-right: 6px; }
 
 .strips { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
@@ -402,7 +419,10 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 
 .dropdown hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 
-.modal-back { position: fixed; inset: 0; z-index: 50; background: rgba(40, 30, 20, 0.45); display: grid; place-items: center; }
+/* What a box stands on scrolls when the box is taller than the screen, so that no part of a box is ever out of reach. */
+.modal-back { position: fixed; inset: 0; z-index: 50; background: rgba(40, 30, 20, 0.45); display: grid; place-items: center; overflow-y: auto; overscroll-behavior: contain; }
+/* Put in the middle by its margins, which give way when the box is taller than the screen: its top is then at the top, and not above it where no scrolling reaches. */
+.modal-back > .modal { margin: auto; }
 .modal {
   width: min(980px, 94vw); max-height: 90vh; overflow-y: auto;
   background: var(--panel); border-radius: 12px; border: 1px solid var(--line);
@@ -588,10 +608,11 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .step-note:placeholder-shown { opacity: 0.65; }
 
 /* The About box: who made the app, shop safety, the terms it is used on, and its sources. */
-.modal.about { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; overflow: hidden; }
+.modal.about { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
 /* Only the words scroll: the title above them and the buttons below stay where they are. The space at the right keeps the scroll bar off the words. */
+/* On a screen too short even for the title, a few lines of the words and the buttons, the whole box scrolls, so the tick and OK can always be reached. */
 .modal.about > header, .modal.about > footer, .modal.about > .safety-accept { flex: none; }
-.modal.about .about-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-right: -12px; padding-right: 12px; }
+.modal.about .about-body { flex: 1 1 auto; min-height: 6em; overflow-y: auto; margin-right: -12px; padding-right: 12px; }
 .modal.about .about-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 /* Export → Movie of the build: the frame as it is recorded, then the movie itself, at the shape of a frame. */
 .modal.movie { width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; outline: none; }
@@ -605,6 +626,14 @@ h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing
 .modal.movie progress { width: 100%; height: 8px; margin-top: 6px; accent-color: var(--accent); }
 .modal.movie a.button { display: inline-block; border: 1px solid var(--ink); border-radius: 6px; text-decoration: none; font-size: 13px; line-height: 1.5; }
 .modal.tools-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
+/*
+ * On a phone 100vh is the height of the screen with the browser's bars put away, so a box that tall has its bottom under the bars when
+ * they are out: the tick and OK of the About box could not be reached at a first visit. 100dvh is the height that can be seen now.
+ */
+@supports (height: 100dvh) {
+  .modal { max-height: 90dvh; }
+  .modal.about, .modal.movie, .modal.tools-dialog { max-height: calc(100dvh - 24px); }
+}
 .modal.tools-dialog header { justify-content: space-between; }
 .modal.tools-dialog p { margin: 10px 0 0; line-height: 1.45; }
 .modal.tools-dialog h3 { margin: 16px 0 4px; font-size: 14px; }
@@ -723,12 +752,16 @@ p.tip b { font-style: normal; }
 .pilot-plan .pilot-other.rated-out b { color: #c0392b; }
 .step.touch .pilot-tick { margin-top: 2px; }
 .modal.inlay-editor { width: min(1500px, calc(100vw - 24px)); height: calc(100vh - 24px); max-height: none; display: flex; flex-direction: column; box-sizing: border-box; }
+@supports (height: 100dvh) { .modal.inlay-editor { height: calc(100dvh - 24px); } }
 .modal.inlay-editor header { justify-content: space-between; }
 .inlay-body { flex: 1; min-height: 0; display: flex; gap: 16px; margin-top: 10px; }
 .inlay-plan { flex: 1; min-width: 0; height: 100%; background: #f3efe8; border: 1px solid var(--line); border-radius: 8px; touch-action: none; user-select: none; cursor: crosshair; }
 .inlay-plan .plan-names { fill: var(--dim); font-weight: 600; pointer-events: none; }
 .inlay-plan .plan-shape { stroke: rgba(20, 14, 10, 0.75); cursor: move; }
 .inlay-plan .plan-shape.picked { stroke: var(--accent); }
+.inlay-plan .plan-band { stroke: rgba(20, 14, 10, 0.45); pointer-events: none; }
+.inlay-side .picked-line { align-items: flex-end; margin-top: 6px; }
+.inlay-side .check.picked-inside { cursor: pointer; margin-top: 6px; }
 .inlay-plan .plan-shape.off { stroke: #c0392b; }
 .inlay-plan .plan-mark { fill: rgba(211, 84, 0, 0.18); stroke: #d35400; pointer-events: none; }
 .inlay-plan .plan-mark.in { fill: rgba(31, 111, 208, 0.18); stroke: #1f6fd0; }
@@ -757,7 +790,8 @@ p.tip b { font-style: normal; }
 .plan-menu button i { width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.25); }
 .plan-menu kbd { font: inherit; font-size: 11.5px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 .plan-menu h4 { margin: 6px 8px 2px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dim); }
-.plan-menu-woods { overflow: auto; min-height: 60px; }
+.plan-menu-woods { padding: 2px 8px 4px; }
+.plan-menu .plan-menu-woods .wood-button { border: 1px solid var(--line); background: var(--card); }
 .plan-menu .file-button { box-sizing: border-box; }
 /* Beside the plan: a card for the drawings, one for where the chosen drawing is, one for its size, and one for the outlines and their woods. */
 .inlay-side { width: 340px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }

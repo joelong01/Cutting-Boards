@@ -1,2 +1,7 @@
 id,wood,role,width_mm,height_mm,board_x_mm,board_y_mm,sheet_x_mm,sheet_y_mm
-art-1/art-1/frog,maple,,101.613,126.98,365.119,207.973,76.206,88.89
+art-1/art-1/frog~outline,bloodwood,,107.97,133.342,358.765,192.091,79.385,92.071
+art-1/art-1/frog,maple,,101.623,126.992,358.764,192.091,76.211,88.896
+art-1/art-1/frog~outline-1,bloodwood,,24.816,31.499,358.595,225.754,155.303,41.149
+art-1/art-1/frog~outline-2,bloodwood,,80.165,22.69,358.962,182.195,65.482,179.612
+art-1/art-1/frog~outline-3,bloodwood,,19.169,21.638,380.371,148.993,124.675,179.087
+art-1/art-1/frog~outline-4,bloodwood,,19.868,21.323,336.123,148.827,153.718,178.929

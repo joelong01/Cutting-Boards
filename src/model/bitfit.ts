@@ -311,6 +311,94 @@ export function offsetPath(d: string, by: number): string {
   return out;
 }
 
+/** Rings as path data of M, L and Z, to a hundred-thousandth of an inch: empty when there is none. */
+const written = (paths: clipperModule.Paths): string =>
+  paths.filter((p) => p.length > 2).map((p) => `M${p.map((q) => `${Math.round((q.X / SCALE) * 1e5) / 1e5} ${Math.round((q.Y / SCALE) * 1e5) / 1e5}`).join('L')}Z`).join('');
+
+/** What two sets of rings both cover ('and'), what the first covers and the second does not ('less'), or what either covers ('or'). */
+function cutBy(a: clipperModule.Paths, b: clipperModule.Paths, how: 'and' | 'less' | 'or'): clipperModule.Paths {
+  const clip = new Clipper.Clipper();
+  clip.AddPaths(a, Clipper.PolyType.ptSubject, true);
+  clip.AddPaths(b, Clipper.PolyType.ptClip, true);
+  const out: clipperModule.Paths = [];
+  clip.Execute(how === 'and' ? Clipper.ClipType.ctIntersection : how === 'or' ? Clipper.ClipType.ctUnion : Clipper.ClipType.ctDifference, out, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
+  return out;
+}
+
+/** A piece with a line of another wood round it: see `outlined`. Each is path data in inches. */
+export interface Outlined {
+  /** The pocket that takes both pieces: the outline grown by the line's width, with the outline's own openings still in it. */
+  pocket: string;
+  /** The band that goes round the piece: the pocket, less the piece and its openings. */
+  rim: string;
+  /** The piece itself, in its own wood: the outline as it was given. */
+  core: string;
+  /**
+   * With the openings lined too, what goes into each opening of the piece, in the line's wood: a band against the wall of the opening
+   * with the board's wood left standing inside it, or, where the opening has no room for that, a filling the shape of the opening.
+   */
+  inner: { d: string; fills: boolean }[];
+}
+
+// What outlining gave, by width, bit and outline.
+const bands = new Map<string, Outlined | null>();
+
+/**
+ * An outline (path data, in inches) with a line `width` across added round the outside of it.
+ * The piece is not made smaller to make room: it is the outline as it was given, and the band
+ * lies outside it, so the pocket is the outline grown by the line's width and takes the two.
+ *
+ * The band follows the outside of the outline only. An opening in the outline (the eye of a
+ * frog, where the board shows through) is not lined: it is as big as it was, in the piece and
+ * in the pocket.
+ *
+ * The outside of the band is cut with a bit, as a pocket and as a piece: with a `bit` (its
+ * diameter) it is fitted to it as an outline is (`fitToBit`). Growing closes what is between
+ * two parts of an outline, and where that leaves a gap narrower than the bit (between two toes)
+ * the gap is filled: it is all band there. The outline given should itself suit the bit, since
+ * the bit cuts the opening in the band that the piece goes into. Null when there is no outline
+ * or no width.
+ *
+ * With `inside` the openings are lined as well, each with a band `width` across against its
+ * wall: the pocket grows into the opening, and the board's wood left standing in it is smaller
+ * by the line all round. What is left standing has to be cut round with the bit and is fitted to
+ * it. An opening with nothing left after that (a mouth too narrow for two lines and the bit) is
+ * filled: the whole of it is the line's wood, and the pocket has no opening there.
+ */
+export function outlined(d: string, width: number, bit = 0, inside = false): Outlined | null {
+  const key = `${width}|${bit}|${inside}|${d}`;
+  const seen = bands.get(key);
+  if (seen !== undefined) return seen;
+  let out: Outlined | null = null;
+  const whole = Clipper.Clipper.SimplifyPolygons(scaled(ringsOf(d)), Clipper.PolyFillType.pftEvenOdd);
+  if (width > 0 && whole.length) {
+    // The outline with its openings filled in: the line follows the outside of this, and no opening.
+    const solid = whole.filter((p) => Clipper.Clipper.Orientation(p));
+    let around = grown(solid, width);
+    if (bit > 0) {
+      const r = bit / 2;
+      // Fitted to the bit as an outline is, and never less than the piece it goes round.
+      around = cutBy(Clipper.Clipper.CleanPolygons(grown(grown(grown(grown(around, -r), r), r), -r), ARC * SCALE).filter((p) => p.length > 2), solid, 'or');
+    }
+    const rim = cutBy(around, solid, 'less').filter((p) => p.length > 2);
+    // The openings of the piece, each on its own, and what of the board is left standing in them: all of each, unless they are lined.
+    const openings = whole.filter((p) => !Clipper.Clipper.Orientation(p)).map((p) => [[...p].reverse()]);
+    const r = bit / 2;
+    const standing = openings.map((open) => {
+      if (!inside) return open;
+      const left = grown(open, -width);
+      return (bit > 0 ? Clipper.Clipper.CleanPolygons(grown(grown(grown(grown(left, -r), r), r), -r), ARC * SCALE) : left).filter((p) => p.length > 2);
+    });
+    const inner = inside ? openings.map((open, i) => ({ d: written(cutBy(open, standing[i], 'less')), fills: standing[i].length === 0 })).filter((p) => p.d) : [];
+    // The pocket is the band and the piece and what lines its openings: what is inside the band's outside, less the wood left standing.
+    const pocket = cutBy(around, standing.flat(), 'less').filter((p) => p.length > 2);
+    if (rim.length && pocket.length) out = { pocket: written(pocket), rim: written(rim), core: d, inner };
+  }
+  if (bands.size > 2000) bands.clear();
+  bands.set(key, out);
+  return out;
+}
+
 // What fitting gave, by bit and outline: the same outlines are asked for again every time the board is drawn.
 const known = new Map<string, Fitted>();
 

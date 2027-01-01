@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { boardFrame, grooveFrame, inlayWoods, offBoard, outlinesBox, placedShapes, snappedMove, withAnchor, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withWood, type Placed } from '../model/inlay';
+import { OUTLINE_LEAST, OUTLINE_MOST, OUTLINE_WIDTH, boardFrame, grooveFrame, inlayWoods, offBoard, outlinesBox, placedShapes, snappedMove, withAnchor, withArt, withArtReplaced, withArtSet, withoutArt, withoutShapes, withOutlineHeld, withWood, type Placed } from '../model/inlay';
 import { grooveBroken } from '../model/groove';
 import { grooveTrack } from '../model/pilot';
 import { speciesById } from '../model/species';
@@ -8,7 +8,7 @@ import { turnAdvice } from '../model/shaper';
 import { fieldLength, fieldMark } from '../model/units';
 import type { Anchor, GroovePath, Inlay, Species, Stage } from '../model/types';
 import { drawingFromFile } from './inlayFile';
-import { Len } from './inputs';
+import { Len, WoodPicker } from './inputs';
 import { useShow } from './show';
 
 interface Props {
@@ -65,7 +65,7 @@ function FileButton({ label, name, title, className, onFile }: { label: string; 
  * edges the drawing is nearer (`snappedMove`). Outlines are picked by a click (with Shift or Ctrl, more than one), by
  * dragging a box round them, or all of one wood, one group or one size at once, and the wood
  * chosen is given to all that are picked. A right click on an outline opens a menu for what is
- * picked: delete it, or give it a wood; the Delete key deletes what is picked too. Nothing is
+ * picked: delete it, or give it a wood with the same picker of woods as beside the plan; the Delete key deletes what is picked too. Nothing is
  * drawn here: the outlines come from SVG files, which are added, replaced by a newer file and
  * removed from the list beside the plan or from the menu of a right click. Round the plan are the
  * sizes of what it shows: the board's length and width, marked "as built" when they were typed in
@@ -255,6 +255,20 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, measure
   const pickWhere = (test: (s: Placed) => boolean) => setPicked(new Set(shapes.filter(test).map((s) => s.key)));
   const pickedShapes = shapes.filter((s) => picked.has(s.key));
   const pickedWoods = [...new Set(pickedShapes.map((s) => s.wood))];
+  // The line round the picked outlines, as the design has it: its wood ('' for none) and its width, each said only when they all agree.
+  const pickedLines = inlay.art.flatMap((a) => a.shapes.filter((s) => picked.has(`${a.id}/${s.id}`)).map((s) => s.outline));
+  const lineWoods = [...new Set(pickedLines.map((o) => o?.wood ?? ''))];
+  const lineWidths = [...new Set(pickedLines.flatMap((o) => (o ? [o.width] : [])))];
+  /** Whether every picked outline that has a line has its openings lined too. */
+  const lineInside = pickedLines.some((o) => o) && pickedLines.every((o) => !o || o.inside === true);
+  /**
+   * Set the line round the picked outlines, or with `null` take it away. A line makes the pocket bigger, so each drawing it changes is
+   * moved to stay as far as it was from what it is measured from: what it is anchored to, or what the distances here are measured from.
+   */
+  const setLine = (outline: { wood: string; width: number; inside?: boolean } | null) => onChange(withOutlineHeld(inlay, picked, outline, size, bit,
+    (a) => (inside && (a.anchor ? a.anchor === 'groove' : fromGrooveSaid) ? inside : boardFrame(size))));
+  /** Give the picked outlines a line of a wood round them, as wide as the one they have or as a line starts, or with no wood take it away. */
+  const linePicked = (wood: string) => setLine(wood ? { wood, width: lineWidths.length === 1 ? lineWidths[0] : OUTLINE_WIDTH, inside: lineInside } : null);
   const roles = [...new Set(shapes.flatMap((s) => (s.role ? [s.role] : [])))];
   const off = new Set(offBoard(shapes, size).map((s) => s.key));
   // The box round the chosen drawing's outlines as they will be cut: what is measured from the board's edges.
@@ -361,9 +375,17 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, measure
                     fill={speciesById(species, s.wood).color} strokeWidth={picked.has(s.key) ? hair * 2.5 : hair}
                     onPointerDown={(e) => pressShape(e, s)} onContextMenu={(e) => openMenu(e, s)}
                   >
-                    <title>{`${speciesById(species, s.wood).name}${s.role ? ` · ${s.role}` : ''}`}</title>
+                    <title>{`${speciesById(species, s.wood).name}${s.outline ? `, with a line of ${speciesById(species, s.outline.wood).name} round it` : ''}${s.role ? ` · ${s.role}` : ''}`}</title>
                   </path>
                 ))}
+                {/* The line of another wood round an outline, drawn over it as the band it is cut as. It takes no click: the outline under it is what is picked. */}
+                {shapes.filter((s) => s.art === a.id && s.outline).map((s) => (
+                  <path key={`${s.key}~outline`} className="plan-band" d={s.outline!.rim} fill={speciesById(species, s.outline!.wood).color} strokeWidth={hair / 2} />
+                ))}
+                {/* And what lines or fills each opening of it, when the openings are lined too. */}
+                {shapes.filter((s) => s.art === a.id && s.outline).flatMap((s) => s.outline!.inner.map((p, i) => (
+                  <path key={`${s.key}~outline-${i + 1}`} className="plan-band inner" d={p.d} fill={speciesById(species, s.outline!.wood).color} strokeWidth={hair / 2} />
+                )))}
                 {/* Each place the bit cannot follow an outline as drawn: where fitting changes it, or where its piece binds when it is cut as drawn. */}
                 {shapes.filter((s) => s.art === a.id).flatMap((s) => (s.marks ?? []).map((k, i) => (
                   // A ring big enough to see and no bigger than a quarter of an inch, so that a long thin part taken away does not hide the drawing.
@@ -514,14 +536,32 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, measure
                   <span className="count">{pickedShapes.length ? `${pickedShapes.length} picked` : 'None picked'}</span>
                   {pickedShapes.length > 0 && (
                     <label className="field"><span>Their wood</span>
-                      <select aria-label="Wood of the picked outlines" value={pickedWoods.length === 1 ? pickedWoods[0] : ''} onChange={(e) => e.target.value && onChange(withWood(inlay, picked, e.target.value))}>
-                        {pickedWoods.length !== 1 && <option value="">Several woods</option>}
-                        {species.map((sp) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
-                      </select>
+                      <WoodPicker name="Wood of the picked outlines" value={pickedWoods.length === 1 ? pickedWoods[0] : ''} several={pickedWoods.length !== 1} species={species} onChange={(id) => id && onChange(withWood(inlay, picked, id))} />
                     </label>
                   )}
                   {pickedShapes.length > 0 && <button onClick={removePicked} title="Take the picked outlines off the board (Del). A right click on an outline offers the same.">Delete</button>}
                 </div>
+                {pickedShapes.length > 0 && (
+                  <div className="row picked-line">
+                    <label className="field" title="A line of another wood round the outside of each picked piece. The piece stays the size it is drawn: the line is added outside it, so the pocket is that much bigger all round, and a band of this wood and the piece are cut to fill it. An opening in a piece, where the board shows through, is not lined."><span>Outline</span>
+                      <WoodPicker name="Wood of the line round the picked outlines" value={lineWoods.length === 1 ? lineWoods[0] : ''} several={lineWoods.length !== 1} none="None" species={species} onChange={linePicked} />
+                    </label>
+                    {lineWidths.length > 0 && lineWoods.length === 1 && (
+                      <Len
+                        label="Its width" name="Width of the line round the picked outlines" value={lineWidths.length === 1 ? lineWidths[0] : null} min={OUTLINE_LEAST} max={OUTLINE_MOST}
+                        title="How wide the line is on the board, added outside the piece. Where two parts of a piece are closer than the line and the bit can get between, two toes, the gap is all line."
+                        onChange={(v) => setLine({ wood: lineWoods[0], width: v, inside: lineInside })}
+                      />
+                    )}
+                  </div>
+                )}
+                {lineWidths.length === 1 && lineWoods.length === 1 && lineWoods[0] !== '' && (
+                  <label className="check picked-inside" title="Line each opening in the picked pieces too: the eyes and the mouth of a frog. The band goes inside the opening, so the board's wood that shows through it is smaller by the line all round. An opening too narrow to have anything left is filled with the line's wood.">
+                    <input type="checkbox" aria-label="Line the openings of the picked outlines too" checked={lineInside} onChange={(e) => setLine({ wood: lineWoods[0], width: lineWidths[0], inside: e.target.checked })} />
+                    Interior outline: line the openings too
+                  </label>
+                )}
+
                 <h4>Pick</h4>
                 <div className="chips">
                   <button className="pick-chip plain" onClick={() => pickWhere(() => true)}>All</button>
@@ -532,7 +572,7 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, measure
                     onClick={() => pickWhere((sh) => pickedShapes.some((p) => Math.abs(p.box.width - sh.box.width) < 0.002 && Math.abs(p.box.height - sh.box.height) < 0.002))}
                   >Same size</button>
                   {inlayWoods(inlay).map(({ wood, count }) => (
-                    <button key={wood} className="pick-chip" onClick={() => pickWhere((sh) => sh.wood === wood)} title={`Pick every ${speciesById(species, wood).name} outline`}>
+                    <button key={wood} className="pick-chip" onClick={() => pickWhere((sh) => sh.wood === wood || sh.outline?.wood === wood)} title={`Pick every outline cut in ${speciesById(species, wood).name}, or with a line of it round it`}>
                       <i style={{ background: speciesById(species, wood).color }} />{speciesById(species, wood).name} ({count})
                     </button>
                   ))}
@@ -557,7 +597,7 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, measure
           <div className="plan-menu-back" onPointerDown={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
           <div
             className="plan-menu" role="menu" aria-label={menu.art ? `${pickedShapes.length} picked` : 'The board'}
-            style={{ left: Math.max(4, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(4, Math.min(menu.y, window.innerHeight - (menu.art ? 520 : 50))) }}
+            style={{ left: Math.max(4, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(4, Math.min(menu.y, window.innerHeight - (menu.art ? 210 : 50))) }}
             onContextMenu={(e) => e.preventDefault()}
           >
             {menu.art && (
@@ -567,11 +607,7 @@ export function InlayEditor({ inlay, board, species, bit, first, groove, measure
                 </button>
                 <h4>{pickedShapes.length > 1 ? 'Their wood' : 'Its wood'}</h4>
                 <div className="plan-menu-woods">
-                  {species.map((sp) => (
-                    <button key={sp.id} role="menuitemradio" aria-checked={pickedWoods.length === 1 && pickedWoods[0] === sp.id} onClick={() => woodPicked(sp.id)}>
-                      <i style={{ background: sp.color }} /><span>{sp.name}</span>{pickedWoods.length === 1 && pickedWoods[0] === sp.id && <b>✓</b>}
-                    </button>
-                  ))}
+                  <WoodPicker name="Wood of the picked outlines, from the menu" value={pickedWoods.length === 1 ? pickedWoods[0] : ''} several={pickedWoods.length !== 1} species={species} onChange={(id) => id && woodPicked(id)} />
                 </div>
                 <h4>{inlay.art.find((a) => a.id === menu.art)?.name ?? 'This drawing'}</h4>
                 <FileButton label="Replace with an SVG…" name="Replace this drawing with an SVG file, from the menu" title="Read this drawing again from its file, or from another. It stays where it is." onFile={(file) => void takeFile(file, menu.art)} />
