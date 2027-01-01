@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:shaper="http://www.shapertools.com/namespaces/shaper" width="304.8mm" height="49.213mm" viewBox="0 0 304.8 49.213">
-<path d="M0 0H304.8V49.213H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="side" data-role="guide" />
-<path d="M109.5375 16.6688L195.2625 16.6688C199.6463 16.6688 203.2 20.2225 203.2 24.6063L203.2 24.6063C203.2 28.99 199.6463 32.5437 195.2625 32.5437L109.5375 32.5437C105.1537 32.5437 101.6 28.99 101.6 24.6063L101.6 24.6063C101.6 20.2225 105.1537 16.6688 109.5375 16.6688Z" fill="#808080" stroke="none" shaper:cutDepth="12.7mm" id="handle" data-role="handle" />
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:shaper="http://www.shapertools.com/namespaces/shaper" width="290.513mm" height="33.338mm" viewBox="0 0 290.513 33.338">
+<path d="M0 0H290.513V33.338H0Z" fill="none" stroke="#0000ff" stroke-width="0.05" id="side" data-role="guide" />
+<path d="M101.6 11.1125L188.9125 11.1125C191.9811 11.1125 194.4688 13.6001 194.4688 16.6688L194.4688 16.6688C194.4688 19.7374 191.9811 22.225 188.9125 22.225L101.6 22.225C98.5314 22.225 96.0437 19.7374 96.0437 16.6688L96.0437 16.6688C96.0437 13.6001 98.5314 11.1125 101.6 11.1125Z" fill="#808080" stroke="none" shaper:cutDepth="12.7mm" id="handle" data-role="handle" />
 </svg>

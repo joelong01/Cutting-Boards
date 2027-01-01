@@ -52,8 +52,25 @@ Electron desktop app and, from the same code, a web page at <https://boards.long
   `bitfit.ts`), where both were drawn at one height and showed through each other: a `fix:`,
   so 0.28.1 once the other is merged, which `package.json` says (2026-12-25). Not done: the
   steps still cut every pocket in one round, and a pocket inside another piece wants a second
-  round after that piece is glued in and flush. On Electron 45. 921 tests (`npm test`) and
-  123 checks of the real window (`npm run smoke`) pass.
+  round after that piece is glued in and flush. On Electron 45. 939 tests (`npm test`) and
+  126 checks of the real window (`npm run smoke`) pass (2027-01-01).
+  Also in the working tree, to go out on a branch of its own as a `fix:` (issue 48): on a phone the About box at a first visit had its
+  tick and OK under the browser's bars, since it was sized by `100vh`; boxes are now sized by `100dvh`, and a box taller than the
+  screen scrolls (`.modal-back`, `.modal.about` in `styles.css`).
+  The branch `ui/inlay-outline` (2027-01-01, not yet committed: a change to the window waits for the owner to look) gives an inlay
+  piece a line of another wood round its outside (`InlayShape.outline`). The piece stays as drawn and the pocket grows by the line's
+  width, as the owner asked: `outlined` in `bitfit.ts` gives the bigger pocket and the band; `Placed.d` is then the pocket, and
+  `piecesOf` in `inlay.ts` gives the band and the piece as the two pieces cut. Setting a line in the editor moves the drawing to keep
+  its distance from the groove or the edges (`withOutlineHeld`), which the owner also asked for. With `outline.inside` (Interior
+  outline) each opening of the piece is lined too, or filled when nothing of the board would be left in it (`Outlined.inner`).
+  The same branch adds birdseye maple to the woods and lists woods by name (`byName` in `species.ts`; `BUILTIN_SPECIES` keeps its own order).
+  Also there (2027-01-01, as the owner asked): one picker for every place a wood is chosen (`WoodPicker` in `inputs.tsx`, a button and a
+  list to search), more board woods, and woods not for boards listed apart with a reason (`Species.avoid`, `woodsFound` in `species.ts`).
+  The reasons were checked on 2027-01-01 against the Wood Database (hardness and pores of each wood, its chart of allergies) and a few
+  guides: zebrawood and mahogany went back among the board woods, sycamore came out, chestnut is "too soft", "allergen" is "strong sensitizer".
+  one path with its opening in the pieces file: the Origin cuts "Outside" of a filled shape on both its edges, by a Shaper employee's
+  account on their forum, which has not been tried here, so the step tells the person to look at the cut line first.
+  A `ui:` change: 0.31.0, which `package.json` says.
 - A side detail (`Finish.sides`; `'sides'` is the first of `TOUCH_ORDER`, and it is off in a new
   design and in one saved before there was one) is, for each of the four sides (`each`), nothing,
   a handle or a space for a sheet pan cut into the side at the bottom: the owner asked for a choice a side,

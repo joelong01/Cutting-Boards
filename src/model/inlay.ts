@@ -1,4 +1,4 @@
-import { fitToBit, type FitMark } from './bitfit';
+import { fitToBit, outlined, type FitMark } from './bitfit';
 import { after, boxOf, movedPath, type Matrix, type SvgDrawing } from './svg';
 import type { Anchor, GroovePath, Hold, Inlay, InlayArt, InlayShape } from './types';
 
@@ -16,6 +16,8 @@ import type { Anchor, GroovePath, Hold, Inlay, InlayArt, InlayShape } from './ty
  * leaves each piece that much above the board to be made flush.
  */
 export const INLAY_DEPTH = 0.1875, INLAY_STOCK = 0.25;
+/** How wide the line of another wood round a piece is when it is first asked for, and the narrowest and widest it can be. */
+export const OUTLINE_WIDTH = 0.125, OUTLINE_LEAST = 1 / 32, OUTLINE_MOST = 1;
 /** The smallest and largest a drawing can be scaled. */
 const LEAST_SCALE = 0.01, MOST_SCALE = 100;
 
@@ -39,7 +41,12 @@ export function inlayOf(raw: unknown): Inlay {
     if (!a || typeof a !== 'object') continue;
     const shapes: InlayShape[] = (Array.isArray(a.shapes) ? a.shapes : [])
       .filter((s) => s && typeof s.id === 'string' && typeof s.d === 'string' && s.d && typeof s.wood === 'string')
-      .map((s) => ({ id: s.id, d: s.d, wood: s.wood, ...(typeof s.role === 'string' && s.role ? { role: s.role } : {}) }));
+      .map((s) => ({
+        id: s.id, d: s.d, wood: s.wood, ...(typeof s.role === 'string' && s.role ? { role: s.role } : {}),
+        // A line round it is kept whole or not at all, and within the widths a line can be.
+        ...(s.outline && typeof s.outline === 'object' && typeof s.outline.wood === 'string' && s.outline.wood && num(s.outline.width, 0) > 0
+          ? { outline: { wood: s.outline.wood, width: Math.max(OUTLINE_LEAST, Math.min(OUTLINE_MOST, s.outline.width)), ...(s.outline.inside === true ? { inside: true as const } : {}) } } : {}),
+      }));
     if (!shapes.length || !(num(a.width, 0) > 0) || !(num(a.height, 0) > 0)) continue;
     const turn = ((Math.round(num(a.turn, 0)) % 4) + 4) % 4;
     // How an anchored drawing is held is kept whole or not at all.
@@ -141,6 +148,18 @@ export interface Placed {
   lost?: true;
   /** Set when fitting left it in more pieces than it was drawn in: a neck thinner than the bit has gone. */
   apart?: true;
+  /**
+   * Set when the piece has a line of another wood round it (`InlayShape.outline`): the two pieces that go into the one pocket, on
+   * the board as `d` is. `core` is the piece as drawn, in its own wood, and `rim` the band of `wood` round it. `d` and `box` are
+   * then the pocket's, which is the piece grown by the line's width: what is cut in the board, and what is measured from its edges.
+   * `inner` is what goes into each opening of the piece when the openings are lined too (`Outlined.inner`): none otherwise.
+   */
+  outline?: { wood: string; width: number; inside?: true; rim: string; core: string; inner: { d: string; fills: boolean }[] };
+  /**
+   * Set on a piece that is part of an outlined one (`piecesOf`): a band, round the piece or lining an opening of it; a filling, which is
+   * the whole of an opening too narrow to line; or the piece itself, inside its band.
+   */
+  part?: 'band' | 'filling' | 'inside';
   /**
    * Each place on the board where the bit cannot follow this outline as it was drawn (`FitMark`),
    * whether or not the outline is fitted: fitted, it is changed there; cut as drawn, its piece
@@ -311,6 +330,12 @@ export const rounds = (inlay: Inlay) => inlay.round !== false;
  * the drawing's size before it is turned and moved to its place, which change nothing in it, so
  * moving a drawing about does not fit it afresh. The places the bit cannot follow are found the
  * same way, and are given even when the outlines are cut as drawn: that is where they will bind.
+ *
+ * An outline with a line of another wood round it (`InlayShape.outline`) is still one outline
+ * here, with one pocket, and `d` is that pocket: the piece grown by the line's width. The two
+ * pieces that go into it are carried on it (`Placed.outline`, and `piecesOf` for the pieces
+ * themselves). They are worked out at the drawing's size too, from the outline as it will be
+ * cut, so the line is as wide on the board as it was asked for.
  */
 export function placedShapes(inlay: Inlay, size: [number, number], bit = 0): Placed[] {
   const fit = bit > 0 && rounds(inlay);
@@ -322,7 +347,11 @@ export function placedShapes(inlay: Inlay, size: [number, number], bit = 0): Pla
       // Tried against the bit even when it is cut as drawn, for the places the bit cannot follow.
       const tried = bit > 0 ? fitToBit(movedPath(s.d, sized), bit) : null;
       const fitted = fit ? tried : null;
-      const d = fitted ? movedPath(fitted.d, m) : movedPath(s.d, placing(a, size));
+      const own = fitted ? movedPath(fitted.d, m) : movedPath(s.d, placing(a, size));
+      // The line round it, when it has one and the bit can cut the outline at all: added to the outline as it will be cut.
+      const halves = s.outline && !(tried && tried.parts === 0) ? outlined(fitted ? fitted.d : movedPath(s.d, sized), s.outline.width, fit ? bit : 0, s.outline.inside === true) : null;
+      // With a line round it, the pocket is the bigger one that takes the piece and its band.
+      const d = halves ? movedPath(halves.pocket, m) : own;
       const marks = (tried?.marks ?? []).map((k): FitMark => ({ ...k, x: m[0] * k.x + m[2] * k.y + m[4], y: m[1] * k.x + m[3] * k.y + m[5] }));
       return {
         key: shapeKey(a.id, s.id), art: a.id, id: s.id, wood: s.wood, ...(s.role ? { role: s.role } : {}), d, box: boxOf(d),
@@ -330,15 +359,37 @@ export function placedShapes(inlay: Inlay, size: [number, number], bit = 0): Pla
         // An outline the bit cannot get into at all cannot be cut, whether or not the outlines are fitted: a pocket has to have the bit in it.
         ...(tried && tried.parts === 0 ? { lost: true as const } : {}), ...(fitted && fitted.parts > fitted.drawn ? { apart: true as const } : {}),
         ...(marks.length ? { marks } : {}),
+        ...(s.outline && halves ? { outline: { ...s.outline, rim: movedPath(halves.rim, m), core: own, inner: halves.inner.map((p) => ({ ...p, d: movedPath(p.d, m) })) } } : {}),
       };
     });
   });
 }
 
-/** The woods an inlay is cut from, with how many pieces of each, most first. */
+/**
+ * The pieces that are cut for some outlines: an outline itself, or for one with a line of another
+ * wood round it, its two pieces, the band first and then the piece inside it, and after them
+ * what goes into each opening of the piece when those are lined too. Each is an outline
+ * like any other, in its own wood and with its own box. The band's key is the outline's with
+ * "~outline" after it, and an opening's is that with its number after it; the inside piece keeps
+ * the outline's key, being the piece that was drawn.
+ * The pockets are not these: one pocket takes both (`Placed.d`).
+ */
+export function piecesOf(shapes: Placed[]): Placed[] {
+  return shapes.flatMap((s): Placed[] => {
+    if (!s.outline) return [s];
+    const { outline, marks: _marks, moved: _moved, apart: _apart, ...rest } = s;
+    return [
+      { ...rest, key: `${s.key}~outline`, wood: outline.wood, d: outline.rim, box: boxOf(outline.rim), part: 'band' },
+      { ...rest, d: outline.core, box: boxOf(outline.core), part: 'inside' },
+      ...outline.inner.map((p, i): Placed => ({ ...rest, key: `${s.key}~outline-${i + 1}`, wood: outline.wood, d: p.d, box: boxOf(p.d), part: p.fills ? 'filling' : 'band' })),
+    ];
+  });
+}
+
+/** The woods an inlay is cut from, with how many pieces of each, most first: the wood of a line round a piece is one of them. */
 export function inlayWoods(inlay: Inlay): { wood: string; count: number }[] {
   const count = new Map<string, number>();
-  for (const a of inlay.art) for (const s of a.shapes) count.set(s.wood, (count.get(s.wood) ?? 0) + 1);
+  for (const a of inlay.art) for (const s of a.shapes) for (const wood of [s.wood, ...(s.outline ? [s.outline.wood] : [])]) count.set(wood, (count.get(wood) ?? 0) + 1);
   return [...count].map(([wood, n]) => ({ wood, count: n })).sort((a, b) => b.count - a.count);
 }
 
@@ -349,14 +400,15 @@ export const withArt = (inlay: Inlay, art: InlayArt): Inlay => ({ ...inlay, on: 
  * An inlay with one of its drawings replaced by a newer reading of its file (`fresh`). It stays
  * where it was, at the scale and turn it had, and takes the new name, outlines and the box round
  * them, so a file redrawn bigger is bigger on the board; an outline the
- * old drawing also had, by its id, keeps the wood it was given. The same inlay when it has no
+ * old drawing also had, by its id, keeps the wood it was given and the line round it. The same inlay when it has no
  * such drawing.
  */
 export function withArtReplaced(inlay: Inlay, id: string, fresh: InlayArt): Inlay {
   const old = inlay.art.find((a) => a.id === id);
   if (!old) return inlay;
-  const woods = new Map(old.shapes.map((s) => [s.id, s.wood]));
-  const next: InlayArt = { ...old, name: fresh.name, width: fresh.width, height: fresh.height, shapes: fresh.shapes.map((s) => ({ ...s, wood: woods.get(s.id) ?? s.wood })) };
+  const was = new Map(old.shapes.map((s) => [s.id, s]));
+  // An outline the new file has under the same name keeps its wood, and the line round it.
+  const next: InlayArt = { ...old, name: fresh.name, width: fresh.width, height: fresh.height, shapes: fresh.shapes.map((s) => ({ ...s, wood: was.get(s.id)?.wood ?? s.wood, ...(was.get(s.id)?.outline ? { outline: was.get(s.id)!.outline } : {}) })) };
   return { ...inlay, art: inlay.art.map((a) => (a.id === id ? next : a)) };
 }
 
@@ -392,6 +444,53 @@ export function withWood(inlay: Inlay, keys: Iterable<string>, wood: string): In
     }),
   }));
   return changed ? { ...inlay, art } : inlay;
+}
+
+/**
+ * An inlay with the line round the picked outlines (by `Placed.key`) set: its wood, how wide it is and whether the openings are lined too (`inside`), or `null` for no line. The width
+ * is kept within what a line can be. The same inlay when nothing would change.
+ */
+export function withOutline(inlay: Inlay, keys: Iterable<string>, outline: { wood: string; width: number; inside?: boolean } | null): Inlay {
+  const picked = new Set(keys);
+  const next = outline && { wood: outline.wood, width: Math.max(OUTLINE_LEAST, Math.min(OUTLINE_MOST, outline.width)), ...(outline.inside ? { inside: true as const } : {}) };
+  let changed = false;
+  const art = inlay.art.map((a) => ({
+    ...a,
+    shapes: a.shapes.map((s) => {
+      if (!picked.has(shapeKey(a.id, s.id))) return s;
+      if (next ? s.outline?.wood === next.wood && s.outline.width === next.width && !!s.outline.inside === !!next.inside : !s.outline) return s;
+      changed = true;
+      const { outline: _was, ...plain } = s;
+      return next ? { ...plain, outline: next } : plain;
+    }),
+  }));
+  return changed ? { ...inlay, art } : inlay;
+}
+
+/**
+ * The same change as `withOutline`, with each drawing it changes kept as far as it was from what it is measured from: a line added
+ * round a piece makes its pocket bigger all round, and the drawing is moved so that the pocket is still the distance from the nearer
+ * end and the nearer edge of its frame that it was, or still in the middle (`holdOf`). A frog 1/2″ inside a juice groove is still
+ * 1/2″ inside it with a line round it, and goes back where it was when the line is taken off. `size` is the top of the board and
+ * `bit` the bit the outlines are cut with, as `placedShapes` takes them; `frameOf` gives what a drawing is measured from, the
+ * inside of a juice groove or the board's edges.
+ */
+export function withOutlineHeld(inlay: Inlay, keys: Iterable<string>, outline: { wood: string; width: number; inside?: boolean } | null, size: [number, number], bit: number, frameOf: (art: InlayArt) => Frame): Inlay {
+  const next = withOutline(inlay, keys, outline);
+  if (next === inlay) return inlay;
+  return {
+    ...next,
+    art: next.art.map((a, i) => {
+      const was = inlay.art[i];
+      if (a === was || a.shapes.every((s, k) => s === was.shapes[k])) return a;
+      const before = outlinesBox(placedShapes({ ...inlay, art: [was] }, size, bit), was.id), after = outlinesBox(placedShapes({ ...next, art: [a] }, size, bit), a.id);
+      if (!before || !after) return a;
+      const frame = frameOf(a);
+      const along: [number, number] = [frame.x0, frame.x1], across: [number, number] = [frame.y0, frame.y1];
+      const dx = startOf(holdOf(before.x, before.width, along), after.width, along) - after.x, dy = startOf(holdOf(before.y, before.height, across), after.height, across) - after.y;
+      return Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9 ? a : { ...a, x: a.x + dx, y: a.y + dy };
+    }),
+  };
 }
 
 /**

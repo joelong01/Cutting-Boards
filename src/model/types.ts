@@ -506,6 +506,11 @@ export interface Species {
   name: string;
   color: string;
   custom?: boolean;
+  /**
+   * Why this wood is not one to make a cutting board from, in a word or two: "open pores", "too soft", "allergen". A wood with a
+   * reason is still one that can be chosen: it is listed apart from the others, with "NO:" and the reason after its name.
+   */
+  avoid?: string;
 }
 
 export interface Finish {
@@ -605,6 +610,14 @@ export interface InlayShape {
   wood: string;
   /** What the drawing said it is part of (a border, a word), when it said: shapes can be picked together by it. */
   role?: string;
+  /**
+   * A line of another wood round the outside of the piece, `width` across in inches on the board, whatever size the drawing is cut at.
+   * The piece stays the size it was drawn: the line is added outside it, so the pocket is bigger by the line's width all round and
+   * takes two pieces, the piece itself and a band of `wood` round it (`outlined` in bitfit.ts). An opening in the outline is not
+   * lined, and the board shows through it as before, unless `inside` is set: then each opening is lined too, with a band of the same
+   * wood and width inside it, and the board shows through what is left. An opening with nothing left is filled with that wood. Absent is none.
+   */
+  outline?: { wood: string; width: number; inside?: true };
 }
 
 /**

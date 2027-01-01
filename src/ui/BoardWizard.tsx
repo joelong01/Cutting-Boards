@@ -8,7 +8,7 @@ import { readSvg } from '../model/svg';
 import { DEFAULT_ASK, STOCK_STRIPES, some, stockChoices, type StockAsk, type StockChoice, type StockResult } from '../model/stock';
 import type { Design, Dimensions, RoughBoard, Species, Stage, Stock, StockUse } from '../model/types';
 import { showText } from '../model/units';
-import { Int, Len, SpeciesSelect } from './inputs';
+import { Int, Len, WoodPicker } from './inputs';
 import { useShow } from './show';
 
 interface Props {
@@ -234,7 +234,7 @@ export function BoardWizard({ initial, startAtDesigns, startFromWood, stock, dim
               <tbody>
                 {boards.map((b, i) => (
                   <tr key={b.id}>
-                    <td><SpeciesSelect name={`Wood of board ${i + 1}`} value={b.species} species={species} onChange={(id) => setBoard(b.id, { species: id })} /></td>
+                    <td><WoodPicker name={`Wood of board ${i + 1}`} value={b.species} species={species} onChange={(id) => setBoard(b.id, { species: id })} /></td>
                     <td><Len name={`Thickness of board ${i + 1}`} value={b.thickness} min={0.25} onChange={(thickness) => setBoard(b.id, { thickness })} /></td>
                     <td><Len name={`Width of board ${i + 1}`} value={b.width} min={0.5} onChange={(width) => setBoard(b.id, { width })} /></td>
                     <td><Len name={`Length of board ${i + 1}`} value={b.length} min={4} onChange={(length) => setBoard(b.id, { length })} /></td>
@@ -399,9 +399,9 @@ export function BoardWizard({ initial, startAtDesigns, startFromWood, stock, dim
             ))}
             {chosenBySize?.asks === 'band' && (
               <div className="wizard-asks">
-                <label className="field"><span>Main wood</span><SpeciesSelect name="Main wood" value={band.main} species={BUILTIN_SPECIES} onChange={(main) => chooseBand({ ...band, main })} /></label>
-                <label className="field"><span>Big accent</span><SpeciesSelect name="Big accent" value={band.big} species={BUILTIN_SPECIES} onChange={(big) => chooseBand({ ...band, big })} /></label>
-                <label className="field"><span>Small accent</span><SpeciesSelect name="Small accent" value={band.small} species={BUILTIN_SPECIES} onChange={(small) => chooseBand({ ...band, small })} /></label>
+                <label className="field"><span>Main wood</span><WoodPicker name="Main wood" value={band.main} species={BUILTIN_SPECIES} onChange={(main) => chooseBand({ ...band, main })} /></label>
+                <label className="field"><span>Big accent</span><WoodPicker name="Big accent" value={band.big} species={BUILTIN_SPECIES} onChange={(big) => chooseBand({ ...band, big })} /></label>
+                <label className="field"><span>Small accent</span><WoodPicker name="Small accent" value={band.small} species={BUILTIN_SPECIES} onChange={(small) => chooseBand({ ...band, small })} /></label>
                 <label className="field wizard-drawing" title="An SVG drawing to inlay in the big accent's wood, low in the corner away from the band. It can be moved, sized and given other woods once the board is open.">
                   <span>Drawing to inlay (SVG)</span>
                   <input

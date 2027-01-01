@@ -163,8 +163,20 @@ Step 1, **Rip the strips**, is the first glue-up: the strips laid side by side.
   up or down, copy it, or remove it. **S** marks it a spacer: a cheap strip that is sawn out later
   to leave a gap for an accent.
 - **+ Add strip** adds a row. **+ Custom wood** adds a species that is not in the list, with a
-  colour you pick. The list has sixteen woods, from hard maple and black walnut to yellowheart,
-  canarywood and bloodwood.
+  colour you pick.
+- A wood is chosen with the same picker everywhere a wood is chosen: a button with the wood's
+  colour and name. It opens a list with a box to search it. First come the woods boards are
+  commonly made from, in the order of their names, your own custom woods among them: hard maple,
+  black walnut and cherry to yellowheart, bloodwood, birdseye maple and ebony. Under
+  **Not for cutting boards** come hardwoods a shop often has that board makers advise against,
+  each with the reason after its name: red oak (NO: open pores), poplar (NO: too soft), cocobolo
+  (NO: strong sensitizer). They can still be chosen, and the button then says NO after the name.
+- Typing in the box narrows the list to the woods with every word typed, in the name or in the
+  reason: "maple" finds the maples, "no:" the woods to stay away from, "pores" those with open
+  pores. Up and Down move along the list, Enter picks, Escape shuts it.
+- The reasons are the common advice of board makers set down in one place, checked against the
+  hardness and pores the Wood Database gives for each wood; they are not a ruling on what is safe
+  with food. The colours are a guide chosen by eye.
 - **Stock length** and **Thickness** are the size of the strips before the first cut.
 - **Repeat** is how many times the set of strips repeats across the board, and
   **End with first strip** adds one more of the first strip so the panel is symmetric. While the
@@ -1079,11 +1091,22 @@ board's edges are square to set the Origin's grid from.
 - Click an outline to pick it, Shift or Ctrl click for more, or drag a box on the board to pick
   all it touches. The buttons pick every outline of one wood, one group or one size. The wood
   chosen is given to all that are picked.
-- Right-click an outline for a menu: **Delete** takes it off the board, and a wood from the list
-  becomes its wood. With several picked, a right click on one of them does it to them all. The
+- Right-click an outline for a menu: **Delete** takes it off the board, and a wood chosen in its
+  picker of woods becomes its wood. With several picked, a right click on one of them does it to them all. The
   **Delete** key, and the Delete button beside the count of what is picked, delete what is picked
   too. The outlines that are left stay where they are. **Ctrl+Z** in this window undoes the last
   change, a deleted outline or a wood, and **Ctrl+Y** does it again.
+- **Outline**, beside the wood of what is picked, puts a line of another wood round the outside of each
+  picked piece, 1/8″ wide unless **Its width** says otherwise. The piece stays the size it is drawn:
+  the line is added outside it, so the pocket is that much bigger all round. Two pieces fill it: the
+  piece itself, and a band of the line's wood round it. An opening in the piece, where the board
+  shows through, is not lined unless **Interior outline** is ticked: then a band of the same wood
+  and width goes inside each opening, and the board shows through what is left. An opening too narrow
+  to have anything left, a mouth, is filled with the line's wood. Where two parts of a piece are closer than the line and the bit can
+  get between, two toes, the gap is all band. The distances from the juice groove or the board's edges
+  are to the outside of the band, and a drawing is moved to keep them when a line is added or changed.
+  The band is drawn on the plan and on the board, its wood is milled and gets its own
+  pieces file, and the steps say how to cut the band, lift it, and fit and glue the two together.
 - The drawings are copied into the design, so a `.board` file with an inlay is whole on its own.
 - A piece set into another piece (the eye of a frog, in its head) is drawn over it in the 3D view. The steps do not
   yet cut its pocket in a second round: glue the outer piece in and make it flush, then cut the pocket inside it.
@@ -1436,7 +1459,9 @@ leaves the sources out: they are for reading at leisure.
 
 In a window too small for the whole box, only its words scroll. The title and the buttons stay
 in view: **Close**, and at a first launch the tick and **OK**. Page Up, Page Down, the arrows,
-Home and End scroll the words wherever in the box the keyboard is.
+Home and End scroll the words wherever in the box the keyboard is. On a phone the box is sized by
+the part of the screen the browser's bars leave, so the tick and **OK** are not under them, and on
+a screen too short even for that, a phone held sideways, the whole box scrolls to them.
 
 The version is the one in `package.json`, put into the page when it is
 built. A release moves it on by how big the change is: a patch for a fix, minor for something
@@ -1605,8 +1630,8 @@ grains, a line per stage. A change to how the recipe is run must leave every lin
 ### Checks
 
 ```powershell
-npm test                                   # 921 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
-npm run smoke                              # builds, then 123 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
+npm test                                   # 939 tests: the movie of a build (its shots, the words fitted to the panel, and how long each pace holds them), shop safety and the terms of use in the About box and its acknowledgement at a first launch, cutting with a BenchPilot (its settings, whether a cut is within reach, its files and its steps), inlays for a Shaper Origin (reading an SVG, placing it, fitting it to the bit and marking where the bit cannot follow, the files and the steps), the buy list, starting from the wood on hand (breaking rough boards down, resawing, the boards offered), how a commit subject sets the version (in `scripts/`), the installer's settings and the Start Menu entry (in `electron/`), and of the model: the defects a review found, what each pattern must look like, building every design from Custom, feet, one operation per stage, dimensions and rounding, the thinnest strip, the 3D board, the exact fit, reference outputs, the actions, geometry, every step, presets, resizing, both grains, cut list, design files, finish, naming, units
+npm run smoke                              # builds, then 126 checks of the real window: a movie of the build recorded and played back, the About box put up to be acknowledged at a first launch, a BenchPilot in Tools and on the groove's and the inlay's cards, a Shaper Origin inlay and its export, a juice groove cut with the Origin or in the bottom face, the instructions' three toolbar options and Print showing the same sheet, several boards from one glue-up, the chess board's Squares tile, the buy list, the wizard's way in from the wood on hand, Instructions on the toolbar, sizes taken up on leaving a Dimensions box, typing a size in the other units, the starting and finished thickness, About, Custom, feet, the wizard list, the Target board and Dimensions tiles, the grain switch, 3D view, wizard, print preview, edge tags, add step, accent strips, removing strips and woods, the Dimensions tile scrolling with the panel, hiding the panel, save and open
 node scripts/run.mjs --selftest            # save, list, read and delete a design through the app
 node scripts/run.mjs --screenshot=out.png --query=preset=brick   # render one frame and exit
 ```

@@ -1,6 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { fieldLength, fieldMark, nudged, typedLength } from '../model/units';
 import { UnitsContext } from './show';
+import { woodLabel, woodsFound } from '../model/species';
 import type { Selector, Species } from '../model/types';
 
 interface LenProps {
@@ -220,16 +222,129 @@ export function Int({ value, onChange, min = 1, max = 999, label, name, disabled
   return label ? <label className="field" title={title}><span>{label}</span>{field}</label> : field;
 }
 
-/** Wood picker with a colour swatch. A wood that no longer exists is shown as missing rather than silently changed. */
-export function SpeciesSelect({ value, species, onChange, name }: { value: string; species: Species[]; onChange: (id: string) => void; name?: string }) {
+/**
+ * The one control a wood is chosen with, wherever a wood is chosen. Shut, it is a button that shows the wood's colour and name, and
+ * "NO" after the name of a wood that is not for boards. Open, it is a list with a box to search it at the top, which has the keyboard:
+ * the woods boards are made from in the order of their names, then, under a heading, the woods they are not made from, each with its
+ * reason (`woodsFound`). Typing narrows the list; Up and Down move along it, Enter picks the line they are on, Escape and a click
+ * outside shut it. `none` adds a first line of that name that stands for no wood, and gives '' when picked; `several` says the things
+ * the wood is for have more than one. A wood that no longer exists is shown as missing, not silently changed.
+ */
+export function WoodPicker({ value, species, onChange, name, none, several }: { value: string; species: Species[]; onChange: (id: string) => void; name?: string; none?: string; several?: boolean }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  // Where in the window the open list is, or null when it is shut.
+  const [open, setOpen] = useState<{ left: number; top?: number; bottom?: number; width: number; height: number } | null>(null);
+  const [query, setQuery] = useState('');
+  // The id of the line Up and Down are on.
+  const [mark, setMark] = useState(value);
   const current = species.find((s) => s.id === value);
+  const found = woodsFound(species, query);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const noneShown = none !== undefined && words.every((w) => none.toLowerCase().includes(w));
+  /** The ids of the lines that can be picked, from the top. */
+  const ids = [...(noneShown ? [''] : []), ...found.boards.map((s) => s.id), ...found.not.map((s) => s.id)];
+  const marked = ids.includes(mark) ? mark : ids[0];
+
+  /** Shut the list, and with `refocus` give the keyboard back to the button. */
+  const shut = (refocus: boolean) => {
+    setOpen(null);
+    if (refocus) button.current?.focus();
+  };
+  /**
+   * Open the list under the button, or over it where there is more room there. All of it is inside the window: a button part out of
+   * sight is brought into it first, and where neither side has room for a list worth reading the list lies over the button.
+   */
+  const show = () => {
+    button.current!.scrollIntoView({ block: 'nearest' });
+    const r = button.current!.getBoundingClientRect();
+    const tall = window.innerHeight;
+    const below = tall - r.bottom - 8;
+    const above = r.top - 8;
+    const up = below < 260 && above > below;
+    const width = Math.min(Math.max(270, r.width), window.innerWidth - 8);
+    const left = Math.max(4, Math.min(r.left, window.innerWidth - width - 4));
+    const height = Math.min(400, tall - 8, Math.max(150, up ? above : below));
+    setQuery('');
+    setMark(several ? '' : value);
+    setOpen(up ? { left, bottom: Math.min(tall - r.top + 2, tall - height - 4), width, height } : { left, top: Math.min(r.bottom + 2, tall - height - 4), width, height });
+  };
+  /** Choose a wood, by its id, and shut the list. Choosing the wood already chosen changes nothing. */
+  const pick = (id: string) => {
+    shut(true);
+    if (several || id !== value) onChange(id);
+  };
+
+  // The search box has the keyboard while the list is open.
+  useEffect(() => {
+    if (open) search.current?.focus();
+  }, [open !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The line Up and Down are on is kept in sight.
+  useEffect(() => {
+    if (open) list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  }, [open !== null, marked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The keys of the open list are taken before anything else in the window hears them: Escape must shut the list and not the
+  // dialog behind it, and an arrow must not step the board. The newest `keys` is the one called.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    const at = ids.indexOf(marked);
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (e.key === 'Tab') return shut(false);
+    if (!step && e.key !== 'Escape' && e.key !== 'Enter') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') shut(true);
+    else if (e.key === 'Enter') { if (marked !== undefined) pick(marked); }
+    else if (ids.length) setMark(ids[(at + step + ids.length) % ids.length]);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** One line of the list: a wood, or with no wood the line that stands for none. */
+  const line = (id: string, s?: Species) => (
+    <button
+      key={id} type="button" role="option" tabIndex={-1} data-wood={id} aria-selected={!several && id === value}
+      className={id === marked ? 'on' : ''} onMouseMove={() => setMark(id)} onClick={() => pick(id)}
+    >
+      {s ? <b style={{ background: s.color }} /> : <b className="no-wood" />}
+      <span className="wood-name">{s ? s.name : none}</span>
+      {s?.avoid && <small className="wood-no">NO: {s.avoid}</small>}
+    </button>
+  );
+  /** Nothing done in the open list is heard by what the picker sits in: a card that is picked by a click, a dialog shut by one. */
+  const kept = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
     <span className="species-select">
-      <b style={{ background: current?.color ?? '#999' }} />
-      <select value={value} aria-label={name} onChange={(e) => onChange(e.target.value)}>
-        {!current && <option value={value}>{value} (missing)</option>}
-        {species.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
+      <button
+        ref={button} type="button" className="wood-button" aria-label={name} aria-haspopup="listbox" aria-expanded={open !== null} value={several ? '' : value}
+        title={several ? undefined : current ? woodLabel(current) : undefined} onClick={() => (open ? shut(false) : show())}
+      >
+        <b className={several || (!current && value === '') ? 'no-wood' : ''} style={{ background: several ? undefined : current?.color ?? (value === '' ? undefined : '#999') }} />
+        <span className="wood-name">{several ? 'Several woods' : current ? current.name : value === '' && none !== undefined ? none : `${value} (missing)`}</span>
+        {!several && current?.avoid && <small className="wood-no">NO</small>}
+        <span className="wood-caret" aria-hidden="true">▾</span>
+      </button>
+      {open && createPortal(
+        <div className="wood-layer" onClick={kept} onPointerDown={kept} onMouseDown={kept} onContextMenu={(e) => { e.preventDefault(); kept(e); }} onKeyDown={kept}>
+          <div className="wood-back" onPointerDown={() => shut(false)} onWheel={() => shut(false)} />
+          <div className="wood-list" role="dialog" aria-label={name ? `${name}: the woods` : 'The woods'} style={{ left: open.left, top: open.top, bottom: open.bottom, width: open.width, maxHeight: open.height }}>
+            <input ref={search} type="search" aria-label="Search the woods" placeholder="Search the woods" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <div ref={list} className="wood-lines" role="listbox" aria-label={name ?? 'Woods'}>
+              {noneShown && line('')}
+              {found.boards.map((s) => line(s.id, s))}
+              {found.not.length > 0 && <div className="wood-rule" role="separator">Not for cutting boards</div>}
+              {found.not.map((s) => line(s.id, s))}
+              {ids.length === 0 && <p>No wood is called that. A wood of your own is added under Custom woods.</p>}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </span>
   );
 }
